@@ -4,6 +4,8 @@ import { deleteRow, saveRow } from '@/app/actions'
 import { sessionClient } from '@/lib/supabase'
 import ImageField from '@/components/ImageField'
 import { TABLES, type Field, type TableDef } from '@/lib/tables'
+import { POSTES } from '@/lib/tasks'
+import Link from 'next/link'
 
 type Row = Record<string, unknown>
 
@@ -108,13 +110,17 @@ function Summary({ def, row, refLabel }: { def: TableDef; row: Row; refLabel?: s
   )
 }
 
-export default async function ContentTable({ params }: { params: Promise<{ table: string }> }) {
+export default async function ContentTable({ params, searchParams }: { params: Promise<{ table: string }>; searchParams: Promise<{ poste?: string }> }) {
   const { table } = await params
+  const { poste } = await searchParams
   const def = TABLES[table]
   if (!def) notFound()
   await requirePerm(permForTable(table))
   const db = (await sessionClient())!
-  const { data } = await db.from(table).select('*').order(def.order, { ascending: def.order !== 'starts_at' })
+  const hasPoste = def.fields.some((f) => f.name === 'poste')
+  let q = db.from(table).select('*').order(def.order, { ascending: def.order !== 'starts_at' })
+  if (hasPoste && poste && poste in POSTES) q = q.eq('poste', poste)
+  const { data } = await q
   const rows = (data ?? []) as Row[]
   const refs: Refs = {}
   for (const f of def.fields) {
@@ -127,6 +133,12 @@ export default async function ContentTable({ params }: { params: Promise<{ table
   return (
     <div className="stack" style={{ maxWidth: 1080 }}>
       <div className="a-head"><div><h1 className="h2">{def.label}</h1><p>{rows.length} élément{rows.length > 1 ? 's' : ''}. Cliquez sur une ligne pour la modifier ; les changements apparaissent sur le site en moins d&apos;une minute.</p></div></div>
+      {hasPoste && (
+        <nav className="tk-tabs" aria-label="Filtrer par poste">
+          <Link href={`/admin/contenus/${table}`} aria-current={!poste ? 'page' : undefined}>Tous</Link>
+          {Object.entries(POSTES).map(([k, v]) => <Link key={k} href={`/admin/contenus/${table}?poste=${k}`} aria-current={poste === k ? 'page' : undefined}>{v}</Link>)}
+        </nav>
+      )}
       <details className="a-card a-add">
         <summary className="a-row"><span className="a-add-ico" aria-hidden="true">+</span><span className="a-row-main"><strong>Ajouter un élément</strong></span></summary>
         <RowForm table={table} def={def} refs={refs} />

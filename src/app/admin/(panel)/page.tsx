@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { getAccess, onlyTeamSpace } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { poll } from '@/lib/data'
 import { formatXof } from '@/lib/format'
@@ -9,6 +11,8 @@ const ST: Record<string, string> = { new: 'Nouvelle', pending: 'À traiter', par
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ refus?: string }> }) {
   const { refus } = await searchParams
+  const me = await getAccess()
+  if (me && onlyTeamSpace(me)) redirect('/equipe')
   const db = (await sessionClient())!
   const monthStart = new Date(); monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0)
   const [quotes, orders, enrolls, regs, events, txs, votes, pay] = await Promise.all([

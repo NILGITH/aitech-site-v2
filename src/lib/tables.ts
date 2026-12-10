@@ -93,4 +93,50 @@ export const TABLES: Record<string, TableDef> = {
   site_settings: { label: 'Coordonnées', key: 'key', order: 'key', title: 'key', fields: [
     { name: 'key', label: 'Clé (contact)', type: 'text', required: true },
     { name: 'value', label: 'Valeur (JSON : phones, whatsapp, email, address, hours)', type: 'json', required: true }] },
+
+  // --- Tâches de l'équipe (réservé au module « taches_equipe »)
+  task_templates: { label: 'Modèles de tâches par poste', key: 'id', order: 'position', title: 'title', fields: [
+    { name: 'poste', label: 'Poste', type: 'select', options: ['dg', 'technicien', 'devops', 'dev_web', 'dev_mobile', 'commercial'], required: true },
+    { name: 'freq', label: 'Fréquence', type: 'select', options: ['quotidien', 'semaine', 'mensuel'], required: true },
+    { name: 'title', label: 'Tâche', type: 'text', required: true },
+    { name: 'time_slot', label: 'Horaire ou jour affiché', type: 'text' },
+    { name: 'days', label: 'Jours de la semaine (1 = lundi … 6 = samedi, séparés par des virgules) — fréquence « semaine »', type: 'text' },
+    { name: 'month_rule', label: 'Règle du mois : jour:5 · debut · fin · mois — fréquence « mensuel »', type: 'text' },
+    { name: 'detail', label: 'Comment faire', type: 'textarea' },
+    { name: 'deliverable', label: 'Livrable ou preuve', type: 'text' },
+    { name: 'indicator', label: 'Indicateur', type: 'text' },
+    { name: 'tool', label: 'Outil', type: 'text' },
+    { name: 'optional', label: 'Facultatif (ne compte pas dans l’avancement)', type: 'bool' },
+    { name: 'active', label: 'Active', type: 'bool' }, pos] },
+  task_metrics: { label: 'Chiffres du rapport du soir (objectifs par phase)', key: 'id', order: 'position', title: 'label', fields: [
+    { name: 'poste', label: 'Poste', type: 'select', options: ['dg', 'technicien', 'devops', 'dev_web', 'dev_mobile', 'commercial'], required: true },
+    { name: 'label', label: 'Indicateur du jour', type: 'text', required: true },
+    { name: 't1', label: 'Objectif par jour — phase 1 (J1 à J30)', type: 'number', required: true },
+    { name: 't2', label: 'Objectif par jour — phase 2 (J31 à J90)', type: 'number', required: true },
+    { name: 't3', label: 'Objectif par jour — phase 3 et suite (J91 et plus)', type: 'number', required: true },
+    { name: 'proof', label: 'Où vérifier', type: 'text' }, pos] },
+  task_phase_priorities: { label: 'Priorités par phase et par poste', key: 'id', order: 'position', title: 'priority', fields: [
+    { name: 'poste', label: 'Poste', type: 'select', options: ['dg', 'technicien', 'devops', 'dev_web', 'dev_mobile', 'commercial'], required: true },
+    { name: 'phase', label: 'Phase (1, 2 ou 3)', type: 'number', required: true },
+    { name: 'label', label: 'Libellé de la phase', type: 'text' },
+    { name: 'priority', label: 'Priorité du moment', type: 'text', required: true },
+    { name: 'tasks', label: 'Tâches spécifiques à ajouter', type: 'textarea' },
+    { name: 'expected', label: 'Résultat attendu en fin de phase', type: 'textarea' }, pos] },
+  task_indicators: { label: 'Indicateurs personnels suivis', key: 'id', order: 'position', title: 'label', fields: [
+    { name: 'poste', label: 'Poste', type: 'select', options: ['dg', 'technicien', 'devops', 'dev_web', 'dev_mobile', 'commercial'], required: true },
+    { name: 'freq', label: 'Fréquence', type: 'select', options: ['Quotidien', 'Hebdomadaire', 'Mensuel'], required: true },
+    { name: 'label', label: 'Indicateur', type: 'text', required: true },
+    { name: 'target', label: 'Cible', type: 'text' }, pos] },
+  task_rituals: { label: "Rituels de l'équipe", key: 'id', order: 'position', title: 'title', fields: [
+    { name: 'title', label: 'Rituel', type: 'text', required: true },
+    { name: 'when_text', label: 'Quand', type: 'text' },
+    { name: 'days', label: 'Jours de la semaine concernés (1 = lundi … 5 = vendredi, séparés par des virgules)', type: 'text' },
+    { name: 'who', label: 'Qui', type: 'text' },
+    { name: 'agenda', label: 'Ordre du jour', type: 'textarea' },
+    { name: 'result', label: 'Résultat attendu', type: 'text' }, pos] },
+  task_phases: { label: 'Phases de la relance (dates)', key: 'phase', order: 'phase', title: 'label', fields: [
+    { name: 'phase', label: 'Numéro', type: 'number', required: true },
+    { name: 'label', label: 'Libellé', type: 'text', required: true },
+    { name: 'starts', label: 'Début', type: 'date', required: true },
+    { name: 'ends', label: 'Fin', type: 'date', required: true }] },
 }

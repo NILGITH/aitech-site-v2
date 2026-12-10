@@ -1,0 +1,163 @@
+import { redirect } from 'next/navigation'
+import { getAccess } from '@/lib/access'
+import { sessionClient } from '@/lib/supabase'
+import { loadMyDay } from '@/lib/taskdata'
+import { addDays, clock, dayScore, fmtNum, isPoste, isoDow, level, longDate, LEVEL_LABEL, metricPct, metricTarget, POSTES, relanceDay, shortDate, today, type Report, type Task } from '@/lib/tasks'
+import TaskRow from '@/components/TaskRow'
+import ReportForm from './ReportForm'
+import AddTask from './AddTask'
+
+type Prio = { phase: number; label: string | null; priority: string; tasks: string | null; expected: string | null }
+type Ind = { freq: string; label: string; target: string | null }
+type Ritual = { id: string; title: string; when_text: string | null; who: string | null; agenda: string | null; days: string | null }
+type Goal = { id: string; label: string; v0: number; v30: number; v90: number; v200: number; v2027: number; actual: number }
+
+export default async function Space() {
+  const a = (await getAccess())!
+  const db = (await sessionClient())!
+  const day = today()
+  const poste = isPoste(a.poste) ? a.poste : null
+  const d = await loadMyDay(db, a.user_id, poste, day)
+  const phase = d.phase?.phase ?? 1
+  const from = addDays(day, -9)
+  const [{ data: prios }, { data: inds }, { data: rituals }, { data: goals }, { data: hist }, { data: reps }] = await Promise.all([
+    poste ? db.from('task_phase_priorities').select('*').eq('poste', poste).order('phase') : Promise.resolve({ data: [] }),
+    poste ? db.from('task_indicators').select('*').eq('poste', poste).order('position') : Promise.resolve({ data: [] }),
+    db.from('task_rituals').select('*').order('position'),
+    db.from('task_goals').select('*').order('position'),
+    db.from('task_instances').select('day, status, optional').eq('user_id', a.user_id).gte('day', from).lt('day', day),
+    db.from('task_reports').select('*').eq('user_id', a.user_id).gte('day', from).lt('day', day).order('day', { ascending: false }),
+  ])
+  const sc = dayScore(d.tasks, d.report, d.metrics, phase)
+  const dow = isoDow(day)
+  const todayRituals = ((rituals ?? []) as Ritual[]).filter((r) => r.days?.split(',').map(Number).includes(dow))
+  const jd = relanceDay(day, d.phases)
+  const pr = ((prios ?? []) as Prio[]).find((p) => p.phase === Math.min(phase, 3))
+  const noon = new Date().getUTCHours() >= 12
+  const open = d.tasks.filter((t) => t.status !== 'fait' && !t.optional).length
+  const dgTasks = d.late.filter((t) => t.source === 'dg')
+  const lateOther = d.late.filter((t) => t.source !== 'dg')
+  const repMap = new Map(((reps ?? []) as Report[]).map((r) => [r.day, r]))
+  const histDays = Array.from(new Set((hist ?? []).map((h) => h.day as string))).sort().reverse().slice(0, 7)
+  const phaseKey = phase <= 1 ? 'v30' : phase === 2 ? 'v90' : 'v200'
+  const first = (a.full_name || a.email).split(' ')[0]
+
+  return (
+    <div className="stack" style={{ gap: 26 }}>
+      <section className="tk-hero">
+        <div>
+          <h1>Bonjour {first}</h1>
+          <p style={{ textTransform: 'capitalize' }}>{longDate(day)}</p>
+          <p>{poste ? POSTES[poste] : a.role}{d.phase ? ` · ${d.phase.label}${jd ? ` (jour ${jd})` : ''}` : ''}</p>
+        </div>
+        <div className="row" style={{ gap: 18 }}>
+          <div><strong style={{ fontSize: 22 }}>{sc.done}/{sc.total}</strong><p>tâches terminées</p></div>
+          <div className="tk-ring" style={{ ['--p' as string]: sc.taskPct ?? 0 }} role="img" aria-label={`${sc.taskPct ?? 0} % des tâches terminées`}><span>{sc.taskPct ?? 0}%</span></div>
+        </div>
+      </section>
+
+      {!poste && <p className="notice err">Aucun poste n’est encore associé à votre profil : la direction doit l’indiquer dans « Équipe et postes ». En attendant, vous pouvez ajouter vos propres tâches.</p>}
+
+      {todayRituals.length > 0 && (
+        <section className="tk-sec" id="rituels" aria-label="Rituels du jour">
+          <h2 className="h3">Rendez-vous d’équipe aujourd’hui</h2>
+          <div className="tk-chips">{todayRituals.map((r) => <span key={r.id} className="tk-chip" title={r.agenda ?? ''}>{r.title} · {r.when_text}</span>)}</div>
+        </section>
+      )}
+
+      {(dgTasks.length > 0 || lateOther.length > 0) && (
+        <section className="tk-sec" aria-label="À rattraper">
+          <h2 className="h3">À rattraper ({dgTasks.length + lateOther.length})</h2>
+          <ul className="tk-list">{[...dgTasks, ...lateOther].map((t) => <TaskRow key={t.id} t={t} late today={day} />)}</ul>
+        </section>
+      )}
+
+      <section className="tk-sec" id="taches">
+        <h2 className="h3">Mes tâches du jour</h2>
+        {d.tasks.length === 0 ? <p className="a-empty a-card">{dow > 5 ? 'Pas de tâche prévue aujourd’hui : bon week-end.' : poste ? 'Aucune tâche prévue aujourd’hui.' : 'Aucune tâche pour le moment.'}</p> : (
+          <ul className="tk-list">{d.tasks.map((t: Task) => <TaskRow key={t.id} t={t} today={day} />)}</ul>
+        )}
+        <AddTask />
+      </section>
+
+      {poste && dow <= 5 && (
+        <section className="tk-sec" id="rapport">
+          <h2 className="h3">Rapport du soir {noon && !d.report && <span className="tk-tag late">À envoyer avant 17 h 30</span>}</h2>
+          <p className="muted">{open > 0 ? `Il reste ${open} tâche${open > 1 ? 's' : ''} à terminer ou à justifier. ` : 'Toutes vos tâches sont terminées. '}Saisissez vos chiffres du jour : ils sont comparés à l’objectif de la {d.phase?.label.split(' – ')[0].toLowerCase() ?? 'phase'}.</p>
+          <ReportForm
+            day={day}
+            metrics={d.metrics.map((m) => ({ id: m.id, label: m.label, target: metricTarget(m, phase), proof: m.proof, value: d.report?.metrics?.[m.id] }))}
+            initial={{ summary: d.report?.summary ?? '', blockers: d.report?.blockers ?? '', tomorrow: d.report?.tomorrow ?? '', opportunity: d.report?.opportunity ?? '' }}
+            sentAt={d.report ? clock(d.report.submitted_at) : null}
+            dgNote={d.report?.dg_note ?? null}
+          />
+        </section>
+      )}
+
+      {poste && (
+        <section className="tk-sec" id="chiffres">
+          <h2 className="h3">Mes derniers jours</h2>
+          {histDays.length === 0 ? <p className="muted">Votre historique apparaîtra ici dès demain.</p> : (
+            <div className="a-card scroll"><table className="table">
+              <thead><tr><th>Jour</th><th>Tâches</th>{d.metrics.map((m) => <th key={m.id}>{m.label.split(' (')[0]}</th>)}<th>Rapport</th></tr></thead>
+              <tbody>{histDays.map((h) => {
+                const rows = (hist ?? []).filter((x) => x.day === h && !x.optional)
+                const done = rows.filter((x) => x.status === 'fait').length
+                const tp = rows.length ? Math.round((done / rows.length) * 100) : null
+                const rep = repMap.get(h)
+                return (
+                  <tr key={h}>
+                    <td className="tk-nowrap">{shortDate(h)}</td>
+                    <td><span className={`tk-lv ${level(tp)}`} title={LEVEL_LABEL[level(tp)]}>{done}/{rows.length}</span></td>
+                    {d.metrics.map((m) => { const v = rep?.metrics?.[m.id]; const p = rep ? metricPct(v, metricTarget(m, phase)) : null; return <td key={m.id}><span className={`tk-lv ${level(p)}`}>{rep ? fmtNum(v ?? 0) : '—'}</span></td> })}
+                    <td>{rep ? <>Envoyé{rep.dg_note ? <><br /><span className="muted">« {rep.dg_note} »</span></> : null}</> : <span className="tk-tag late">Manquant</span>}</td>
+                  </tr>
+                )
+              })}</tbody>
+            </table></div>
+          )}
+          <p className="muted">Vert : objectif atteint · orange : 70 à 99 % · rouge : moins de 70 %.</p>
+        </section>
+      )}
+
+      {pr && (
+        <section className="tk-sec" id="phase">
+          <h2 className="h3">Priorité de la phase : {pr.priority}</h2>
+          <div className="tk-two">
+            <div className="tk-stat"><span>Tâches spécifiques à ajouter à la journée</span><p style={{ margin: '6px 0 0' }}>{pr.tasks}</p></div>
+            <div className="tk-stat"><span>Résultat attendu en fin de phase</span><p style={{ margin: '6px 0 0' }}>{pr.expected}</p></div>
+          </div>
+        </section>
+      )}
+
+      {((inds ?? []) as Ind[]).length > 0 && (
+        <section className="tk-sec">
+          <h2 className="h3">Mes indicateurs suivis</h2>
+          <div className="a-card scroll"><table className="table"><thead><tr><th>Fréquence</th><th>Indicateur</th><th>Cible</th></tr></thead>
+            <tbody>{((inds ?? []) as Ind[]).map((i, k) => <tr key={k}><td>{i.freq}</td><td>{i.label}</td><td><strong>{i.target}</strong></td></tr>)}</tbody></table></div>
+        </section>
+      )}
+
+      <section className="tk-sec" id="equipe">
+        <h2 className="h3">Objectifs de l’équipe — {d.phase?.label ?? 'relance 2027'}</h2>
+        <div className="a-card scroll"><table className="table">
+          <thead><tr><th>Résultat cumulé</th><th>Réalisé</th><th>Objectif de la phase</th><th>Avancement</th></tr></thead>
+          <tbody>{((goals ?? []) as Goal[]).map((g) => {
+            const target = g[phaseKey as 'v30']
+            const p = target ? Math.round((g.actual / target) * 100) : null
+            return (
+              <tr key={g.id}><td>{g.label}</td><td><strong>{fmtNum(g.actual)}</strong></td><td>{fmtNum(target)}</td>
+                <td>{p == null ? '—' : <div className={`tk-bar ${level(p)}`}><i style={{ width: `${Math.min(p, 100)}%` }} /></div>}</td></tr>
+            )
+          })}</tbody>
+        </table></div>
+      </section>
+
+      <section className="tk-sec">
+        <h2 className="h3">Rituels de l’équipe</h2>
+        <div className="a-card scroll"><table className="table"><thead><tr><th>Rituel</th><th>Quand</th><th>Contenu</th></tr></thead>
+          <tbody>{((rituals ?? []) as Ritual[]).map((r) => <tr key={r.id}><td><strong>{r.title}</strong><br /><span className="muted">{r.who}</span></td><td>{r.when_text}</td><td>{r.agenda}</td></tr>)}</tbody></table></div>
+      </section>
+    </div>
+  )
+}

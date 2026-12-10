@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import seed from '@/lib/seed.json'
 import { publicClient, sessionClient } from '@/lib/supabase'
 import { TABLES } from '@/lib/tables'
-import { permForTable, type Perm } from '@/lib/access'
+import { onlyTeamSpace, permForTable, type Access, type Perm } from '@/lib/access'
 import { accessHash, accessToken, activeKeys, decrypt, encrypt, encryptionReady, verifyTransaction, type Mode, type PaymentRow } from '@/lib/payment'
 import { fcfa, loadConfig, notify, payLink, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { SITE_URL } from '@/lib/site'
@@ -334,8 +334,8 @@ export async function inviteUser(_: FormState & { link?: string }, f: FormData):
   if (error) return { ok: false, message: "L'invitation n'a pas pu être créée." }
   const link = `${SITE_URL}/admin/invitation?jeton=${token}`
   const c = await loadConfig()
-  const sent = c ? await sendEmail(c, email, 'Votre accès au backoffice AITECH', 'Vous êtes invité au backoffice du site AITECH',
-    [`Bonjour${full_name ? ` ${full_name}` : ''},`, 'Un accès au backoffice du site AITECH a été créé pour vous. Cliquez sur le bouton ci-dessous pour choisir votre mot de passe. Le lien est valable 7 jours.'], 'invite', { label: 'Activer mon accès', url: link }) : false
+  const sent = c ? await sendEmail(c, email, 'Votre accès au backoffice AITECH', 'Votre espace personnel AITECH est prêt',
+    [`Bonjour${full_name ? ` ${full_name}` : ''},`, 'Un accès personnel AITECH (tâches du jour, rapport du soir, backoffice selon votre profil) a été créé pour vous. Cliquez sur le bouton ci-dessous pour choisir votre mot de passe. Le lien est valable 7 jours.'], 'invite', { label: 'Activer mon accès', url: link }) : false
   revalidatePath('/admin/parametres/utilisateurs')
   return sent
     ? { ok: true, message: `Invitation envoyée par e-mail à ${email}.`, link }
@@ -516,7 +516,8 @@ export async function signIn(_: FormState, f: FormData): Promise<FormState> {
   if (error) return { ok: false, message: 'E-mail ou mot de passe incorrect.' }
   const { data: ok } = await db.rpc('is_admin')
   if (!ok) { await db.auth.signOut(); return { ok: false, message: "Ce compte n'a pas (ou plus) accès au backoffice. Contactez un administrateur." } }
-  redirect('/admin')
+  const { data: acc } = await db.rpc('my_access')
+  redirect(acc && onlyTeamSpace(acc as Access) ? '/equipe' : '/admin')
 }
 
 export async function signOut() {
