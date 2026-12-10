@@ -1,4 +1,5 @@
 'use server'
+import { createHash, randomBytes } from 'crypto'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
@@ -170,4 +171,38 @@ export async function setActionStatus(f: FormData) {
   if (!(ACTION_STATUS as readonly string[]).includes(status)) return
   await db.from('task_actions').update({ status }).eq('n', Number(str(f, 'id')))
   revalidatePath('/admin/taches/plan')
+}
+
+/** Invite un membre de l'équipe : le profil est celui du poste, le lien (7 jours) est envoyé par e-mail et par WhatsApp. */
+export async function inviteMember(_: FormState & { link?: string }, f: FormData): Promise<FormState & { link?: string }> {
+  const { a, db } = await need('taches_equipe')
+  const email = str(f, 'email').toLowerCase(), full_name = str(f, 'full_name').slice(0, 120), poste = str(f, 'poste'), phone = str(f, 'phone').slice(0, 30)
+  if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, message: 'Indiquez une adresse e-mail valide.' }
+  if (!isPoste(poste)) return { ok: false, message: 'Choisissez le poste de la personne.' }
+  const { data: role } = await db.from('roles').select('id').eq('poste', poste).order('is_system', { ascending: false }).limit(1).maybeSingle()
+  if (!role) return { ok: false, message: `Aucun profil n'est associé au poste « ${POSTES[poste]} ». Créez-le dans Paramètres > Profils.` }
+  const { data: exists } = await db.from('admins').select('user_id').ilike('email', email).maybeSingle()
+  if (exists) return { ok: false, message: 'Cette personne a déjà un compte : modifiez son poste dans la liste ci-dessous.' }
+  const token = randomBytes(24).toString('base64url')
+  const { error } = await db.from('staff_invites').insert({ email, full_name: full_name || null, role_id: role.id, poste, phone: phone || null, token_hash: createHash('sha256').update(token).digest('hex'), invited_by: a.user_id })
+  if (error) return { ok: false, message: "L'invitation n'a pas pu être créée (droit « Utilisateurs » requis)." }
+  const link = `${SITE_URL}/admin/invitation?jeton=${token}`
+  const c = await loadConfig()
+  const first = (full_name || '').split(' ')[0]
+  const body = `Votre espace personnel AITECH est prêt (${POSTES[poste]}) : tâches du jour, rapport du soir et tableau de bord. Choisissez votre mot de passe avec ce lien, valable 7 jours.`
+  const [mail, wa] = c ? await Promise.all([
+    sendEmail(c, email, 'Votre espace personnel AITECH', 'Bienvenue dans l’équipe AITECH', [`Bonjour${first ? ` ${first}` : ''},`, body], 'invite', { label: 'Activer mon espace', url: link }),
+    phone ? sendWhatsApp(c, phone, first || 'bonjour', `${body} ${link}`, 'invite') : Promise.resolve(false),
+  ]) : [false, false]
+  revalidatePath('/admin/taches/membres')
+  const via = [mail && 'e-mail', wa && 'WhatsApp'].filter(Boolean).join(' et ')
+  return via
+    ? { ok: true, message: `Invitation envoyée à ${email} par ${via}.`, link }
+    : { ok: true, message: `Invitation créée, mais ni l'e-mail ni WhatsApp n'ont pu partir (canal désactivé ?). Transmettez ce lien à ${email} :`, link }
+}
+
+export async function cancelMemberInvite(f: FormData) {
+  const { db } = await need('taches_equipe')
+  await db.from('staff_invites').delete().eq('id', str(f, 'id')).is('accepted_at', null)
+  revalidatePath('/admin/taches/membres')
 }

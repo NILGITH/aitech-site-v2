@@ -2,9 +2,10 @@ import Link from 'next/link'
 import { requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { loadMembers, loadTeamDay } from '@/lib/teamdata'
-import { addDays, clock, dayScore, fmtNum, isoDow, level, LEVEL_LABEL, longDate, metricPct, metricTarget, phaseOf, POSTES, relanceDay, today, type Report } from '@/lib/tasks'
+import { addDays, clock, shortDate, dayScore, fmtNum, isoDow, level, LEVEL_LABEL, longDate, metricPct, metricTarget, phaseOf, POSTES, relanceDay, today, type Report } from '@/lib/tasks'
 import AssignForm from './AssignForm'
 import RelanceButton from './RelanceButton'
+import Trend, { type TrendPoint } from '@/components/Trend'
 
 type Goal = { id: string; label: string; v30: number; v90: number; v200: number; actual: number }
 
@@ -14,7 +15,12 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ j
   const t = today()
   const day = jour && /^\d{4}-\d{2}-\d{2}$/.test(jour) && jour <= t ? jour : t
   const db = (await sessionClient())!
-  const [{ members }, d, { data: goals }] = await Promise.all([loadMembers(db), loadTeamDay(db, day), db.from('task_goals').select('*').order('position')])
+  const from14 = addDays(day, -13)
+  const [{ members }, d, { data: goals }, { data: histRows }, { data: histReps }] = await Promise.all([
+    loadMembers(db), loadTeamDay(db, day), db.from('task_goals').select('*').order('position'),
+    db.from('task_instances').select('day, user_id, status, optional').gte('day', from14).lt('day', day),
+    db.from('task_reports').select('day, user_id').gte('day', from14).lt('day', day),
+  ])
   const ph = phaseOf(day, d.phases)
   const phase = ph?.phase ?? 1
   const jd = relanceDay(day, d.phases)
@@ -36,6 +42,24 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ j
   const blockers = rows.reduce((n, r) => n + r.blocked, 0) + d.reports.filter((r) => r.blockers).length
   const lateAll = rows.reduce((n, r) => n + r.late, 0)
   const phaseKey = phase <= 1 ? 'v30' : phase === 2 ? 'v90' : 'v200'
+  // Tableau de bord : réalisation de l'équipe sur les 10 derniers jours ouvrés et par poste aujourd'hui
+  const byDay = new Map<string, { done: number; total: number; reps: number }>()
+  for (const h of (histRows ?? []) as { day: string; status: string; optional: boolean }[]) {
+    if (h.optional) continue
+    const x = byDay.get(h.day) ?? { done: 0, total: 0, reps: 0 }
+    x.total += 1; if (h.status === 'fait') x.done += 1
+    byDay.set(h.day, x)
+  }
+  for (const r of (histReps ?? []) as { day: string }[]) { const x = byDay.get(r.day) ?? { done: 0, total: 0, reps: 0 }; x.reps += 1; byDay.set(r.day, x) }
+  const todayAgg = { done: withTasks.reduce((n, r) => n + r.s.done, 0), total: withTasks.reduce((n, r) => n + r.s.total, 0), reps: reports }
+  byDay.set(day, todayAgg)
+  const days10 = Array.from({ length: 14 }, (_, i) => addDays(day, i - 13)).filter((x) => isoDow(x) <= 5).slice(-10)
+  const teamPoints: TrendPoint[] = days10.map((x) => { const v = byDay.get(x); return { label: shortDate(x).replace('.', '').slice(0, 7), pct: v && v.total ? Math.round((v.done / v.total) * 100) : null, hint: v ? `${v.done}/${v.total} tâches, ${v.reps} rapport${v.reps > 1 ? 's' : ''}` : undefined } })
+  const reportPoints: TrendPoint[] = days10.map((x) => { const v = byDay.get(x); return { label: shortDate(x).replace('.', '').slice(0, 7), pct: v && members.length ? Math.round((v.reps / members.length) * 100) : null, hint: v ? `${v.reps}/${members.length} rapports` : undefined } })
+  const postesToday = (Object.keys(POSTES) as (keyof typeof POSTES)[]).map((k) => {
+    const rs = withTasks.filter((r) => r.m.poste === k)
+    return { k, n: rs.length, done: rs.reduce((n, r) => n + r.s.done, 0), total: rs.reduce((n, r) => n + r.s.total, 0) }
+  }).filter((x) => x.n > 0)
   const people = rows.map((r) => ({ id: r.m.user_id, name: `${r.m.full_name || r.m.email} — ${POSTES[r.m.poste]}` }))
   return (
     <div className="stack" style={{ gap: 22 }}>
@@ -48,7 +72,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ j
         </div>
       </div>
 
-      {members.length === 0 && <p className="notice err">Aucun membre n’a de poste. Invitez l’équipe (Paramètres &gt; Utilisateurs) puis indiquez le poste de chacun dans « Équipe et postes ».</p>}
+      {members.length === 0 && <p className="notice err">Aucun membre n’a de poste. Invitez l’équipe depuis « Équipe et postes » (nom, e-mail, poste, WhatsApp).</p>}
 
       <div className="tk-grid">
         <div className="tk-stat"><b>{reports}/{members.length}</b><span>rapports du soir reçus</span></div>
@@ -56,6 +80,19 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ j
         <div className="tk-stat"><b>{lateAll}</b><span>tâches en retard à rattraper</span></div>
         <div className="tk-stat"><b>{blockers}</b><span>blocages signalés</span></div>
       </div>
+
+      <section className="tk-sec" aria-label="Tableau de bord de l’équipe">
+        <h2 className="h3">Tableau de bord de l’équipe</h2>
+        <div className="tk-two">
+          <div className="stack" style={{ gap: 6 }}><strong>Tâches terminées par jour (% de l’équipe)</strong><Trend points={teamPoints} title="Tâches terminées par jour" /></div>
+          <div className="stack" style={{ gap: 6 }}><strong>Rapports du soir reçus (% de l’équipe)</strong><Trend points={reportPoints} title="Rapports du soir reçus" /></div>
+        </div>
+        {postesToday.length > 0 && (
+          <div className="tk-grid">{postesToday.map((x) => { const p = x.total ? Math.round((x.done / x.total) * 100) : null; return (
+            <div key={x.k} className="tk-kpi"><span>{POSTES[x.k]} ({x.n})</span><b>{x.done}/{x.total}</b>{p == null ? null : <div className={`tk-bar ${level(p)}`} title={`${p} %`}><i style={{ width: `${Math.min(p, 100)}%` }} /></div>}</div>
+          ) })}</div>
+        )}
+      </section>
 
       <div className="a-card scroll"><table className="table">
         <thead><tr><th>Personne</th><th>Tâches</th><th>Chiffres du jour</th><th>Rapport</th><th>Retard</th><th>Opportunités (7 j)</th><th></th></tr></thead>

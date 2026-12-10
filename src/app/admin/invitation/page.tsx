@@ -8,11 +8,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ j
   const { jeton = '' } = await searchParams
   const db = publicClient()
   const { data } = db && jeton ? await db.rpc('peek_invite', { p_token: jeton }) : { data: null }
-  const inv = data as { email: string; full_name: string | null; role: string } | null
+  const inv = data as { email: string; full_name: string | null; role: string; poste?: string | null } | null
   return (
     <main className="section">
       <div className="wrap" style={{ maxWidth: 520 }}>
-        {inv ? <AcceptForm token={jeton} email={inv.email} name={inv.full_name} role={inv.role} /> : (
+        {inv ? <AcceptForm token={jeton} email={inv.email} name={inv.full_name} role={inv.role} team={!!inv.poste} /> : (
           <div className="form">
             <img src="/images/logo.png" alt="Aitech" style={{ height: 64, width: 'auto', alignSelf: 'flex-start' }} />
             <h1 className="h3">Lien d&apos;invitation non valable</h1>

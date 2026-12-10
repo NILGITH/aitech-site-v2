@@ -18,6 +18,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         <img src="/images/logo-white.png" alt="Aitech" style={{ height: 48, width: 'auto', alignSelf: 'flex-start', marginBottom: 6 }} />
         <Link href="/admin/profil" className="who"><strong>{a.full_name || a.email}</strong><span>{isPoste(a.poste) ? POSTES[a.poste] : a.role} · Mon profil</span></Link>
         <span className="grp">Ma journée</span>
+        <a href="#tableau">Tableau de bord</a>
         <a href="#taches">Mes tâches</a>
         <a href="#rapport">Rapport du soir</a>
         <a href="#chiffres">Mes chiffres</a>

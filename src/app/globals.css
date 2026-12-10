@@ -574,3 +574,14 @@ details[open]>.a-row .a-row-edit{visibility:hidden}
 .tk-inline input{min-height:34px;width:84px}
 .tk-sticky-day{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 @media (max-width:720px){.tk-metric{grid-template-columns:1fr 90px}.tk-metric .tk-bar{grid-column:1/-1}.tk-hero h1{font-size:21px}.admin.eq aside{position:static;height:auto}}
+.tk-trend{display:flex;gap:6px;align-items:stretch;height:150px;padding:10px 12px 6px;background:#fff;border:1px solid var(--a-line);border-radius:12px}
+.tk-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+.tk-barv{flex:1;width:100%;max-width:34px;display:flex;align-items:flex-end;background:#F1F3F6;border-radius:6px;overflow:hidden}
+.tk-barv i{display:block;width:100%;border-radius:6px 6px 0 0;background:#9AA1AC}
+.tk-barv i.ok{background:#1E9A57}.tk-barv i.mid{background:#E8A33D}.tk-barv i.low{background:#D9534F}
+.tk-val{font-size:11px;font-weight:700;color:var(--a-muted);height:14px}
+.tk-lab{font-size:11px;color:var(--a-muted);white-space:nowrap}
+.tk-kpi{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;background:#fff;border:1px solid var(--a-line);border-radius:12px;padding:12px 14px}
+.tk-kpi b{font-size:20px}
+.tk-kpi .tk-bar{grid-column:1/-1}
+@media (max-width:720px){.tk-trend{gap:3px;padding:8px}.tk-lab{font-size:10px}}

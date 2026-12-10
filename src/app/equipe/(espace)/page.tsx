@@ -4,6 +4,7 @@ import { sessionClient } from '@/lib/supabase'
 import { loadMyDay } from '@/lib/taskdata'
 import { addDays, clock, dayScore, fmtNum, isPoste, isoDow, level, longDate, LEVEL_LABEL, metricPct, metricTarget, POSTES, relanceDay, shortDate, today, type Report, type Task } from '@/lib/tasks'
 import TaskRow from '@/components/TaskRow'
+import Trend, { type TrendPoint } from '@/components/Trend'
 import ReportForm from './ReportForm'
 import AddTask from './AddTask'
 
@@ -19,7 +20,7 @@ export default async function Space() {
   const poste = isPoste(a.poste) ? a.poste : null
   const d = await loadMyDay(db, a.user_id, poste, day)
   const phase = d.phase?.phase ?? 1
-  const from = addDays(day, -9)
+  const from = addDays(day, -13)
   const [{ data: prios }, { data: inds }, { data: rituals }, { data: goals }, { data: hist }, { data: reps }] = await Promise.all([
     poste ? db.from('task_phase_priorities').select('*').eq('poste', poste).order('phase') : Promise.resolve({ data: [] }),
     poste ? db.from('task_indicators').select('*').eq('poste', poste).order('position') : Promise.resolve({ data: [] }),
@@ -42,6 +43,33 @@ export default async function Space() {
   const phaseKey = phase <= 1 ? 'v30' : phase === 2 ? 'v90' : 'v200'
   const first = (a.full_name || a.email).split(' ')[0]
 
+  // Tableau de bord : réalisation des 14 derniers jours ouvrés (aujourd'hui compris), chiffres de la semaine et régularité des rapports
+  const rowsByDay = new Map<string, { done: number; total: number }>()
+  for (const h of (hist ?? []) as { day: string; status: string; optional: boolean }[]) {
+    if (h.optional) continue
+    const x = rowsByDay.get(h.day) ?? { done: 0, total: 0 }
+    x.total += 1; if (h.status === 'fait') x.done += 1
+    rowsByDay.set(h.day, x)
+  }
+  rowsByDay.set(day, { done: sc.done, total: sc.total })
+  const trendDays = Array.from({ length: 14 }, (_, i) => addDays(day, i - 13)).filter((x) => isoDow(x) <= 5)
+  const points: TrendPoint[] = trendDays.map((x) => { const r = rowsByDay.get(x); return { label: shortDate(x).replace('.', '').slice(0, 7), pct: r && r.total ? Math.round((r.done / r.total) * 100) : null, hint: r ? `${r.done}/${r.total} tâches` : undefined } })
+  const withData = points.filter((p) => p.pct != null) as { pct: number }[]
+  const avg14 = withData.length ? Math.round(withData.reduce((n, p) => n + p.pct, 0) / withData.length) : null
+  const monday = addDays(day, 1 - isoDow(day))
+  const weekDays = Array.from({ length: Math.min(isoDow(day), 5) }, (_, i) => addDays(monday, i))
+  const allReps = [...((reps ?? []) as Report[]), ...(d.report ? [d.report] : [])]
+  const weekReps = allReps.filter((r) => r.day >= monday && r.day <= day)
+  const weekMetrics = d.metrics.map((m) => {
+    const elapsed = weekDays.filter((x) => x < day || weekReps.some((r) => r.day === x)).length
+    const sum = weekReps.reduce((n, r) => n + (r.metrics?.[m.id] ?? 0), 0)
+    const target = metricTarget(m, phase) * elapsed
+    return { m, sum, target, pct: target ? metricPct(sum, target) : null }
+  })
+  const expected = trendDays.filter((x) => x < day && isoDow(x) <= 5)
+  const sentReps = expected.filter((x) => allReps.some((r) => r.day === x)).length
+  const toDo = d.tasks.filter((t) => t.status !== 'fait' && !t.optional).length
+
   return (
     <div className="stack" style={{ gap: 26 }}>
       <section className="tk-hero">
@@ -53,6 +81,29 @@ export default async function Space() {
         <div className="row" style={{ gap: 18 }}>
           <div><strong style={{ fontSize: 22 }}>{sc.done}/{sc.total}</strong><p>tâches terminées</p></div>
           <div className="tk-ring" style={{ ['--p' as string]: sc.taskPct ?? 0 }} role="img" aria-label={`${sc.taskPct ?? 0} % des tâches terminées`}><span>{sc.taskPct ?? 0}%</span></div>
+        </div>
+      </section>
+
+      <section className="tk-sec" id="tableau" aria-label="Tableau de bord">
+        <h2 className="h3">Mon tableau de bord</h2>
+        <div className="tk-grid">
+          <div className="tk-stat"><b>{sc.global == null ? '—' : `${sc.global} %`}</b><span>avancement du jour (tâches + chiffres)</span></div>
+          <div className="tk-stat"><b>{toDo}</b><span>tâche{toDo > 1 ? 's' : ''} restante{toDo > 1 ? 's' : ''} aujourd’hui</span></div>
+          <div className="tk-stat"><b>{d.late.length}</b><span>à rattraper ({'<'} 14 jours)</span></div>
+          <div className="tk-stat"><b>{avg14 == null ? '—' : `${avg14} %`}</b><span>réalisation moyenne sur 2 semaines</span></div>
+          <div className="tk-stat"><b>{expected.length ? `${sentReps}/${expected.length}` : '—'}</b><span>rapports du soir envoyés (2 semaines)</span></div>
+        </div>
+        <div className="tk-two">
+          <div className="stack" style={{ gap: 6 }}><strong>Tâches terminées par jour (%)</strong><Trend points={points} title="Tâches terminées par jour" /><p className="muted" style={{ margin: 0 }}>Vert : tout est fait · orange : 70 à 99 % · rouge : moins de 70 %.</p></div>
+          <div className="stack" style={{ gap: 6 }}>
+            <strong>Mes chiffres de la semaine</strong>
+            {weekMetrics.length === 0 ? <p className="muted">Aucun indicateur chiffré pour votre poste.</p> : weekMetrics.map(({ m, sum, target, pct }) => (
+              <div key={m.id} className="tk-kpi">
+                <span>{m.label.split(' (')[0]}</span><b>{fmtNum(sum)}<small className="muted" style={{ fontSize: 13, fontWeight: 500 }}> / {fmtNum(target)}</small></b>
+                {pct == null ? <span className="muted">Dès votre premier rapport</span> : <div className={`tk-bar ${level(pct)}`} title={`${pct} %`}><i style={{ width: `${Math.min(pct, 100)}%` }} /></div>}
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
