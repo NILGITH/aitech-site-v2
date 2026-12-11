@@ -22,11 +22,11 @@ export async function otpAction(_: OtpState, f: FormData): Promise<OtpState> {
     ;(await cookies()).set(COOKIE, r.session, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: SESSION_HOURS * 3600 })
     redirect(slug ? `/assistance/${slug}` : '/assistance')
   }
-  if (!target) return { step: 'target', error: true, message: slug ? 'Saisissez votre numéro WhatsApp ou votre e-mail.' : 'Saisissez votre numéro WhatsApp.' }
+  if (!target) return { step: 'target', error: true, message: slug ? 'Saisissez votre adresse e-mail professionnelle.' : 'Saisissez votre numéro WhatsApp.' }
   const r = await rpc<{ ok: boolean; sent?: boolean; error?: string; code?: string; channel?: string; target?: string; name?: string; phone?: string | null; email?: string | null }>('infra_otp_request', { p_slug: slug, p_target: target })
   if (!r) return { step: 'target', error: true, message: 'Le service est momentanément indisponible. Réessayez dans un instant.' }
   if (!r.ok) {
-    const m = r.error === 'trop' ? 'Trop de demandes. Patientez une heure avant de redemander un code.' : r.error === 'telephone' ? 'Pour un accès particulier, saisissez votre numéro WhatsApp.' : 'Numéro ou e-mail invalide.'
+    const m = r.error === 'trop' ? 'Trop de demandes. Patientez une heure avant de redemander un code.' : r.error === 'telephone' ? 'Pour un accès particulier, saisissez votre numéro WhatsApp.' : r.error === 'email' ? 'L’accès entreprise se fait uniquement avec votre adresse e-mail professionnelle.' : slug ? 'Adresse e-mail invalide.' : 'Numéro invalide.'
     return { step: 'target', error: true, message: m }
   }
   if (r.sent && r.code && r.target) {
@@ -41,7 +41,7 @@ export async function otpAction(_: OtpState, f: FormData): Promise<OtpState> {
     }
   }
   // Même réponse que le numéro soit connu ou non, pour ne pas révéler qui est client.
-  return { step: 'code', target, message: 'Si ce contact est autorisé, un code à 6 chiffres vient d’être envoyé par WhatsApp et par e-mail. Saisissez-le ci-dessous.' }
+  return { step: 'code', target, message: slug ? 'Si cette adresse appartient à l’entreprise, un code à 6 chiffres vient d’être envoyé par e-mail. Saisissez-le ci-dessous.' : 'Si ce numéro est valide, un code à 6 chiffres vient d’être envoyé par WhatsApp. Saisissez-le ci-dessous.' }
 }
 
 export async function logout() {

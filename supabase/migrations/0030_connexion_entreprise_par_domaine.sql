@@ -1,0 +1,6 @@
+-- Connexion d'une entreprise : uniquement par e-mail sur le nom de domaine de l'entreprise.
+-- (Fonctions appliquées en base : _infra_dom, _infra_email_on_domain, infra_client_brand avec 'domain',
+--  infra_otp_request et infra_otp_verify : canal e-mail seulement pour un lien d'entreprise ;
+--  adresse acceptée si son domaine (ou sous-domaine) est celui de l'entreprise, ou, sans domaine renseigné,
+--  si elle fait partie des contacts ; limite de 60 codes par heure et par entreprise.)
+-- Le détail exact est dans l'historique de migrations Supabase « connexion_entreprise_par_domaine ».

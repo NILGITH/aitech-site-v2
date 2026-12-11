@@ -5,7 +5,7 @@ import { addComment, createTicket, otpAction, type OtpState, type TicketState } 
 
 const START: OtpState = { step: 'target' }
 
-export function OtpForm({ slug }: { slug: string }) {
+export function OtpForm({ slug, domain }: { slug: string; domain?: string | null }) {
   const [s, action, pending] = useActionState(otpAction, START)
   const company = Boolean(slug)
   return (
@@ -15,9 +15,9 @@ export function OtpForm({ slug }: { slug: string }) {
       {s.step === 'target' ? (
         <>
           <h2>Connexion</h2>
-          <p className="pt-muted">{company ? 'Saisissez le numéro WhatsApp ou l’e-mail enregistré pour votre entreprise. Votre code à 6 chiffres vous est envoyé par WhatsApp et par e-mail.' : 'Saisissez votre numéro WhatsApp. Nous vous envoyons un code à 6 chiffres.'}</p>
-          <label htmlFor="otp-target">{company ? 'Numéro WhatsApp ou e-mail' : 'Numéro WhatsApp'}</label>
-          <input id="otp-target" name="target" required autoComplete={company ? 'username' : 'tel'} inputMode={company ? 'text' : 'tel'} placeholder={company ? '07 00 00 00 00 ou nom@entreprise.com' : '07 00 00 00 00'} />
+          <p className="pt-muted">{company ? `Saisissez votre adresse e-mail professionnelle${domain ? ` (@${domain})` : ''}. Un code à 6 chiffres vous est envoyé par e-mail.` : 'Saisissez votre numéro WhatsApp. Nous vous envoyons un code à 6 chiffres.'}</p>
+          <label htmlFor="otp-target">{company ? 'Adresse e-mail professionnelle' : 'Numéro WhatsApp'}</label>
+          <input id="otp-target" name="target" type={company ? 'email' : 'tel'} required autoComplete={company ? 'email' : 'tel'} inputMode={company ? 'email' : 'tel'} placeholder={company ? `prenom@${domain || 'entreprise.com'}` : '07 00 00 00 00'} />
         </>
       ) : (
         <>
@@ -29,7 +29,7 @@ export function OtpForm({ slug }: { slug: string }) {
       )}
       {s.message && <p role="status" className={s.error ? 'pt-msg err' : 'pt-msg'}>{s.message}</p>}
       <button type="submit" className="pt-btn" disabled={pending}>{pending ? 'Un instant…' : s.step === 'target' ? 'Recevoir mon code' : 'Me connecter'}</button>
-      {s.step === 'code' && <button type="button" className="pt-link" onClick={() => window.location.reload()}>Changer de numéro ou redemander un code</button>}
+      {s.step === 'code' && <button type="button" className="pt-link" onClick={() => window.location.reload()}>Changer d’identifiant ou redemander un code</button>}
     </form>
   )
 }

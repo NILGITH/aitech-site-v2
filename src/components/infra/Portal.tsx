@@ -36,6 +36,7 @@ export function Shell({ session, brand, children }: { session: Session | null; b
   )
 }
 
+const AITECH: Brand = { name: 'AITECH Côte d’Ivoire', logo_url: '/images/logo.png', accent: '#318CF7', hours: null, help_text: null, welcome: 'Un problème informatique, réseau ou de vidéosurveillance ? Faites votre demande avec votre numéro WhatsApp : un technicien vous répond et vous suit jusqu’à la résolution.' }
 const GAIN = ['Un technicien suit votre demande de bout en bout', 'Échangez par message jusqu’à la résolution', 'Notifications par e-mail et WhatsApp à chaque étape']
 
 export async function Portal({ slug }: { slug: string }) {
@@ -45,6 +46,7 @@ export async function Portal({ slug }: { slug: string }) {
   if (!valid) {
     const brand = slug ? await rpc<Brand>('infra_client_brand', { p_slug: slug }) : null
     if (slug && brand) return <Entry slug={slug} brand={brand} />
+    if (!slug) return <Entry slug="" brand={AITECH} />
     return (
       <Shell session={null} brand={brand}>
         <section className="pt-login">
@@ -57,7 +59,7 @@ export async function Portal({ slug }: { slug: string }) {
             {brand?.hours && <p className="pt-note">Support : {brand.hours}</p>}
             {brand?.help_text && <p className="pt-note">{brand.help_text}</p>}
           </div>
-          <OtpForm slug={slug} />
+          <OtpForm slug={slug} domain={brand?.domain} />
         </section>
       </Shell>
     )

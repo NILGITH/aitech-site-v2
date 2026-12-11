@@ -3,7 +3,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { OtpForm } from './Forms'
 import InstallApp from '@/components/InstallApp'
 
-type Brand = { name: string; logo_url: string | null; welcome: string | null; accent: string | null; hours: string | null; help_text: string | null }
+type Brand = { name: string; logo_url: string | null; welcome: string | null; accent: string | null; hours: string | null; help_text: string | null; domain?: string | null }
 
 function theme(accent: string | null): CSSProperties {
   const hex = accent && /^#[0-9a-fA-F]{6}$/.test(accent) ? accent : '#318CF7'
@@ -14,8 +14,9 @@ function theme(accent: string | null): CSSProperties {
 
 /** Lien d'une entreprise : page de bienvenue animée, puis interface de connexion à son nom. */
 export default function Entry({ slug, brand }: { slug: string; brand: Brand }) {
+  const own = !slug // lien général : page AITECH uniquement
   const [phase, setPhase] = useState<'splash' | 'login'>('splash')
-  const key = `pt-welcomed-${slug}`
+  const key = `pt-welcomed-${slug || 'aitech'}`
   useEffect(() => {
     try { if (sessionStorage.getItem(key)) { setPhase('login'); return } } catch { /* stockage indisponible */ }
     const t = window.setTimeout(() => go(), 4200)
@@ -41,10 +42,11 @@ export default function Entry({ slug, brand }: { slug: string; brand: Brand }) {
           </div>
           <p className="pt-hello">Bienvenue</p>
           <h1 className="pt-name" aria-label={brand.name}>{letters.map((c, i) => <span key={i} aria-hidden="true" style={{ ['--d' as string]: `${0.9 + i * 0.045}s` }}>{c === ' ' ? ' ' : c}</span>)}</h1>
-          <p className="pt-sub">Votre espace assistance et infogérance</p>
+          <p className="pt-sub">{own ? 'Assistance et infogérance informatique' : 'Votre espace assistance et infogérance'}</p>
           <div className="pt-bar" aria-hidden="true"><span /></div>
           <button type="button" className="pt-enter" onClick={go}>Accéder à mon espace</button>
-          <p className="pt-by"><img src="/images/logo.png" alt="" />Assistance par AITECH Côte d’Ivoire</p>
+          {!own && <p className="pt-by"><img src="/images/logo.png" alt="" />Assistance par AITECH Côte d’Ivoire</p>}
+          <InstallApp className="install-app dark" />
         </section>
       ) : (
         <section className="pt-sign">
@@ -53,12 +55,12 @@ export default function Entry({ slug, brand }: { slug: string; brand: Brand }) {
               <div className="pt-sign-logo">{brand.logo_url ? <img src={brand.logo_url} alt={brand.name} /> : <b>{brand.name.slice(0, 2).toUpperCase()}</b>}</div>
               <h1>{brand.name}</h1>
               <p>{brand.welcome || 'Signalez un problème, demandez une maintenance ou posez une question. Votre demande est suivie jusqu’à sa résolution.'}</p>
-              <div className="pt-sign-badge"><img src="/images/logo.png" alt="AITECH" /><span>Espace assistance de<b>{brand.name}</b></span></div>
+              {!own && <div className="pt-sign-badge"><img src="/images/logo.png" alt="AITECH" /><span>Espace assistance de<b>{brand.name}</b></span></div>}
               {(brand.hours || brand.help_text) && <small>{[brand.hours && `Support : ${brand.hours}`, brand.help_text].filter(Boolean).join(' · ')}</small>}
             </aside>
             <div className="pt-sign-form">
-              <OtpForm slug={slug} />
-              <p className="pt-sign-note">Le code à 6 chiffres vous est envoyé par WhatsApp et par e-mail.</p>
+              <OtpForm slug={slug} domain={brand.domain} />
+              <p className="pt-sign-note">{own ? 'Le code à 6 chiffres vous est envoyé par WhatsApp.' : 'Le code à 6 chiffres vous est envoyé par e-mail.'}</p>
               <InstallApp className="install-app pt" />
             </div>
           </div>

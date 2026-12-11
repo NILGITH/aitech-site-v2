@@ -28,7 +28,7 @@ export const COOKIE = 'infra_session'
 export const SESSION_HOURS = 12
 
 export type Session = { name: string | null; phone: string | null; email: string | null; client: { id: string; name: string; slug: string; logo_url: string | null; accent?: string | null; welcome?: string | null; hours?: string | null; help_text?: string | null } | null }
-export type Brand = { name: string; logo_url: string | null; welcome: string | null; accent: string | null; hours: string | null; help_text: string | null }
+export type Brand = { name: string; logo_url: string | null; welcome: string | null; accent: string | null; hours: string | null; help_text: string | null; domain?: string | null }
 export type SubOpt = { id: string; label: string; description: string | null; hint: string | null; priority: string }
 export type Opt = { id: string; kind: string; label: string; description: string | null; hint: string | null; subs: SubOpt[] }
 export const ticketPath = (t: { kind: string; option_label?: string | null; suboption_label?: string | null }) => [KINDS[t.kind], t.option_label, t.suboption_label].filter(Boolean).join(' › ')
