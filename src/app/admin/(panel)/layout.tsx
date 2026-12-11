@@ -45,6 +45,7 @@ const GROUPS: Group[] = [
     { href: '/equipe', label: 'Mon espace', perm: 'taches', primary: true },
     { href: '/equipe/reseaux', label: 'Réseaux sociaux', perm: 'taches' },
     { href: '/equipe/rapports', label: 'Rapports', perm: 'taches' },
+    { href: '/equipe/projets', label: 'Projets de développement', perm: 'taches' },
     { href: '/equipe/assistant', label: 'Assistant Claude', perm: 'taches' },
   ] },
   { title: 'Pilotage de l’équipe', color: '#FFB84D', items: [
