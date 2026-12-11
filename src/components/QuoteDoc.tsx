@@ -57,7 +57,7 @@ export default function QuoteDoc({ q, stamp }: { q: Quote; stamp?: string | null
             </ul>
           </div>
           <div className="qd-sign">
-            <div><b>{q.client_name}</b><small>Signature avec la mention « bon pour accord »</small>{q.accepted_by && <em>Bon pour accord · {q.accepted_by}<br />{new Date(q.accepted_at!).toLocaleDateString('fr-FR')}</em>}</div>
+            <div><b>{q.client_name}</b><small>Signature et cachet avec la mention « bon pour accord »</small>{q.accepted_by && <em>Bon pour accord · {q.accepted_by}<br />{new Date(q.accepted_at!).toLocaleDateString('fr-FR')}</em>}</div>
             <div><b>AITECH CI</b>{stamp ? <img className="qd-stamp-img" src={stamp} alt="Cachet AITECH Côte d’Ivoire" /> : <span className="qd-stamp">AITECH<br />Côte d’Ivoire</span>}<small>Petronil DAGA</small></div>
           </div>
           <Foot />

@@ -641,6 +641,7 @@ details[open]>.a-row .a-row-edit{visibility:hidden}
 .qd-nb ul{margin:4px 0 0 4px;padding-left:20px}.qd-nb p{margin:0;color:#C0392B}
 .qd-sign{display:grid;grid-template-columns:1fr 1fr;gap:20mm;margin-top:16mm;font-family:'Times New Roman',serif;font-style:italic}
 .qd-sign>div{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;min-height:46mm}
+.qd-sign{grid-template-columns:1fr 1.5fr}
 .qd-sign small{color:#8A9099;font-size:11.5px}
 .qd-sign em{font-size:13px;color:#17633A}
 .qd-stamp{display:inline-block;align-self:center;border:2px solid #1F78B4;color:#1F78B4;border-radius:10px;padding:6px 14px;font:800 14px Arial,sans-serif;transform:rotate(-6deg);margin:6px 0}
@@ -717,7 +718,7 @@ details[open]>.a-row .a-row-edit{visibility:hidden}
 .g-mini form{display:flex;gap:6px;align-items:center}
 .g-hist{margin:0;padding-left:18px;font-size:13px;color:var(--a-muted)}
 
-.qd-stamp-img{display:block;max-width:46mm;max-height:34mm;object-fit:contain;align-self:center;margin:4px auto}
+.qd-stamp-img{display:block;max-width:92mm;max-height:68mm;object-fit:contain;align-self:center;margin:4px auto}
 .qd-signs>div{text-align:center}
 .g-pw{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--a-muted)}
 .g-pw input{min-height:36px;padding:6px 9px;border:1px solid var(--a-line);border-radius:8px;font:inherit;font-size:13.5px;min-width:200px}
