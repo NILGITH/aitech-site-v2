@@ -10,7 +10,7 @@ type Due = { kind: string; reference: string; index: number; amount: number; due
 /** Tâche quotidienne (Vercel Cron) : rappelle aux clients leur prochaine échéance, deux jours avant. Chaque échéance n'est rappelée qu'une fois. */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET
-  if (secret && req.headers.get('authorization') !== `Bearer ${secret}`) return new Response('Non autorisé', { status: 401 })
+  if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) return new Response('Non autorisé', { status: 401 })
   // Tâches de l'équipe : programme du jour et point de la veille (lundi à vendredi).
   const tasks = [await runTaskCron('matin').catch(() => null), await runTaskCron('hier').catch(() => null)]
   const token = accessToken(), db = publicClient(), c = await loadConfig()

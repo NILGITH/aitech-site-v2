@@ -104,7 +104,7 @@ function Summary({ def, row, refLabel }: { def: TableDef; row: Row; refLabel?: s
     <summary className="a-row">
       {img && (src ? <img src={src} alt="" className="a-thumb" /> : <span className="a-thumb empty" aria-hidden="true" />)}
       <span className="a-row-main"><strong>{String(row[def.title] ?? 'Sans titre')}</strong>{meta.length > 0 && <span>{meta.join(' · ')}</span>}</span>
-      {pubField && <span className={`a-pill ${on ? 'ok' : 'off'}`}>{on ? (pubField.name === 'active' ? 'En vente' : 'Publié') : (pubField.name === 'active' ? 'Retiré' : 'Masqué')}</span>}
+      {pubField && <span className={`a-pill ${on ? 'ok' : 'off'}`}>{pubField.name === 'active' ? (pubField.label === 'En vente' ? (on ? 'En vente' : 'Retiré') : (on ? 'Actif' : 'Désactivé')) : (on ? 'Publié' : 'Masqué')}</span>}
       <span className="a-row-edit">Modifier</span>
     </summary>
   )

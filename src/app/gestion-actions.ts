@@ -68,7 +68,9 @@ export async function invoiceFromQuote(f: FormData) {
   const ttc = totals((q!.items as QItem[]).map((i) => ({ ...i, designation: '', spec: null, period: null })), Number(q!.tva_rate) || 0).ttc
   const due = new Date(); due.setDate(due.getDate() + 30)
   const id = await createInvoice(db, { quote_id: qid, client_name: q!.client_name, client_email: q!.email, client_phone: q!.phone, subject: q!.subject, due_on: due.toISOString().slice(0, 10), amount: ttc, created_by: a.user_id })
-  done(f, '/admin/compta', id ? 'Facture créée depuis le document (échéance à 30 jours, modifiable).' : 'La facture n’a pas pu être créée.')
+  if (!id) done(f, '/admin/compta', 'La facture n’a pas pu être créée.', true)
+  const { data: made } = await db.from('acc_invoices').select('number').eq('id', id!).maybeSingle()
+  redirect(`/admin/compta?q=${encodeURIComponent(made?.number ?? '')}&ok=${encodeURIComponent('Facture créée depuis le document (échéance à 30 jours, modifiable).')}`)
 }
 
 export async function updateInvoiceDue(f: FormData) {

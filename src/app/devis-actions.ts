@@ -20,6 +20,15 @@ async function need() {
   return { a, db }
 }
 
+/** Une demande « Traitée » verrouille ses devis et proformas (aucune modification, aucune suppression). */
+async function closedDoc(db: NonNullable<Awaited<ReturnType<typeof sessionClient>>>, quoteId: string) {
+  const { data: q } = await db.from('quotes').select('request_id').eq('id', quoteId).maybeSingle()
+  if (!q?.request_id) return false
+  const { data: r } = await db.from('quote_requests').select('status').eq('id', q.request_id).maybeSingle()
+  return r?.status === 'done'
+}
+const CLOSED_MSG = 'La demande est « Traitée » : ce document est verrouillé. Repassez la demande en « En cours » pour le modifier.'
+
 async function nextNumber(db: NonNullable<Awaited<ReturnType<typeof sessionClient>>>, kind: QuoteKind, client: string) {
   const { data } = await db.rpc('quote_next_number', { p_kind: kind, p_client: client })
   return String(data || `${kind === 'devis' ? 'DV' : 'AI'}-${Date.now()}`)
@@ -46,6 +55,7 @@ export async function createQuoteFromRequest(f: FormData) {
   if (ex) redirect(`/admin/documents/${ex.id}`)
   const { data: r } = await db.from('quote_requests').select('*').eq('id', rid).maybeSingle()
   if (!r) redirect('/admin/devis')
+  if (r.status === 'done') redirect('/admin/devis?erreur=verrouille')
   const prestations: string[] = r.prestations ?? []
   const sections: Section[] = []
   if (prestations.length) sections.push({ title: 'Prestations retenues', body: prestations.map((p) => `- ${p}`).join('\n') })
@@ -81,6 +91,7 @@ export async function saveQuote(_: FormState, f: FormData): Promise<FormState> {
   const id = str(f, 'id')
   const { data: cur } = await db.from('quotes').select('status').eq('id', id).maybeSingle()
   if (!cur) return { ok: false, message: 'Document introuvable.' }
+  if (await closedDoc(db, id)) return { ok: false, message: CLOSED_MSG }
   if (cur.status !== 'brouillon') return { ok: false, message: 'Ce document a été envoyé : rouvrez-le en brouillon pour le modifier.' }
   const client_name = str(f, 'client_name').slice(0, 160)
   if (!client_name) return { ok: false, message: 'Indiquez le nom du client.' }
@@ -111,6 +122,7 @@ export async function saveQuote(_: FormState, f: FormData): Promise<FormState> {
 export async function convertToProforma(f: FormData) {
   const { a, db } = await need()
   const id = str(f, 'id')
+  if (await closedDoc(db, id)) redirect(`/admin/documents/${id}?erreur=verrouille`)
   const { data: ex } = await db.from('quotes').select('id').eq('parent_id', id).eq('kind', 'proforma').order('created_at').limit(1).maybeSingle()
   if (ex) redirect(`/admin/documents/${ex.id}`)
   const { data: q } = await db.from('quotes').select('*, items:quote_items(*)').eq('id', id).maybeSingle()
@@ -132,6 +144,7 @@ export async function sendQuote(_: FormState & { link?: string }, f: FormData): 
   const id = str(f, 'id')
   const { data: q } = await db.from('quotes').select('*').eq('id', id).maybeSingle()
   if (!q) return { ok: false, message: 'Document introuvable.' }
+  if (await closedDoc(db, id)) return { ok: false, message: CLOSED_MSG }
   const { count } = await db.from('quote_items').select('id', { count: 'exact', head: true }).eq('quote_id', id)
   if (!count) return { ok: false, message: 'Ajoutez des lignes avant d’envoyer.' }
   const { data: priced } = await db.from('quote_items').select('id').eq('quote_id', id).is('unit_price', null).eq('offered', false).limit(1)
@@ -156,12 +169,14 @@ export async function sendQuote(_: FormState & { link?: string }, f: FormData): 
 /** Marque le document « envoyé » sans envoi automatique (lien transmis à la main). */
 export async function markSent(f: FormData) {
   const { db } = await need()
+  if (await closedDoc(db, str(f, 'id'))) return
   await db.from('quotes').update({ status: 'envoye', sent_at: new Date().toISOString(), sent_via: 'manuel', updated_at: new Date().toISOString() }).eq('id', str(f, 'id')).eq('status', 'brouillon')
   revalidatePath(`/admin/documents/${str(f, 'id')}`); revalidatePath('/admin/documents')
 }
 
 export async function setQuoteState(f: FormData) {
   const { db } = await need()
+  if (await closedDoc(db, str(f, 'id'))) return
   const status = str(f, 'status')
   if (!['brouillon', 'envoye', 'accepte', 'refuse', 'expire'].includes(status)) return
   await db.from('quotes').update({ status, accepted_at: status === 'accepte' ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq('id', str(f, 'id'))
@@ -170,6 +185,7 @@ export async function setQuoteState(f: FormData) {
 
 export async function deleteQuote(f: FormData) {
   const { db } = await need()
+  if (await closedDoc(db, str(f, 'id'))) redirect(`/admin/documents/${str(f, 'id')}?erreur=verrouille`)
   await db.from('quotes').delete().eq('id', str(f, 'id')).eq('status', 'brouillon')
   revalidatePath('/admin/documents')
   redirect('/admin/documents')

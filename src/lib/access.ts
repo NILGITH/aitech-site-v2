@@ -27,8 +27,9 @@ export type Access = { user_id: string; email: string; full_name: string | null;
 export const getAccess = cache(async (): Promise<Access | null> => {
   const db = await sessionClient()
   if (!db) return null
-  const { data: u } = await db.auth.getUser()
-  if (!u.user) return null
+  // Vérification locale de la signature du jeton (pas d'aller-retour vers Supabase) ; my_access revérifie côté base.
+  const { data: c } = await db.auth.getClaims()
+  if (!c?.claims) return null
   const { data } = await db.rpc('my_access')
   const a = data as Access | null
   return a && a.active ? a : null
