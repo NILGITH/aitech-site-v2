@@ -1,6 +1,6 @@
 {
   "crons": [
-    { "path": "/api/cron/rappels", "schedule": "30 7 * * *" },
+    { "path": "/api/cron/rappels", "schedule": "0 8 * * *" },
     { "path": "/api/cron/taches", "schedule": "30 16 * * 1-5" }
   ]
 }
