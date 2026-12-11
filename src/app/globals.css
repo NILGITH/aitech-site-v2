@@ -590,3 +590,21 @@ details[open]>.a-row .a-row-edit{visibility:hidden}
   .admin > aside, .no-print, .tk-tabs { display: none !important; }
   .admin main { margin: 0 !important; padding: 0 !important; }
 }
+
+/* Menu latéral regroupé */
+.admin aside a.primary{font-weight:700;font-size:14.5px;color:#fff;background:rgba(49,140,247,.16);padding:9px 10px;margin:2px 0}
+.admin aside a.primary[aria-current=page]{background:rgba(49,140,247,.34)}
+.ng{margin-top:6px;border-radius:9px}
+.ng>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;font-size:12.5px;font-weight:700;color:#E3E5E8;letter-spacing:.01em;user-select:none}
+.ng>summary::-webkit-details-marker{display:none}
+.ng>summary::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--g);flex:none}
+.ng>summary span{flex:1}
+.ng>summary em{font-style:normal;font-size:11px;font-weight:600;color:#8A9099;background:rgba(255,255,255,.08);padding:1px 7px;border-radius:99px}
+.ng>summary::after{content:"";width:7px;height:7px;border-right:2px solid #8A9099;border-bottom:2px solid #8A9099;transform:rotate(-45deg);transition:transform .15s;flex:none}
+.ng[open]>summary::after{transform:rotate(45deg)}
+.ng>summary:hover,.ng>summary:focus-visible{background:rgba(255,255,255,.07)}
+.ng.on>summary{color:#fff}
+.ng-items{display:flex;flex-direction:column;gap:1px;margin:2px 0 4px 14px;padding-left:8px;border-left:2px solid color-mix(in srgb,var(--g) 55%,transparent)}
+.ng-items a{font-size:13px}
+@media (max-width:760px){.ng{flex-basis:100%}}
+@media (prefers-reduced-motion:reduce){.ng>summary::after{transition:none}}

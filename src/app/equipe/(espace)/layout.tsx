@@ -2,6 +2,8 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { can, getAccess } from '@/lib/access'
 import { teamSignOut } from '@/app/tasks-actions'
+import NavLink from '@/components/admin/NavLink'
+import NavGroup from '@/components/admin/NavGroup'
 import { isPoste, POSTES, postesLabel } from '@/lib/tasks'
 
 export const dynamic = 'force-dynamic'
@@ -17,21 +19,29 @@ export default async function Layout({ children }: { children: React.ReactNode }
       <aside>
         <img src="/images/logo-white.png" alt="Aitech" style={{ height: 48, width: 'auto', alignSelf: 'flex-start', marginBottom: 6 }} />
         <Link href="/admin/profil" className="who"><strong>{a.full_name || a.email}</strong><span>{(a.postes?.length ? postesLabel(a.postes) : isPoste(a.poste) ? POSTES[a.poste] : a.role)} · Mon profil</span></Link>
-        <span className="grp">Ma journée</span>
-        <Link href="/equipe">Accueil</Link>
-        <a href="/equipe#tableau">Tableau de bord</a>
-        <a href="/equipe#taches">Mes tâches</a>
-        <a href="/equipe#rapport">Rapport du soir</a>
-        <a href="/equipe#chiffres">Mes chiffres</a>
-        <span className="grp">Outils</span>
-        <Link href="/equipe/reseaux">Réseaux sociaux</Link>
-        <Link href="/equipe/rapports">Rapports</Link>
-        <Link href="/equipe/assistant">Assistant Claude</Link>
-        <span className="grp">Repères</span>
-        <a href="/equipe#phase">Priorités de la phase</a>
-        <a href="/equipe#equipe">Objectifs de l’équipe</a>
-        <a href="/equipe#rituels">Rituels</a>
-        {staff && <><span className="grp">Direction</span><Link href="/admin">Backoffice</Link>{can(a, 'taches_equipe') && <Link href="/admin/taches">Suivi de l’équipe</Link>}</>}
+        <NavLink href="/equipe" primary>Accueil</NavLink>
+        <NavGroup title="Ma journée" color="#4ADE80" hrefs={[]} defaultOpen>
+          <a href="/equipe#tableau">Tableau de bord</a>
+          <a href="/equipe#taches">Mes tâches</a>
+          <a href="/equipe#rapport">Rapport du soir</a>
+          <a href="/equipe#chiffres">Mes chiffres</a>
+        </NavGroup>
+        <NavGroup title="Communication et outils" color="#5AA9FF" hrefs={['/equipe/reseaux', '/equipe/rapports', '/equipe/assistant']} defaultOpen>
+          <NavLink href="/equipe/reseaux">Réseaux sociaux</NavLink>
+          <NavLink href="/equipe/rapports">Rapports</NavLink>
+          <NavLink href="/equipe/assistant">Assistant Claude</NavLink>
+        </NavGroup>
+        <NavGroup title="Repères" color="#FFB84D" hrefs={[]}>
+          <a href="/equipe#phase">Priorités de la phase</a>
+          <a href="/equipe#equipe">Objectifs de l’équipe</a>
+          <a href="/equipe#rituels">Rituels</a>
+        </NavGroup>
+        {staff && (
+          <NavGroup title="Direction" color="#F28B82" hrefs={['/admin']}>
+            <Link href="/admin">Backoffice</Link>
+            {can(a, 'taches_equipe') && <Link href="/admin/taches">Suivi de l’équipe</Link>}
+          </NavGroup>
+        )}
         <form action={teamSignOut} style={{ marginTop: 'auto' }}><button className="btn small dark" type="submit">Se déconnecter</button></form>
       </aside>
       <main>{children}</main>
