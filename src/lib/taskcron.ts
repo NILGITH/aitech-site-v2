@@ -18,6 +18,7 @@ async function tell(c: Config, r: Row, subject: string, title: string, lines: st
 
 /** Relances automatiques de l'équipe : matin (programme + point de la veille) et fin de journée (rapport du soir). */
 export async function runTaskCron(kind: 'matin' | 'rapport' | 'hier', day = today()) {
+  if (day < '2026-12-14') return { kind, sent: 0, reason: 'les tâches démarrent le lundi 14 décembre 2026' }
   const token = accessToken(), db = publicClient(), c = await loadConfig()
   if (!token || !db || !c) return { kind, sent: 0, reason: 'configuration incomplète' }
   const { data, error } = await db.rpc('tasks_cron', { p_token: token, p_kind: kind, p_day: day })

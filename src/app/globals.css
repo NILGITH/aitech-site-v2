@@ -844,3 +844,6 @@ details[open]>.a-row .a-row-edit{visibility:hidden}
 .pt-steps li.on{color:#0B2545}.pt-steps li.on::before{background:var(--pt-accent,#318CF7)}
 .pt-foot{border-top:1px solid #DDE3EC;background:#fff}
 @media (max-width:820px){.pt-login{grid-template-columns:1fr}.pt-kinds{grid-template-columns:1fr}.pt-head{padding:12px 14px}.pt-who{display:none}.pt-steps li{font-size:11px}}
+.install-app{margin-top:8px}.install-app button{min-height:44px;padding:0 18px;border-radius:999px;border:2px solid currentColor;background:#fff;color:#0B2545;font:inherit;font-weight:700;cursor:pointer}
+.install-app p{margin:8px 0 0;font-size:13px}
+.install-app.bo{position:fixed;right:16px;bottom:16px;z-index:50;margin:0}.install-app.bo button{box-shadow:0 6px 20px rgba(0,0,0,.2)}

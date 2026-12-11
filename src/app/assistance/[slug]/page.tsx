@@ -3,7 +3,10 @@ import { Portal } from '@/components/infra/Portal'
 import { RESERVED_SLUGS } from '@/lib/infra'
 
 export const dynamic = 'force-dynamic'
-export const metadata = { title: 'Espace assistance', robots: { index: false, follow: false } }
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params
+  return { title: 'Espace assistance', robots: { index: false, follow: false }, manifest: `/api/manifest?app=${encodeURIComponent(slug)}` }
+}
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params

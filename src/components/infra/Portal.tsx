@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import { KINDS, KIND_HINT, STATUS, STATUS_TONE, dt, getSession, rpc, sessionToken, type Brand, type Session, type TicketRow } from '@/lib/infra'
 import { logout } from '@/app/infra-actions'
 import { OtpForm, TicketForm } from './Forms'
+import InstallApp from '@/components/InstallApp'
 
 type Accent = { accent?: string | null }
 function theme(b: Accent | null | undefined): CSSProperties {
@@ -28,6 +29,7 @@ export function Shell({ session, brand, children }: { session: Session | null; b
         {client?.hours && <span>Support : {client.hours} · </span>}
         {client?.help_text && <span>{client.help_text} · </span>}
         <span>Assistance et infogérance par AITECH Côte d’Ivoire</span>
+        <InstallApp className="install-app pt" />
       </footer>
     </div>
   )
