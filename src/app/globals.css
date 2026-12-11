@@ -954,3 +954,17 @@ details[open]>.a-row .a-row-edit{visibility:hidden}
 .pw-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:6px;min-height:44px}
 @media (max-width:560px){.pw-grid{grid-template-columns:1fr}.pw-card{min-height:0;flex-direction:row;flex-wrap:wrap;align-items:center}.pw-card small{flex-basis:100%}.pw-prio{grid-template-columns:repeat(2,1fr)}.pw-steps em{font-size:11px}}
 @media (prefers-reduced-motion:reduce){.pw-panel,.pw-card,.pw-row,.pw-f,.pw-sum{animation:none;opacity:1}.pw-card:hover,.pw-row:hover{transform:none}.pw-bar span,.pw-steps span{transition:none}}
+
+/* Backoffice : menu plus lisible, groupes en accordéon, menu masquable */
+.admin{grid-template-columns:272px 1fr}
+.admin.nav-hidden{grid-template-columns:1fr}.admin.nav-hidden>aside{display:none}
+.admin aside a{font-size:15.5px;padding:8px 10px}
+.admin aside a.primary{font-size:16.5px}
+.admin aside .who{font-size:15px}
+.ng>summary{font-size:15.5px;padding:10px 10px}
+.ng>summary em{font-size:12.5px}
+.ng-items a{font-size:15px}
+.nav-toggle-bo{display:inline-flex;align-items:center;gap:10px;margin:0 0 14px;min-height:38px;padding:0 14px;border:1px solid var(--a-line);border-radius:9px;background:#fff;color:#25272B;font:600 14.5px inherit;font-family:inherit;cursor:pointer}
+.nav-toggle-bo:hover{background:#EEF5FE}
+.nav-toggle-bo span{width:16px;height:2px;background:currentColor;box-shadow:0 5px 0 currentColor,0 -5px 0 currentColor}
+@media (max-width:1100px){.admin{grid-template-columns:1fr}}

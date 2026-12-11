@@ -4,12 +4,13 @@ import { usePathname } from 'next/navigation'
 import { isActive } from './NavLink'
 
 /** Groupe repliable du menu latéral. S’ouvre tout seul quand la page affichée en fait partie. */
-export default function NavGroup({ title, color, hrefs, defaultOpen, count, children }: {
+export default function NavGroup({ title, color, hrefs, defaultOpen, count, exclusive, children }: {
   title: string
   color: string
   hrefs: string[]
   defaultOpen?: boolean
   count?: number
+  exclusive?: boolean
   children: React.ReactNode
 }) {
   const path = usePathname()
@@ -19,7 +20,7 @@ export default function NavGroup({ title, color, hrefs, defaultOpen, count, chil
   const open = state.path === path ? state.open : state.open || hasActive
   const setOpen = (o: boolean) => setState({ path, open: o })
   return (
-    <details className={`ng${hasActive ? ' on' : ''}`} style={{ ['--g' as string]: color }} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details name={exclusive ? 'nav-groupes' : undefined} className={`ng${hasActive ? ' on' : ''}`} style={{ ['--g' as string]: color }} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary><span>{title}</span>{count ? <em>{count}</em> : null}</summary>
       <div className="ng-items">{children}</div>
     </details>

@@ -5,6 +5,7 @@ import { can, getAccess, type Perm } from '@/lib/access'
 import { TABLES } from '@/lib/tables'
 import NavLink from '@/components/admin/NavLink'
 import NavGroup from '@/components/admin/NavGroup'
+import NavToggle from '@/components/admin/NavToggle'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Backoffice', robots: { index: false } }
@@ -88,14 +89,14 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           const items = g.items.filter((it) => !it.perm || can(a, it.perm))
           if (items.length === 0) return null
           return (
-            <NavGroup key={g.title} title={g.title} color={g.color} hrefs={items.map((i) => i.href)} defaultOpen={g.open} count={items.length}>
+            <NavGroup key={g.title} title={g.title} color={g.color} hrefs={items.map((i) => i.href)} count={items.length} exclusive>
               {items.map((it) => <NavLink key={it.href} href={it.href} primary={it.primary}>{it.label}</NavLink>)}
             </NavGroup>
           )
         })}
         <form action={signOut} style={{ marginTop: 'auto' }}><button className="btn small dark" type="submit">Se déconnecter</button></form>
       </aside>
-      <main>{children}</main>
+      <main><NavToggle />{children}</main>
     </div>
   )
 }
