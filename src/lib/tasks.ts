@@ -23,7 +23,7 @@ export type Status = keyof typeof STATUS
 export type Task = {
   id: string; user_id: string; day: string; template_id: string | null; source: 'modele' | 'manuelle' | 'dg'
   freq: string | null; time_slot: string | null; title: string; detail: string | null; deliverable: string | null; tool: string | null
-  optional: boolean; status: Status; due: string | null; proof: string | null; comment: string | null; done_at: string | null
+  optional: boolean; priority?: string | null; ticket_id?: string | null; status: Status; due: string | null; proof: string | null; comment: string | null; done_at: string | null
 }
 export type Metric = { id: string; poste: Poste; label: string; t1: number; t2: number; t3: number; proof: string | null; position: number }
 export type Report = {

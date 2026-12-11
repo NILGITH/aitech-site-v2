@@ -10,7 +10,7 @@ import { addContact, saveClient, sendClientLink, toggleClient, toggleContact } f
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Entreprise cliente' }
 
-type Client = { id: string; name: string; slug: string; domain: string | null; logo_url: string | null; notes: string | null; active: boolean }
+type Client = { welcome: string | null; accent: string | null; hours: string | null; help_text: string | null; id: string; name: string; slug: string; domain: string | null; logo_url: string | null; notes: string | null; active: boolean }
 type Contact = { id: string; name: string; phone: string | null; email: string | null; active: boolean }
 type T = { id: string; number: string; kind: string; subject: string; status: string; archived_at: string | null; created_at: string; requester_name: string }
 
@@ -20,7 +20,7 @@ export default async function Entreprise({ params, searchParams }: { params: Pro
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
   const db = (await sessionClient())!
   const [{ data: c }, { data: ct }, { data: tk }] = await Promise.all([
-    db.from('infra_clients').select('id, name, slug, domain, logo_url, notes, active').eq('id', id).maybeSingle(),
+    db.from('infra_clients').select('id, name, slug, domain, logo_url, notes, active, welcome, accent, hours, help_text').eq('id', id).maybeSingle(),
     db.from('infra_contacts').select('id, name, phone, email, active').eq('client_id', id).order('name'),
     db.from('infra_tickets').select('id, number, kind, subject, status, archived_at, created_at, requester_name').eq('client_id', id).order('created_at', { ascending: false }).limit(300),
   ])
@@ -99,6 +99,10 @@ export default async function Entreprise({ params, searchParams }: { params: Pro
             <label>Nom de domaine<input name="domain" defaultValue={client.domain ?? ''} /></label>
             <label>Nom du lien<input name="slug" defaultValue={client.slug} /></label>
             <label className="wide">Notes internes<input name="notes" defaultValue={client.notes ?? ''} /></label>
+            <label className="wide">Message d’accueil sur la page de connexion<input name="welcome" defaultValue={client.welcome ?? ''} maxLength={400} placeholder="Ex. : Bienvenue sur l’espace assistance de votre société." /></label>
+            <label>Couleur de l’espace<input name="accent" type="color" defaultValue={client.accent ?? '#318CF7'} /></label>
+            <label>Horaires du support affichés<input name="hours" defaultValue={client.hours ?? ''} maxLength={160} placeholder="Lun-Ven 8h-17h · Urgences : 7j/7" /></label>
+            <label className="wide">Information utile (urgence, contact, consigne)<input name="help_text" defaultValue={client.help_text ?? ''} maxLength={400} placeholder="Ex. : En cas de coupure totale, appelez le 07 00 00 00 00." /></label>
             <ImageField id={`logo-${client.id}`} name="logo_url" label="Logo (affiché dans l’espace de l’entreprise)" value={client.logo_url ?? ''} folder="infogerance" />
             <button className="btn small" type="submit">Enregistrer</button>
           </form>

@@ -23,7 +23,7 @@ export async function otpAction(_: OtpState, f: FormData): Promise<OtpState> {
     redirect(slug ? `/assistance/${slug}` : '/assistance')
   }
   if (!target) return { step: 'target', error: true, message: slug ? 'Saisissez votre numéro WhatsApp ou votre e-mail.' : 'Saisissez votre numéro WhatsApp.' }
-  const r = await rpc<{ ok: boolean; sent?: boolean; error?: string; code?: string; channel?: string; target?: string; name?: string }>('infra_otp_request', { p_slug: slug, p_target: target })
+  const r = await rpc<{ ok: boolean; sent?: boolean; error?: string; code?: string; channel?: string; target?: string; name?: string; phone?: string | null; email?: string | null }>('infra_otp_request', { p_slug: slug, p_target: target })
   if (!r) return { step: 'target', error: true, message: 'Le service est momentanément indisponible. Réessayez dans un instant.' }
   if (!r.ok) {
     const m = r.error === 'trop' ? 'Trop de demandes. Patientez une heure avant de redemander un code.' : r.error === 'telephone' ? 'Pour un accès particulier, saisissez votre numéro WhatsApp.' : 'Numéro ou e-mail invalide.'
@@ -33,12 +33,15 @@ export async function otpAction(_: OtpState, f: FormData): Promise<OtpState> {
     const c = await loadConfig()
     if (c) {
       const text = `Votre code de connexion AITECH : ${r.code}. Il est valable 10 minutes. Ne le communiquez à personne.`
-      if (r.channel === 'email') await sendEmail(c, r.target, `Votre code de connexion : ${r.code}`, 'Votre code de connexion', [`Votre code : ${r.code}`, 'Il est valable 10 minutes. Ne le communiquez à personne.'], 'infra_otp')
-      else await sendWhatsApp(c, r.target, r.name || 'client', text, 'infra_otp')
+      // Le code part sur tous les canaux connus du contact : WhatsApp et e-mail.
+      const jobs: Promise<unknown>[] = []
+      if (r.email) jobs.push(sendEmail(c, r.email, `Votre code de connexion : ${r.code}`, 'Votre code de connexion', [`Votre code : ${r.code}`, 'Il est valable 10 minutes. Ne le communiquez à personne.'], 'infra_otp'))
+      if (r.phone) jobs.push(sendWhatsApp(c, r.phone, r.name || 'client', text, 'infra_otp'))
+      await Promise.allSettled(jobs)
     }
   }
   // Même réponse que le numéro soit connu ou non, pour ne pas révéler qui est client.
-  return { step: 'code', target, message: 'Si ce contact est autorisé, un code à 6 chiffres vient d’être envoyé. Saisissez-le ci-dessous.' }
+  return { step: 'code', target, message: 'Si ce contact est autorisé, un code à 6 chiffres vient d’être envoyé par WhatsApp et par e-mail. Saisissez-le ci-dessous.' }
 }
 
 export async function logout() {

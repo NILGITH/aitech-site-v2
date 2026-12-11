@@ -27,7 +27,8 @@ export const RESERVED_SLUGS = ['ticket', 'admin', 'api', 'connexion']
 export const COOKIE = 'infra_session'
 export const SESSION_HOURS = 12
 
-export type Session = { name: string | null; phone: string | null; email: string | null; client: { id: string; name: string; slug: string; logo_url: string | null } | null }
+export type Session = { name: string | null; phone: string | null; email: string | null; client: { id: string; name: string; slug: string; logo_url: string | null; accent?: string | null; welcome?: string | null; hours?: string | null; help_text?: string | null } | null }
+export type Brand = { name: string; logo_url: string | null; welcome: string | null; accent: string | null; hours: string | null; help_text: string | null }
 export type TicketRow = { id: string; number: string; kind: string; priority: string; subject: string; status: string; created_at: string; updated_at: string; requester_name: string }
 export type TicketEvent = { kind: string; side: 'client' | 'equipe'; author: string | null; body: string | null; created_at: string }
 export type TicketFull = { ticket: { id: string; number: string; kind: string; priority: string; subject: string; description: string; status: string; created_at: string; resolution: string | null; requester_name: string; technician: string | null }; events: TicketEvent[] }

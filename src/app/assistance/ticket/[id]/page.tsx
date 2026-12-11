@@ -20,6 +20,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     { key: 'desc', kind: 'message', side: 'client', author: t.requester_name, body: t.description, at: t.created_at },
     ...events.map((e, i) => ({ key: `e${i}`, kind: e.kind, side: e.side, author: e.author, body: e.body, at: e.created_at })),
   ]
+  const rank = ({ ouvert: 0, assigne: 1, en_cours: 2, en_attente: 2, resolu: 3, cloture: 4 } as Record<string, number>)[t.status] ?? 0
+  const steps = ['Reçue', 'Prise en charge', 'En cours', 'Résolue', 'Clôturée']
   const home = session.client ? `/assistance/${session.client.slug}` : '/assistance'
   return (
     <Shell session={session}>
@@ -28,6 +30,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       <div className="pt-card">
         <div className="pt-row"><span className="pt-num">{t.number}</span><span className={`pt-pill ${STATUS_TONE[t.status]}`}>{STATUS[t.status]}</span></div>
         <h1 className="pt-h1">{t.subject}</h1>
+        <ol className="pt-steps" aria-label="Avancement de la demande">{steps.map((l, i) => <li key={l} className={i <= rank ? 'on' : ''} aria-current={i === rank ? 'step' : undefined}>{l}</li>)}</ol>
         <p className="pt-muted">{KINDS[t.kind]} · Urgence {PRIORITIES[t.priority].toLowerCase()} · {dt(t.created_at)}{t.technician ? ` · Technicien : ${t.technician}` : ''}</p>
         <p style={{ whiteSpace: 'pre-wrap' }}>{t.description}</p>
         {t.resolution && <div className="pt-res"><b>Solution apportée</b><p style={{ whiteSpace: 'pre-wrap', margin: '4px 0 0' }}>{t.resolution}</p></div>}

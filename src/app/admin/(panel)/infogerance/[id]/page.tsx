@@ -42,7 +42,7 @@ export default async function Ticket({ params, searchParams }: { params: Promise
       <div className="g-kpis">
         <div className="g-kpi"><span>Client</span><b style={{ fontSize: 16 }}>{t.infra_clients?.name ?? 'Particulier'}</b></div>
         <div className="g-kpi"><span>Demandeur</span><b style={{ fontSize: 16 }}>{t.requester_name}</b><small>{[t.requester_phone, t.requester_email].filter(Boolean).join(' · ')}</small></div>
-        <div className="g-kpi"><span>Technicien</span><b style={{ fontSize: 16 }}>{tech?.full_name ?? 'Non assigné'}</b></div>
+        <div className="g-kpi"><span>Technicien</span><b style={{ fontSize: 16 }}>{tech?.full_name ?? (t.auto_assigned_at ? 'Équipe maintenance (auto)' : 'Non assigné')}</b></div>
         <div className="g-kpi"><span>1re réponse · résolution</span><b style={{ fontSize: 16 }}>{duration(wait)} · {duration(total)}</b></div>
       </div>
       <div className="a-card g-box"><h2 className="h3" style={{ fontSize: 17 }}>Demande</h2><p style={{ whiteSpace: 'pre-wrap' }}>{t.description}</p>
@@ -79,7 +79,7 @@ export default async function Ticket({ params, searchParams }: { params: Promise
         <h2 className="h3" style={{ fontSize: 17 }}>Conversation avec le client</h2>
         <ChatLog events={chat} me="equipe" live={!closed} admin />
         {closed ? <p className="muted" style={{ marginTop: 10 }}>La conversation est terminée : le ticket est clôturé.</p>
-          : t.assigned_to ? <Composer action={replyTicket} id={id} internalOption placeholder="Répondez au client. La conversation continue jusqu’à la clôture du ticket." />
+          : t.assigned_to || t.auto_assigned_at ? <Composer action={replyTicket} id={id} internalOption placeholder="Répondez au client. La conversation continue jusqu’à la clôture du ticket." />
           : <p className="muted" style={{ marginTop: 10 }}>Assignez d’abord le ticket à un technicien pour ouvrir la conversation avec le client.</p>}
       </div>
     </div>

@@ -26,7 +26,7 @@ export default async function Tickets({ searchParams }: { searchParams: Promise<
     if (vue === 'actifs' && (t.status === 'resolu' || t.status === 'cloture')) return false
     if (vue !== 'archive' && vue !== 'tous' && t.archived_at) return false
     if (vue === 'archive' && !t.archived_at) return false
-    if (vue === 'assigner' && t.assigned_to) return false
+    if (vue === 'assigner' && (t.assigned_to || t.auto_assigned_at)) return false
     if (vue === 'assigner' && t.status === 'cloture') return false
     if (vue === 'resolu' && t.status !== 'resolu') return false
     if (vue === 'cloture' && t.status !== 'cloture') return false
@@ -42,7 +42,7 @@ export default async function Tickets({ searchParams }: { searchParams: Promise<
       {ok && <p className="g-ok" role="status">{ok}</p>}
       {err && <p className="g-err" role="alert">{err}</p>}
       <div className="g-kpis">
-        <div className="g-kpi warn"><span>À assigner</span><b>{count((t) => !t.assigned_to && t.status !== 'cloture')}</b></div>
+        <div className="g-kpi warn"><span>À assigner</span><b>{count((t) => !t.assigned_to && !t.auto_assigned_at && t.status !== 'cloture')}</b></div>
         <div className="g-kpi"><span>En cours</span><b>{count((t) => ['assigne', 'en_cours', 'en_attente'].includes(t.status))}</b></div>
         <div className="g-kpi warn"><span>Urgents ouverts</span><b>{count((t) => t.priority === 'urgente' && !['resolu', 'cloture'].includes(t.status))}</b></div>
         <div className="g-kpi good"><span>Résolus ou clôturés</span><b>{count((t) => ['resolu', 'cloture'].includes(t.status))}</b></div>
@@ -68,7 +68,7 @@ export default async function Tickets({ searchParams }: { searchParams: Promise<
               <td>{KINDS[t.kind]}</td>
               <td><span className={`a-pill ${t.priority === 'urgente' ? 'warn' : t.priority === 'haute' ? 'info' : 'neutral'}`}>{PRIORITIES[t.priority]}</span></td>
               <td><span className={`a-pill ${t.archived_at ? 'off' : STATUS_TONE[t.status]}`}>{stLabel(t)}</span></td>
-              <td>{t.assigned_to ? (t.assigned_to === a.user_id ? 'Moi' : names.get(t.assigned_to) ?? '—') : <span className="g-late">À assigner</span>}</td>
+              <td>{t.assigned_to ? (t.assigned_to === a.user_id ? 'Moi' : names.get(t.assigned_to) ?? '—') : t.auto_assigned_at ? <span>Équipe maintenance</span> : <span className="g-late">À assigner</span>}</td>
               <td className="nowrap">{dt(t.created_at)}</td>
             </tr>
           ))}

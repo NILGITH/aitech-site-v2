@@ -18,13 +18,15 @@ export default function TaskRow({ t, late = false, today }: { t: Task; late?: bo
           <summary>
             {t.time_slot && <span className="tk-slot">{t.time_slot}</span>}
             <strong>{t.title}</strong>
-            {t.source === 'dg' && <span className="tk-tag dg">Confiée par la direction</span>}
+            {t.ticket_id && <span className={`tk-tag prio-${t.priority ?? 'normale'}`}>Ticket · priorité {({ basse: 'basse', normale: 'normale', haute: 'haute', urgente: 'urgente' } as Record<string, string>)[t.priority ?? 'normale']}</span>}
+            {t.source === 'dg' && !t.ticket_id && <span className="tk-tag dg">Confiée par la direction</span>}
             {t.source === 'manuelle' && <span className="tk-tag">Ajoutée par moi</span>}
             {late && <span className="tk-tag late">En retard · {shortDate(t.due && t.due < today ? t.due : t.day)}</span>}
             {t.status !== 'a_faire' && t.status !== 'fait' && <span className={`tk-tag ${t.status}`}>{STATUS[t.status]}</span>}
             {t.optional && <span className="tk-tag">Facultatif</span>}
           </summary>
-          {t.detail && <p className="tk-how">{t.detail}</p>}
+          {t.detail && <p className="tk-how" style={{ whiteSpace: 'pre-wrap' }}>{t.detail}</p>}
+          {t.ticket_id && <p><a className="go-ticket" href={`/admin/infogerance/${t.ticket_id}`}>Ouvrir le ticket et répondre au client</a></p>}
           <div className="tk-meta">
             {t.deliverable && <span><strong>Livrable :</strong> {t.deliverable}</span>}
             {t.tool && <span><strong>Outil :</strong> {t.tool}</span>}

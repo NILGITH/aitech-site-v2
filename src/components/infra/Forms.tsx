@@ -14,7 +14,7 @@ export function OtpForm({ slug }: { slug: string }) {
       {s.step === 'target' ? (
         <>
           <h2>Connexion</h2>
-          <p className="pt-muted">{company ? 'Saisissez le numéro WhatsApp ou l’e-mail enregistré pour votre entreprise. Nous vous envoyons un code à 6 chiffres.' : 'Saisissez votre numéro WhatsApp. Nous vous envoyons un code à 6 chiffres.'}</p>
+          <p className="pt-muted">{company ? 'Saisissez le numéro WhatsApp ou l’e-mail enregistré pour votre entreprise. Votre code à 6 chiffres vous est envoyé par WhatsApp et par e-mail.' : 'Saisissez votre numéro WhatsApp. Nous vous envoyons un code à 6 chiffres.'}</p>
           <label htmlFor="otp-target">{company ? 'Numéro WhatsApp ou e-mail' : 'Numéro WhatsApp'}</label>
           <input id="otp-target" name="target" required autoComplete={company ? 'username' : 'tel'} inputMode={company ? 'text' : 'tel'} placeholder={company ? '07 00 00 00 00 ou nom@entreprise.com' : '07 00 00 00 00'} />
         </>
@@ -34,6 +34,13 @@ export function OtpForm({ slug }: { slug: string }) {
 }
 
 const NONE: TicketState = {}
+const ICONS: Record<string, string> = {
+  assistance: 'M12 21a9 9 0 1 0-9-9M12 17v.01M9.6 9.5a2.6 2.6 0 0 1 4.9 1c0 1.7-2.5 2-2.5 3.5',
+  maintenance: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z',
+  incident: 'M12 3 2 20h20L12 3zM12 10v4M12 17v.01',
+  information: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8v.01',
+  videosurveillance: 'M3 8h12v8H3zM15 11l6-3v8l-6-3',
+}
 
 export function TicketForm({ kinds, hints, askName }: { kinds: Record<string, string>; hints: Record<string, string>; askName: boolean }) {
   const [s, action, pending] = useActionState(createTicket, NONE)
@@ -43,7 +50,7 @@ export function TicketForm({ kinds, hints, askName }: { kinds: Record<string, st
       <fieldset className="pt-kinds">
         <legend>De quoi s’agit-il ?</legend>
         {Object.entries(kinds).map(([k, l], i) => (
-          <label key={k}><input type="radio" name="kind" value={k} required defaultChecked={i === 0} /><span><b>{l}</b><small>{hints[k]}</small></span></label>
+          <label key={k}><input type="radio" name="kind" value={k} required defaultChecked={i === 0} /><span className="pt-kico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={ICONS[k] ?? ICONS.assistance} /></svg></span><span><b>{l}</b><small>{hints[k]}</small></span></label>
         ))}
       </fieldset>
       {askName && <><label htmlFor="t-name">Votre nom *</label><input id="t-name" name="name" required maxLength={120} autoComplete="name" /></>}

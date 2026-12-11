@@ -35,12 +35,13 @@ export async function assignTicket(f: FormData) {
   const status = t.status === 'ouvert' ? 'assigne' : t.status
   const { error } = await db.from('infra_tickets').update({ assigned_to: tech.user_id, assigned_at: new Date().toISOString(), status, updated_at: new Date().toISOString() }).eq('id', id)
   if (error) return done(to, 'Assignation impossible.', true)
+  await db.rpc('infra_sync_tasks', { p_ticket: id })
   await db.from('infra_events').insert({ ticket_id: id, kind: 'assignation', side: 'equipe', author: 'Équipe', body: `Assigné à ${tech.full_name}${clean(f.get('note'), 500) ? ` : ${clean(f.get('note'), 500)}` : ''}`, internal: true })
   const note = clean(f.get('note'), 500)
   tell({ name: tech.full_name, email: tech.email, phone: tech.phone }, `Ticket ${t.number} à traiter`, `Un ticket vous est assigné : ${t.number}`, [`${KINDS[t.kind]} · priorité ${PRIORITIES[t.priority].toLowerCase()} · ${t.infra_clients?.name ?? 'Particulier'}`, `${t.subject}`, `Contact : ${t.requester_name}${t.requester_phone ? ` (${t.requester_phone})` : ''}`, ...(note ? [`Consigne : ${note}`] : [])], 'infra_assign', { label: 'Ouvrir le ticket', url: `${SITE_URL}/admin/infogerance/${id}` }, { wa: 'always', facts: [['Ticket', t.number], ['Type', KINDS[t.kind]], ['Priorité', PRIORITIES[t.priority]], ['Client', t.infra_clients?.name ?? 'Particulier'], ['Contact', `${t.requester_name}${t.requester_phone ? ` · ${t.requester_phone}` : ''}`]] })
   if (t.status === 'ouvert') toClient(t, `Votre demande ${t.number} est prise en charge`, [`Votre demande « ${t.subject} » est confiée à ${tech.full_name}.`, 'Vous serez prévenu à chaque étape.'], 'infra_client_assign')
   revalidatePath('/admin/infogerance')
-  return done(to, `Ticket assigné à ${tech.full_name}. Il a été prévenu par WhatsApp et e-mail.`)
+  return done(to, `Ticket assigné à ${tech.full_name}. Il a été prévenu par WhatsApp et e-mail, et la tâche est dans son espace de travail.`)
 }
 
 export async function changeStatus(f: FormData) {
@@ -69,8 +70,10 @@ export async function changeStatus(f: FormData) {
   if (status === 'cloture') patch.closed_at = now
   if (status === 'en_cours' || status === 'en_attente') { if (!t.first_response_at) patch.first_response_at = now }
   if (status === 'en_cours' || status === 'ouvert' || status === 'assigne') { patch.resolved_at = null; patch.closed_at = null }
+  if (!t.assigned_to) await db.rpc('infra_claim', { p_ticket: id })
   const { error } = await db.from('infra_tickets').update(patch).eq('id', id)
   if (error) return done(to, 'Modification impossible.', true)
+  await db.rpc('infra_sync_tasks', { p_ticket: id })
   const publicNote = status === 'resolu' || status === 'cloture' ? '' : note
   await db.from('infra_events').insert({ ticket_id: id, kind: 'statut', side: 'equipe', author: 'AITECH', body: `Statut : ${STATUS[status]}${publicNote ? ` — ${publicNote}` : ''}`, internal: false })
   if (status === 'resolu' || status === 'cloture') await db.from('infra_events').insert({ ticket_id: id, kind: 'message', side: 'equipe', author: 'AITECH', body: `Solution : ${note || t.resolution}`, internal: false })
@@ -92,6 +95,7 @@ export async function replyTicket(_: ChatState, f: FormData): Promise<ChatState>
   const { db, t } = await load(id)
   if (!t) return { message: 'Ticket introuvable.' }
   if (t.status === 'cloture') return { message: 'La conversation est clôturée.' }
+  if (!t.assigned_to) await db.rpc('infra_claim', { p_ticket: id })
   const { error } = await db.from('infra_events').insert({ ticket_id: id, kind: internal ? 'note' : 'message', side: 'equipe', author: 'AITECH', body, internal })
   if (error) return { message: 'Message non enregistré.' }
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
@@ -132,7 +136,9 @@ export async function saveClient(f: FormData) {
   if (!slug && base) slug = `${base}-${randomBytes(2).toString('hex')}`
   if (!name || slug.length < 2) return done(to, 'Indiquez le nom de l’entreprise et son nom de domaine (ou un nom de lien).', true)
   if (RESERVED_SLUGS.includes(slug)) return done(to, 'Ce nom de lien est réservé. Choisissez-en un autre.', true)
-  const row = { name, domain: domain || null, slug, logo_url: clean(f.get('logo_url'), 500) || null, notes: clean(f.get('notes'), 1000) || null }
+  const accent = clean(f.get('accent'), 7)
+  const row: Record<string, unknown> = { name, domain: domain || null, slug, logo_url: clean(f.get('logo_url'), 500) || null, notes: clean(f.get('notes'), 1000) || null }
+  if (f.has('welcome')) Object.assign(row, { welcome: clean(f.get('welcome'), 400) || null, hours: clean(f.get('hours'), 160) || null, help_text: clean(f.get('help_text'), 400) || null, accent: /^#[0-9a-fA-F]{6}$/.test(accent) ? accent : null })
   if (id) {
     const { error } = await db.from('infra_clients').update(row).eq('id', id)
     if (error) return done(`${to}/${id}`, error.code === '23505' ? 'Ce nom de lien existe déjà pour une autre entreprise.' : 'Enregistrement impossible.', true)
