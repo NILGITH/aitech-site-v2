@@ -76,18 +76,34 @@ export async function submitQuote(_: FormState, f: FormData): Promise<FormState>
   const name = str(f, 'name'), email = str(f, 'email'), message = str(f, 'message')
   if (!name || !email || !message) return { ok: false, message: 'Merci de renseigner votre nom, votre e-mail et votre message.' }
   if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, message: "L'adresse e-mail ne semble pas valide." }
+  const clientType = str(f, 'client_type') === 'particulier' ? 'particulier' : 'entreprise'
+  const company = clientType === 'entreprise' ? str(f, 'company').slice(0, 160) : ''
+  if (clientType === 'entreprise' && !company) return { ok: false, message: "Merci d'indiquer le nom de votre entreprise ou organisation." }
   const db = publicClient()
   if (!db) return { ok: false, message: NOT_READY }
+  // Le sujet est choisi parmi les services publiés : le titre est relu dans la base, pas pris tel quel du navigateur.
+  const slug = str(f, 'service')
+  let service: string | null = null
+  let prestations: string[] = []
+  if (slug && slug !== 'autre') {
+    const { data: sv } = await db.from('services').select('title, features').eq('slug', slug).eq('published', true).maybeSingle()
+    if (sv) {
+      service = sv.title
+      const allowed = new Set<string>(sv.features ?? [])
+      prestations = f.getAll('prestations').map(String).filter((p) => allowed.has(p))
+    }
+  }
+  const subject = service || str(f, 'subject_other').slice(0, 120) || str(f, 'subject').slice(0, 120) || null
   const { error } = await db.from('quote_requests').insert({
-    name, email, message, phone: str(f, 'phone') || null, company: str(f, 'company') || null,
-    subject: str(f, 'subject') || null, challenge: str(f, 'challenge') || null,
+    name, email, message, phone: str(f, 'phone') || null, company: company || null,
+    subject, challenge: str(f, 'challenge') || null, client_type: clientType, service, prestations: prestations.length ? prestations : null,
   })
   if (error?.message?.includes('rate_limit')) return { ok: false, message: LIMIT }
   if (error) return { ok: false, message: "L'envoi a échoué. Réessayez dans un instant ou appelez-nous." }
   notify({
     event: 'quote_created',
-    client: { name, email, subject: 'Votre demande a bien été reçue', title: 'Merci pour votre demande', lines: ['Nous avons bien reçu votre message et revenons vers vous sous 24 h ouvrées.', str(f, 'subject') ? `Sujet : ${str(f, 'subject')}` : ''].filter(Boolean) },
-    admin: { subject: `Nouvelle demande de devis : ${name}`, lines: [`${name}${str(f, 'company') ? ` (${str(f, 'company')})` : ''} · ${email}${str(f, 'phone') ? ` · ${str(f, 'phone')}` : ''}`, str(f, 'subject'), message.slice(0, 600)].filter(Boolean) },
+    client: { name, email, subject: 'Votre demande a bien été reçue', title: 'Merci pour votre demande', lines: ['Nous avons bien reçu votre demande et revenons vers vous sous 24 h ouvrées avec un devis.', subject ? `Sujet : ${subject}` : '', prestations.length ? `Prestations : ${prestations.join(', ')}` : ''].filter(Boolean) },
+    admin: { subject: `Nouvelle demande de devis : ${company || name}`, lines: [`${name}${company ? ` (${company})` : ' (particulier)'} · ${email}${str(f, 'phone') ? ` · ${str(f, 'phone')}` : ''}`, subject ?? '', prestations.length ? `Prestations : ${prestations.join(', ')}` : '', message.slice(0, 600)].filter(Boolean) },
   })
   return { ok: true, message: 'Votre demande est bien enregistrée. Nous vous répondons sous 24h.' }
 }

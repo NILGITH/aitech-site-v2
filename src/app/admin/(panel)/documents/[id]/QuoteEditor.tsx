@@ -1,0 +1,113 @@
+'use client'
+import { useActionState, useState } from 'react'
+import { saveAndSend, saveQuote } from '@/app/devis-actions'
+import { inWords, lineTotal, money, PERIODS, totals, type QItem, type Quote, type Section } from '@/lib/quotes'
+
+type Row = { qty: string; designation: string; spec: string; unit_price: string; offered: boolean; period: string }
+const init = { ok: false, message: '' } as { ok: boolean; message: string; link?: string }
+
+export default function QuoteEditor({ quote, locked }: { quote: Quote; locked: boolean }) {
+  const [rows, setRows] = useState<Row[]>(quote.items.map((i) => ({ qty: String(i.qty), designation: i.designation, spec: i.spec ?? '', unit_price: i.unit_price == null ? '' : String(i.unit_price), offered: i.offered, period: i.period ?? 'Unique' })))
+  const [sections, setSections] = useState<Section[]>(quote.sections)
+  const [tva, setTva] = useState(String(quote.tva_rate))
+  const [save, saveAction, saving] = useActionState(saveQuote, init)
+  const [send, sendAction, sending] = useActionState(saveAndSend, init)
+  const set = (i: number, patch: Partial<Row>) => setRows((r) => r.map((x, k) => (k === i ? { ...x, ...patch } : x)))
+  const asItems: QItem[] = rows.map((r) => ({ qty: Number(r.qty.replace(',', '.')) || 0, designation: r.designation, spec: r.spec, unit_price: r.unit_price === '' ? null : Number(r.unit_price.replace(/\s/g, '').replace(',', '.')) || 0, offered: r.offered, period: r.period }))
+  const t = totals(asItems, Number(tva) || 0)
+  const msg: { ok: boolean; message: string; link?: string } = send.message ? send : save
+  const isDevis = quote.kind === 'devis'
+  return (
+    <form className="qe" action={saveAction}>
+      <input type="hidden" name="id" value={quote.id} />
+      <input type="hidden" name="items" value={JSON.stringify(rows.map((r) => ({ ...r, qty: r.qty.replace(',', '.'), unit_price: r.unit_price })))} />
+      <input type="hidden" name="sections" value={JSON.stringify(sections)} />
+      <fieldset disabled={locked} className="qe-set">
+        <div className="a-card qe-card">
+          <h2 className="h3">Client</h2>
+          <div className="two">
+            <div className="field"><label htmlFor="e-type">Type de client</label><select id="e-type" name="client_type" defaultValue={quote.client_type}><option value="entreprise">Entreprise ou organisation</option><option value="particulier">Particulier</option></select></div>
+            <div className="field"><label htmlFor="e-name">Nom du client (entreprise ou personne) *</label><input id="e-name" name="client_name" required defaultValue={quote.client_name} /></div>
+          </div>
+          <div className="two">
+            <div className="field"><label htmlFor="e-contact">Personne à contacter</label><input id="e-contact" name="contact_name" defaultValue={quote.contact_name ?? ''} /></div>
+            <div className="field"><label htmlFor="e-mail">E-mail</label><input id="e-mail" name="email" type="email" defaultValue={quote.email ?? ''} /></div>
+          </div>
+          <div className="two">
+            <div className="field"><label htmlFor="e-phone">Téléphone / WhatsApp</label><input id="e-phone" name="phone" defaultValue={quote.phone ?? ''} /></div>
+            <div className="field"><label htmlFor="e-subject">{isDevis ? 'Projet (titre de l’offre) *' : 'Nature des travaux *'}</label><input id="e-subject" name="subject" defaultValue={quote.subject ?? ''} /></div>
+          </div>
+        </div>
+
+        {isDevis && (
+          <div className="a-card qe-card">
+            <h2 className="h3">Contenu de l’offre</h2>
+            <div className="field"><label htmlFor="e-intro">Contexte et besoin du client</label><textarea id="e-intro" name="intro" rows={4} defaultValue={quote.intro ?? ''} /></div>
+            {sections.map((s, i) => (
+              <div key={i} className="qe-sec">
+                <div className="field"><label>Titre de la section</label><input value={s.title} onChange={(e) => setSections((x) => x.map((y, k) => (k === i ? { ...y, title: e.target.value } : y)))} /></div>
+                <div className="field"><label>Texte (une ligne qui commence par « - » devient une puce)</label><textarea rows={5} value={s.body} onChange={(e) => setSections((x) => x.map((y, k) => (k === i ? { ...y, body: e.target.value } : y)))} /></div>
+                <button type="button" className="btn small ghost" onClick={() => setSections((x) => x.filter((_, k) => k !== i))}>Retirer cette section</button>
+              </div>
+            ))}
+            <button type="button" className="btn small" style={{ alignSelf: 'flex-start' }} onClick={() => setSections((x) => [...x, { title: '', body: '' }])}>Ajouter une section</button>
+          </div>
+        )}
+
+        <div className="a-card qe-card">
+          <h2 className="h3">{isDevis ? 'Offre financière' : 'Lignes de la proforma'}</h2>
+          <div className="scroll">
+            <table className="qe-lines">
+              <thead><tr><th style={{ width: 62 }}>Qté</th><th>Désignation</th><th>{isDevis ? 'Description' : 'Spécification'}</th><th style={{ width: 130 }}>Prix unitaire</th><th style={{ width: 80 }}>Offerte</th>{isDevis && <th style={{ width: 120 }}>Périodicité</th>}<th style={{ width: 120 }}>Total</th><th style={{ width: 40 }}><span className="sr-only">Retirer</span></th></tr></thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={i}>
+                    <td><input inputMode="decimal" aria-label={`Quantité ligne ${i + 1}`} value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} /></td>
+                    <td><input aria-label={`Désignation ligne ${i + 1}`} value={r.designation} onChange={(e) => set(i, { designation: e.target.value })} /></td>
+                    <td><textarea rows={2} aria-label={`Description ligne ${i + 1}`} value={r.spec} onChange={(e) => set(i, { spec: e.target.value })} /></td>
+                    <td><input inputMode="numeric" aria-label={`Prix unitaire ligne ${i + 1}`} value={r.unit_price} disabled={r.offered} placeholder={r.offered ? 'Offerte' : '0'} onChange={(e) => set(i, { unit_price: e.target.value })} /></td>
+                    <td style={{ textAlign: 'center' }}><input type="checkbox" aria-label={`Ligne ${i + 1} offerte`} checked={r.offered} onChange={(e) => set(i, { offered: e.target.checked })} /></td>
+                    {isDevis && <td><select aria-label={`Périodicité ligne ${i + 1}`} value={r.period} onChange={(e) => set(i, { period: e.target.value })}>{PERIODS.map((p) => <option key={p}>{p}</option>)}</select></td>}
+                    <td className="qe-num">{money(lineTotal(asItems[i]))}</td>
+                    <td><button type="button" className="qe-x" aria-label={`Retirer la ligne ${i + 1}`} onClick={() => setRows((x) => (x.length > 1 ? x.filter((_, k) => k !== i) : x))}>×</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <button type="button" className="btn small" style={{ alignSelf: 'flex-start' }} onClick={() => setRows((x) => [...x, { qty: '1', designation: '', spec: '', unit_price: '', offered: false, period: 'Unique' }])}>Ajouter une ligne</button>
+          <div className="qe-tot">
+            <div className="field" style={{ maxWidth: 200 }}><label htmlFor="e-tva">TVA</label><select id="e-tva" name="tva_rate" value={tva} onChange={(e) => setTva(e.target.value)}><option value="0">Sans TVA</option><option value="18">TVA 18 %</option></select></div>
+            <div className="qe-sum">
+              {Number(tva) > 0 && <><span>Total HT : <b>{money(t.ht)} FCFA</b></span><span>TVA : <b>{money(t.vat)} FCFA</b></span></>}
+              <span className="big">Total{Number(tva) > 0 ? ' TTC' : ''} : <b>{money(t.ttc)} FCFA</b></span>
+              <small>{inWords(t.ttc)}</small>
+            </div>
+          </div>
+        </div>
+
+        <div className="a-card qe-card">
+          <h2 className="h3">Conditions</h2>
+          <div className="two">
+            <div className="field"><label htmlFor="e-date">Date d’émission</label><input id="e-date" name="issued_on" type="date" defaultValue={quote.issued_on} /></div>
+            <div className="field"><label htmlFor="e-val">Durée de validité (jours)</label><input id="e-val" name="validity_days" inputMode="numeric" defaultValue={quote.validity_days} /></div>
+          </div>
+          <div className="two">
+            <div className="field"><label htmlFor="e-del">{isDevis ? 'Délai de réalisation' : 'Délai de livraison'}</label><input id="e-del" name="delivery" placeholder="ex. 5 jours ouvrés" defaultValue={quote.delivery ?? ''} /></div>
+            <div className="field"><label htmlFor="e-pay">Mode de règlement</label><input id="e-pay" name="payment_terms" defaultValue={quote.payment_terms} /></div>
+          </div>
+          <div className="field"><label htmlFor="e-notes">Remarque ajoutée au document (facultatif)</label><input id="e-notes" name="notes" defaultValue={quote.notes ?? ''} /></div>
+        </div>
+      </fieldset>
+
+      {msg.message && <p role="status" className={msg.ok ? 'notice' : 'notice err'}>{msg.message}{msg.link && <> <a href={msg.link} target="_blank" rel="noreferrer">{msg.link}</a></>}</p>}
+      {!locked && (
+        <div className="qe-actions">
+          <button className="btn" type="submit" disabled={saving || sending}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
+          <button className="btn dark" type="submit" formAction={sendAction} disabled={saving || sending}>{sending ? 'Envoi…' : `Enregistrer et envoyer ${isDevis ? 'le devis' : 'la proforma'} au client`}</button>
+          <span className="muted">Le client reçoit un lien (e-mail d’abord, WhatsApp à défaut) pour consulter, imprimer et donner son bon pour accord.</span>
+        </div>
+      )}
+    </form>
+  )
+}

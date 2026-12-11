@@ -1,0 +1,54 @@
+import Link from 'next/link'
+import { requirePerm } from '@/lib/access'
+import { sessionClient } from '@/lib/supabase'
+import { createBlankQuote } from '@/app/devis-actions'
+import { day } from '@/lib/adminList'
+import { KIND_LABEL, STATUS_LABEL, money, totals, type QItem, type QuoteKind, type QuoteStatus } from '@/lib/quotes'
+
+export const dynamic = 'force-dynamic'
+export const metadata = { title: 'Devis et proformas' }
+
+type Row = { id: string; kind: QuoteKind; number: string; status: QuoteStatus; client_name: string; subject: string | null; tva_rate: number; issued_on: string; sent_at: string | null; viewed_at: string | null; items: QItem[] }
+
+export default async function Documents({ searchParams }: { searchParams: Promise<{ type?: string; erreur?: string }> }) {
+  await requirePerm('devis')
+  const { type, erreur } = await searchParams
+  const db = (await sessionClient())!
+  const { data } = await db.from('quotes').select('id, kind, number, status, client_name, subject, tva_rate, issued_on, sent_at, viewed_at, items:quote_items(qty, unit_price, offered)').order('created_at', { ascending: false }).limit(300)
+  const all = (data ?? []) as unknown as Row[]
+  const rows = type === 'devis' || type === 'proforma' ? all.filter((r) => r.kind === type) : all
+  const tab = (v: string | undefined, label: string, n: number) => <Link key={label} href={v ? `/admin/documents?type=${v}` : '/admin/documents'} aria-current={type === v || (!type && !v) ? 'page' : undefined}>{label} ({n})</Link>
+  return (
+    <div className="stack">
+      <div className="a-head">
+        <div><h1 className="h2">Devis et proformas</h1><p>Chaque demande du site devient un devis (offre technique et financière), puis une proforma en un clic. Les documents sont envoyés au client par un lien.</p></div>
+        <div className="qe-bar">
+          <form action={createBlankQuote}><input type="hidden" name="kind" value="devis" /><button className="btn small" type="submit">Nouveau devis</button></form>
+          <form action={createBlankQuote}><input type="hidden" name="kind" value="proforma" /><button className="btn small ghost" type="submit">Nouvelle proforma</button></form>
+        </div>
+      </div>
+      {erreur && <p className="notice err" role="alert">Le document n’a pas pu être créé. Réessayez.</p>}
+      <nav className="tk-tabs" aria-label="Filtrer par type">
+        {tab(undefined, 'Tous', all.length)}{tab('devis', 'Devis', all.filter((r) => r.kind === 'devis').length)}{tab('proforma', 'Proformas', all.filter((r) => r.kind === 'proforma').length)}
+      </nav>
+      <div className="a-card"><div className="scroll">
+        <table className="a-table">
+          <thead><tr><th>Numéro</th><th>Client</th><th>Objet</th><th>Montant</th><th>Statut</th><th>Date</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td className="nowrap"><Link href={`/admin/documents/${r.id}`}><strong>{r.number}</strong></Link><span className="a-sub">{KIND_LABEL[r.kind]}</span></td>
+                <td>{r.client_name}</td>
+                <td>{r.subject || '—'}</td>
+                <td className="nowrap">{money(totals(r.items.map((i) => ({ ...i, designation: '', spec: null, period: null })), r.tva_rate).ttc)} FCFA</td>
+                <td><span className={`badge-q ${r.status}`}>{STATUS_LABEL[r.status]}</span>{r.viewed_at && r.status === 'envoye' && <span className="a-sub">Consulté</span>}</td>
+                <td className="nowrap">{day(r.issued_on)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {rows.length === 0 && <p className="a-empty">Aucun document pour le moment. Ouvrez une demande dans « Demandes de devis » et cliquez sur « Créer le devis », ou créez un document vierge ci-dessus.</p>}
+      </div></div>
+    </div>
+  )
+}

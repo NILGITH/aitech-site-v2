@@ -19,6 +19,7 @@ const TOP: Item[] = [{ href: '/admin', label: 'Tableau de bord', primary: true }
 const GROUPS: Group[] = [
   { title: 'Clients et ventes', color: '#5AA9FF', open: true, items: [
     { href: '/admin/devis', label: 'Demandes de devis', perm: 'devis' },
+    { href: '/admin/documents', label: 'Devis et proformas', perm: 'devis' },
     { href: '/admin/whatsapp', label: 'Messagerie WhatsApp', perm: 'messagerie' },
     { href: '/admin/commandes', label: 'Commandes boutique', perm: 'boutique' },
     { href: '/admin/inscriptions', label: 'Inscriptions formations', perm: 'formations' },
