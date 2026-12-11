@@ -17,7 +17,7 @@ function Lines({ text }: { text: string }) {
 }
 
 /** Document imprimable aux couleurs d'AITECH : proforma (modèle « Proforma/Devis/Facture ») ou offre technique et financière. */
-export default function QuoteDoc({ q }: { q: Quote }) {
+export default function QuoteDoc({ q, stamp }: { q: Quote; stamp?: string | null }) {
   const t = totals(q.items, q.tva_rate)
   if (q.kind === 'proforma') {
     return (
@@ -58,7 +58,7 @@ export default function QuoteDoc({ q }: { q: Quote }) {
           </div>
           <div className="qd-sign">
             <div><b>{q.client_name}</b><small>Signature avec la mention « bon pour accord »</small>{q.accepted_by && <em>Bon pour accord · {q.accepted_by}<br />{new Date(q.accepted_at!).toLocaleDateString('fr-FR')}</em>}</div>
-            <div><b>AITECH CI</b><span className="qd-stamp">AITECH<br />Côte d’Ivoire</span><small>Petronil DAGA</small></div>
+            <div><b>AITECH CI</b>{stamp ? <img className="qd-stamp-img" src={stamp} alt="Cachet AITECH Côte d’Ivoire" /> : <span className="qd-stamp">AITECH<br />Côte d’Ivoire</span>}<small>Petronil DAGA</small></div>
           </div>
           <Foot />
         </section>
@@ -108,7 +108,7 @@ export default function QuoteDoc({ q }: { q: Quote }) {
         <p className="qd-body">{ACCEPTANCE}</p>
         <h4>Signatures</h4>
         <div className="qd-signs">
-          <div><b>POUR AITECH CÔTE D’IVOIRE</b><p>Nom : Petronil DAGA</p><p>Fonction : ______________________</p><p>Date : ________________________</p><small>Signature et cachet, précédé de la mention « lu et approuvé »</small></div>
+          <div><b>POUR AITECH CÔTE D’IVOIRE</b><p>Nom : Petronil DAGA</p><p>Fonction : ______________________</p><p>Date : ________________________</p>{stamp && <img className="qd-stamp-img" src={stamp} alt="Cachet AITECH Côte d’Ivoire" />}<small>Signature et cachet, précédé de la mention « lu et approuvé »</small></div>
           <div><b>POUR {q.client_name.toUpperCase()}</b><p>Nom : ______________________</p><p>Fonction : ______________________</p><p>Date : {q.accepted_at ? new Date(q.accepted_at).toLocaleDateString('fr-FR') : '________________________'}</p>{q.accepted_by ? <em>Bon pour accord · {q.accepted_by}</em> : <small>Signature et cachet</small>}</div>
         </div>
         <Foot />

@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { requirePerm, can } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
-import { decideLeave, generatePayslips, payPayslip, saveEmployee, saveLeave, savePayslip } from '@/app/gestion-actions'
+import PwField from '@/components/admin/PwField'
+import { decideLeave, deleteEmployee, deleteLeave, deletePayslip, generatePayslips, payPayslip, saveEmployee, saveLeave, savePayslip } from '@/app/gestion-actions'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Ressources humaines' }
@@ -15,7 +16,7 @@ const LK: Record<string, string> = { conge: 'Congé', maladie: 'Maladie', permis
 const LS: Record<string, string> = { en_attente: 'En attente', accepte: 'Accepté', refuse: 'Refusé' }
 const ES: Record<string, string> = { actif: 'Actif', absent: 'Absent', sorti: 'Sorti' }
 
-export default async function RH({ searchParams }: { searchParams: Promise<{ tab?: string; y?: string; m?: string; ok?: string; edit?: string }> }) {
+export default async function RH({ searchParams }: { searchParams: Promise<{ tab?: string; y?: string; m?: string; ok?: string; err?: string; edit?: string }> }) {
   const a = await requirePerm('rh')
   const sp = await searchParams
   const tab = sp.tab ?? 'employes'
@@ -47,13 +48,16 @@ export default async function RH({ searchParams }: { searchParams: Promise<{ tab
       <label>Date d’embauche<input name="hired_on" type="date" defaultValue={e?.hired_on ?? ''} /></label>
       <label>Salaire mensuel (FCFA)<input name="salary" inputMode="decimal" defaultValue={e?.salary ?? 0} /></label>
       <label>Statut<select name="status" defaultValue={e?.status ?? 'actif'}>{Object.entries(ES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+      {e && <PwField />}
       <button className="btn small" type="submit">{e ? 'Enregistrer' : 'Ajouter l’employé'}</button>
+      {e && <button className="btn small ghost" formAction={deleteEmployee} type="submit">Supprimer l’employé</button>}
     </form>
   )
   return (
     <div className="stack">
       <div className="a-head"><div><h1 className="h2">Ressources humaines</h1><p>Employés, bulletins de paie et congés. Le paiement d’un salaire crée automatiquement la dépense dans la comptabilité.</p></div></div>
       {sp.ok && <p className="g-ok" role="status">{sp.ok}</p>}
+      {sp.err && <p className="g-err" role="alert">{sp.err}</p>}
       <div className="g-kpis">
         <div className="g-kpi"><span>Employés</span><b>{employees.length}</b></div>
         <div className="g-kpi good"><span>Actifs</span><b>{actifs.length}</b></div>
@@ -89,7 +93,7 @@ export default async function RH({ searchParams }: { searchParams: Promise<{ tab
               <td><strong>{e?.full_name ?? '—'}</strong></td><td className="num">{money(s.base)}</td>
               {s.status === 'brouillon'
                 ? <td colSpan={2}><form action={savePayslip} className="g-mini"><input type="hidden" name="id" value={s.id} /><input type="hidden" name="back" value={backPaie} />
-                    <input className="g-in" style={{ width: 120 }} name="bonus" inputMode="decimal" defaultValue={s.bonus} aria-label="Primes" /><input className="g-in" style={{ width: 120 }} name="deductions" inputMode="decimal" defaultValue={s.deductions} aria-label="Retenues" /><button className="btn small ghost" type="submit">Enregistrer</button></form></td>
+                    <input className="g-in" style={{ width: 110 }} name="bonus" inputMode="decimal" defaultValue={s.bonus} aria-label="Primes" /><input className="g-in" style={{ width: 110 }} name="deductions" inputMode="decimal" defaultValue={s.deductions} aria-label="Retenues" /><PwField label="Mot de passe" /><button className="btn small ghost" type="submit">Enregistrer</button><button className="btn small ghost" formAction={deletePayslip} type="submit">Supprimer</button></form></td>
                 : <><td>{money(s.bonus)}</td><td>{money(s.deductions)}</td></>}
               <td className="num"><strong>{money(net)}</strong></td>
               <td>{s.status === 'paye' ? <span className="badge-q accepte">Payé {s.paid_on ? day(s.paid_on) : ''}</span> : <form action={payPayslip} className="g-mini"><input type="hidden" name="id" value={s.id} /><input type="hidden" name="back" value={backPaie} />
@@ -115,7 +119,8 @@ export default async function RH({ searchParams }: { searchParams: Promise<{ tab
           <thead><tr><th>Employé</th><th>Type</th><th>Période</th><th>Note</th><th>Décision</th></tr></thead>
           <tbody>{((leaves ?? []) as Leave[]).map((l) => <tr key={l.id}><td><strong>{byId.get(l.employee_id)?.full_name ?? '—'}</strong></td><td>{LK[l.kind]}</td><td className="nowrap">{day(l.starts_on)} → {day(l.ends_on)}</td><td>{l.note || '—'}</td>
             <td><form action={decideLeave} className="g-mini"><input type="hidden" name="id" value={l.id} /><span className={`badge-q ${l.status === 'accepte' ? 'accepte' : l.status === 'refuse' ? 'refuse' : 'envoye'}`}>{LS[l.status]}</span>
-              {l.status !== 'accepte' && <button className="btn small ghost" name="status" value="accepte" type="submit">Accepter</button>}{l.status !== 'refuse' && <button className="btn small ghost" name="status" value="refuse" type="submit">Refuser</button>}</form></td></tr>)}</tbody>
+              {l.status !== 'accepte' && <button className="btn small ghost" name="status" value="accepte" type="submit">Accepter</button>}{l.status !== 'refuse' && <button className="btn small ghost" name="status" value="refuse" type="submit">Refuser</button>}</form>
+              <details className="g-sec danger" style={{ marginTop: 6 }}><summary>Supprimer</summary><form action={deleteLeave} className="g-mini"><input type="hidden" name="id" value={l.id} /><PwField /><button className="btn small ghost" type="submit">Confirmer</button></form></details></td></tr>)}</tbody>
         </table>{(leaves ?? []).length === 0 && <p className="a-empty">Aucune demande de congé.</p>}</div></div>
       </>}
     </div>

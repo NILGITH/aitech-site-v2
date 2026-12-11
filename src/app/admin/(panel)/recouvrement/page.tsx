@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
-import { addDunning, addPayment, toggleLitigation } from '@/app/gestion-actions'
+import PwField from '@/components/admin/PwField'
+import { addDunning, addPayment, deleteDunning, toggleLitigation } from '@/app/gestion-actions'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Recouvrement' }
@@ -12,9 +13,9 @@ type Dun = { id: string; invoice_id: string; kind: string; note: string | null; 
 const KIND: Record<string, string> = { email: 'E-mail', whatsapp: 'WhatsApp', appel: 'Appel', visite: 'Visite', mise_en_demeure: 'Mise en demeure' }
 const today = () => new Date().toISOString().slice(0, 10)
 
-export default async function Recouvrement({ searchParams }: { searchParams: Promise<{ vue?: string; ok?: string }> }) {
+export default async function Recouvrement({ searchParams }: { searchParams: Promise<{ vue?: string; ok?: string; err?: string }> }) {
   await requirePerm('recouvrement')
-  const { vue = 'impayees', ok } = await searchParams
+  const { vue = 'impayees', ok, err } = await searchParams
   const db = (await sessionClient())!
   const [{ data: invs }, { data: duns }] = await Promise.all([
     db.from('acc_invoice_balances').select('id, number, client_name, client_email, client_phone, due_on, amount, paid, remaining, days_late, litigation, status').eq('status', 'emise').order('due_on', { ascending: true, nullsFirst: false }).limit(500),
@@ -35,6 +36,7 @@ export default async function Recouvrement({ searchParams }: { searchParams: Pro
       <div className="a-head"><div><h1 className="h2">Recouvrement</h1><p>Suivi des impayés et des relances clients. Chaque relance est notée ; un e-mail ou un WhatsApp peut partir directement.</p></div>
         <div className="qe-bar"><Link className="btn small ghost" href="/admin/compta">Aller à la comptabilité</Link></div></div>
       {ok && <p className="g-ok" role="status">{ok}</p>}
+      {err && <p className="g-err" role="alert">{err}</p>}
       <div className="g-kpis">
         <div className="g-kpi warn"><span>Reste à recouvrer</span><b>{money(reste)}</b></div>
         <div className="g-kpi good"><span>Déjà recouvré</span><b>{money(recouvre)}</b></div>
@@ -81,7 +83,8 @@ export default async function Recouvrement({ searchParams }: { searchParams: Pro
                     <form action={toggleLitigation} className="g-mini"><input type="hidden" name="id" value={i.id} /><input type="hidden" name="back" value={back} /><input type="hidden" name="value" value={i.litigation ? '0' : '1'} /><button className="btn small ghost" type="submit">{i.litigation ? 'Sortir du contentieux' : 'Passer en contentieux'}</button>
                       <span className="a-sub">{[i.client_email, i.client_phone].filter(Boolean).join(' · ') || 'Aucune coordonnée : complétez la facture pour pouvoir envoyer.'}</span></form>
                   </>}
-                  {mine.length > 0 && <ul className="g-hist">{mine.map((d) => <li key={d.id}>{day(d.done_at)} · {KIND[d.kind]}{d.sent ? ' (envoyé)' : ''}{d.note ? ` · ${d.note}` : ''}{d.promised_on ? ` · promesse ${day(d.promised_on)}` : ''}</li>)}</ul>}
+                  {mine.length > 0 && <ul className="g-hist">{mine.map((d) => <li key={d.id}>{day(d.done_at)} · {KIND[d.kind]}{d.sent ? ' (envoyé)' : ''}{d.note ? ` · ${d.note}` : ''}{d.promised_on ? ` · promesse ${day(d.promised_on)}` : ''}
+                    <details className="g-sec danger" style={{ display: 'inline-block', marginLeft: 8 }}><summary>Supprimer</summary><form action={deleteDunning} className="g-mini"><input type="hidden" name="id" value={d.id} /><input type="hidden" name="back" value={back} /><PwField /><button className="btn small ghost" type="submit">Confirmer</button></form></details></li>)}</ul>}
                 </div>
               </details>
             </td></tr>

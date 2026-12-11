@@ -1,8 +1,9 @@
 'use server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { createClient } from '@supabase/supabase-js'
 import { sessionClient } from '@/lib/supabase'
-import { can, getAccess, type Perm } from '@/lib/access'
+import { can, getAccess, type Access, type Perm } from '@/lib/access'
 import { loadConfig, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { totals, type QItem } from '@/lib/quotes'
 
@@ -20,10 +21,21 @@ async function need(...perms: Perm[]) {
   if (!db) redirect('/admin/login')
   return { a, db }
 }
-const done = (f: FormData, fallback: string, msg?: string): never => {
+const done = (f: FormData, fallback: string, msg?: string, err = false): never => {
   const to = back(f, fallback)
   revalidatePath('/admin/compta'); revalidatePath('/admin/recouvrement'); revalidatePath('/admin/rh')
-  redirect(msg ? `${to}${to.includes('?') ? '&' : '?'}ok=${encodeURIComponent(msg)}` : to)
+  redirect(msg ? `${to}${to.includes('?') ? '&' : '?'}${err ? 'err' : 'ok'}=${encodeURIComponent(msg)}` : to)
+}
+
+/** Toute modification ou suppression demande le mot de passe de la session : on le revérifie auprès de Supabase sans toucher à la session en cours. */
+async function pwd(a: Access, f: FormData, fallback: string) {
+  const password = String(f.get('password') ?? '')
+  if (!password) done(f, fallback, 'Saisissez votre mot de passe pour confirmer.', true)
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!url || !anon || !a.email) done(f, fallback, 'Vérification impossible pour le moment.', true)
+  const c = createClient(url!, anon!, { auth: { persistSession: false, autoRefreshToken: false } })
+  const { error } = await c.auth.signInWithPassword({ email: a.email, password })
+  if (error) done(f, fallback, 'Mot de passe incorrect : rien n’a été modifié.', true)
 }
 
 /* ───────── Comptabilité ───────── */
@@ -60,13 +72,15 @@ export async function invoiceFromQuote(f: FormData) {
 }
 
 export async function updateInvoiceDue(f: FormData) {
-  const { db } = await need('compta', 'recouvrement')
+  const { a, db } = await need('compta', 'recouvrement')
+  await pwd(a, f, '/admin/compta')
   await db.from('acc_invoices').update({ due_on: date(f, 'due_on') }).eq('id', str(f, 'id'))
   done(f, '/admin/compta', 'Échéance mise à jour.')
 }
 
 export async function cancelInvoice(f: FormData) {
-  const { db } = await need('compta')
+  const { a, db } = await need('compta')
+  await pwd(a, f, '/admin/compta')
   const id = str(f, 'id')
   const { count } = await db.from('acc_payments').select('id', { count: 'exact', head: true }).eq('invoice_id', id)
   if (count) done(f, '/admin/compta', 'Cette facture a des encaissements : supprimez-les d’abord.')
@@ -92,7 +106,8 @@ export async function addPayment(f: FormData) {
 }
 
 export async function deletePayment(f: FormData) {
-  const { db } = await need('compta')
+  const { a, db } = await need('compta')
+  await pwd(a, f, '/admin/compta')
   await db.from('acc_payments').delete().eq('id', str(f, 'id'))
   done(f, '/admin/compta', 'Encaissement supprimé.')
 }
@@ -122,7 +137,8 @@ export async function payExpense(f: FormData) {
 }
 
 export async function deleteExpense(f: FormData) {
-  const { db } = await need('compta')
+  const { a, db } = await need('compta')
+  await pwd(a, f, '/admin/compta?tab=depenses')
   await db.from('acc_expenses').delete().eq('id', str(f, 'id'))
   done(f, '/admin/compta?tab=depenses', 'Dépense supprimée.')
 }
@@ -154,8 +170,9 @@ export async function addDunning(f: FormData) {
 
 /* ───────── Ressources humaines ───────── */
 export async function saveEmployee(f: FormData) {
-  const { db } = await need('rh')
+  const { a, db } = await need('rh')
   const id = str(f, 'id'), name = str(f, 'full_name')
+  if (id) await pwd(a, f, `/admin/rh?edit=${id}`)
   if (!name) done(f, '/admin/rh', 'Indiquez le nom.')
   const row = { full_name: name, job: str(f, 'job') || null, email: str(f, 'email') || null, phone: str(f, 'phone') || null, hired_on: date(f, 'hired_on'), salary: num(f, 'salary'), status: ['actif', 'absent', 'sorti'].includes(str(f, 'status')) ? str(f, 'status') : 'actif' }
   if (id) await db.from('hr_employees').update(row).eq('id', id); else await db.from('hr_employees').insert(row)
@@ -174,7 +191,8 @@ export async function generatePayslips(f: FormData) {
 }
 
 export async function savePayslip(f: FormData) {
-  const { db } = await need('rh')
+  const { a, db } = await need('rh')
+  await pwd(a, f, '/admin/rh?tab=paie')
   const id = str(f, 'id')
   await db.from('hr_payslips').update({ bonus: num(f, 'bonus'), deductions: num(f, 'deductions') }).eq('id', id).eq('status', 'brouillon')
   done(f, back(f, '/admin/rh?tab=paie'), 'Bulletin enregistré.')
@@ -206,4 +224,77 @@ export async function decideLeave(f: FormData) {
   if (!['accepte', 'refuse', 'en_attente'].includes(st)) return
   await db.from('hr_leaves').update({ status: st }).eq('id', str(f, 'id'))
   done(f, '/admin/rh?tab=conges')
+}
+
+/* ───────── Modifications et suppressions (mot de passe exigé) ───────── */
+export async function updateInvoice(f: FormData) {
+  const { a, db } = await need('compta')
+  await pwd(a, f, '/admin/compta')
+  const id = str(f, 'id'), client = str(f, 'client_name'), amount = num(f, 'amount')
+  if (!client || amount <= 0) done(f, '/admin/compta', 'Indiquez le client et un montant supérieur à 0.', true)
+  const { data: b } = await db.from('acc_invoice_balances').select('paid').eq('id', id).maybeSingle()
+  if (b && amount < Number(b.paid)) done(f, '/admin/compta', 'Le montant ne peut pas être inférieur aux encaissements déjà enregistrés.', true)
+  await db.from('acc_invoices').update({ client_name: client, client_email: str(f, 'client_email') || null, client_phone: str(f, 'client_phone') || null, subject: str(f, 'subject') || null, amount, issued_on: date(f, 'issued_on') ?? undefined, due_on: date(f, 'due_on') }).eq('id', id)
+  done(f, '/admin/compta', 'Facture modifiée.')
+}
+
+export async function deleteInvoice(f: FormData) {
+  const { a, db } = await need('compta')
+  await pwd(a, f, '/admin/compta')
+  await db.from('acc_invoices').delete().eq('id', str(f, 'id'))
+  done(f, '/admin/compta', 'Facture supprimée avec ses encaissements et relances.')
+}
+
+export async function updateExpense(f: FormData) {
+  const { a, db } = await need('compta')
+  await pwd(a, f, '/admin/compta?tab=depenses')
+  const amount = num(f, 'amount')
+  if (amount <= 0) done(f, '/admin/compta?tab=depenses', 'Indiquez un montant supérieur à 0.', true)
+  await db.from('acc_expenses').update({ spent_on: date(f, 'spent_on') ?? undefined, category: str(f, 'category') || 'autre', beneficiary: str(f, 'beneficiary') || null, description: str(f, 'description') || null, amount, account_id: str(f, 'account_id') || null }).eq('id', str(f, 'id'))
+  done(f, '/admin/compta?tab=depenses', 'Dépense modifiée.')
+}
+
+export async function updateAccount(f: FormData) {
+  const { a, db } = await need('compta')
+  await pwd(a, f, '/admin/compta?tab=comptes')
+  const name = str(f, 'name')
+  if (!name) done(f, '/admin/compta?tab=comptes', 'Indiquez le nom du compte.', true)
+  const kind = ['caisse', 'banque', 'mobile_money'].includes(str(f, 'kind')) ? str(f, 'kind') : 'banque'
+  await db.from('acc_accounts').update({ name, kind, number: str(f, 'number') || null, opening: num(f, 'opening') }).eq('id', str(f, 'id'))
+  done(f, '/admin/compta?tab=comptes', 'Compte modifié.')
+}
+
+export async function deleteAccount(f: FormData) {
+  const { a, db } = await need('compta')
+  await pwd(a, f, '/admin/compta?tab=comptes')
+  await db.from('acc_accounts').delete().eq('id', str(f, 'id'))
+  done(f, '/admin/compta?tab=comptes', 'Compte supprimé (les encaissements et dépenses restent, sans compte).')
+}
+
+export async function deleteDunning(f: FormData) {
+  const { a, db } = await need('compta', 'recouvrement')
+  await pwd(a, f, '/admin/recouvrement')
+  await db.from('acc_dunning').delete().eq('id', str(f, 'id'))
+  done(f, '/admin/recouvrement', 'Relance supprimée du journal.')
+}
+
+export async function deleteEmployee(f: FormData) {
+  const { a, db } = await need('rh')
+  await pwd(a, f, '/admin/rh')
+  await db.from('hr_employees').delete().eq('id', str(f, 'id'))
+  done(f, '/admin/rh', 'Employé supprimé avec ses bulletins et congés.')
+}
+
+export async function deletePayslip(f: FormData) {
+  const { a, db } = await need('rh')
+  await pwd(a, f, '/admin/rh?tab=paie')
+  await db.from('hr_payslips').delete().eq('id', str(f, 'id')).eq('status', 'brouillon')
+  done(f, back(f, '/admin/rh?tab=paie'), 'Bulletin supprimé.')
+}
+
+export async function deleteLeave(f: FormData) {
+  const { a, db } = await need('rh')
+  await pwd(a, f, '/admin/rh?tab=conges')
+  await db.from('hr_leaves').delete().eq('id', str(f, 'id'))
+  done(f, '/admin/rh?tab=conges', 'Demande supprimée.')
 }

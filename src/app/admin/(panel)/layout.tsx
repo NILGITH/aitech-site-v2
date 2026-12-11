@@ -63,6 +63,7 @@ const GROUPS: Group[] = [
     { href: '/admin/parametres/paiements', label: 'Paiement en ligne', perm: 'parametres' },
     { href: '/admin/parametres/echeances', label: 'Paiement en plusieurs fois', perm: 'parametres' },
     { href: '/admin/parametres/notifications', label: 'Notifications', perm: 'parametres' },
+    { href: '/admin/parametres/cachet', label: 'Cachet des documents', perm: 'parametres' },
     { href: '/admin/parametres/assistant', label: 'Assistant Claude (clé)', perm: 'parametres' },
     { href: '/admin/parametres/cles', label: 'Clés et sécurité', perm: 'parametres' },
   ] },

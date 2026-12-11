@@ -169,3 +169,12 @@ where not exists (select 1 from task_templates where poste='admin' and title lik
 insert into task_templates (poste, freq, days, month_rule, time_slot, title, detail, deliverable, indicator, tool, optional, active, position)
 select 'admin','mensuel',null,'fin',null,'Clôturer le mois : comptes rapprochés, factures émises, dépenses saisies','Vérifier que chaque encaissement est rattaché à un compte et que toutes les dépenses du mois sont saisies.','Mois clôturé','Soldes des comptes = relevés','Gestion > Comptabilité',false,true,15
 where not exists (select 1 from task_templates where poste='admin' and title like 'Clôturer le mois%');
+
+-- Cachet des documents : stockage d'images + réglages publics en lecture
+insert into storage.buckets (id, name, public, file_size_limit) values ('media','media',true, 5242880) on conflict (id) do nothing;
+create table if not exists public.doc_settings (key text primary key, value jsonb not null default '{}'::jsonb, updated_at timestamptz not null default now());
+alter table public.doc_settings enable row level security;
+create policy "doc_settings lecture" on public.doc_settings for select using (true);
+create policy "doc_settings ecriture" on public.doc_settings for all using (public.has_perm('parametres')) with check (public.has_perm('parametres'));
+create policy "media lecture" on storage.objects for select using (bucket_id = 'media');
+create policy "media envoi" on storage.objects for insert to authenticated with check (bucket_id = 'media' and (public.has_perm('parametres') or public.has_perm('contenus')));

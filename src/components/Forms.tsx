@@ -1,7 +1,8 @@
 'use client'
 import SpamGuard from './SpamGuard'
 import PayButton from './PayButton'
-import { useActionState, useState } from 'react'
+import { useActionState, useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { createOrder, submitQuote, type FormState } from '@/app/actions'
 import { formatXof } from '@/lib/format'
 import type { Product } from '@/lib/data'
@@ -17,6 +18,13 @@ export type QuoteService = { slug: string; title: string; features: string[] }
 
 export function QuoteForm({ challenge, services = [], preset }: { challenge?: string; services?: QuoteService[]; preset?: string }) {
   const [state, action, pending] = useActionState(submitQuote, init)
+  const router = useRouter()
+  // Demande enregistrée : le message reste 5 secondes, puis retour à l'accueil.
+  useEffect(() => {
+    if (!state.ok) return
+    const t = setTimeout(() => router.push('/'), 5000)
+    return () => clearTimeout(t)
+  }, [state.ok, router])
   const [type, setType] = useState<'entreprise' | 'particulier'>('entreprise')
   const [service, setService] = useState(services.some((x) => x.slug === preset) ? preset! : '')
   const current = services.find((x) => x.slug === service)
@@ -55,6 +63,7 @@ export function QuoteForm({ challenge, services = [], preset }: { challenge?: st
       <div className="field"><label htmlFor="q-msg">Votre besoin en quelques mots *</label><textarea id="q-msg" name="message" rows={5} required placeholder="Contexte, nombre de postes ou de sites, délais souhaités…" /></div>
       <SpamGuard />
       <Notice state={state} />
+      {state.ok && <p className="muted" style={{ fontSize: 14 }}>Vous allez être redirigé vers l’accueil dans quelques secondes…</p>}
       <button className="btn" type="submit" disabled={pending} style={{ alignSelf: 'flex-start' }}>{pending ? 'Envoi…' : 'Envoyer la demande'}</button>
     </form>
   )

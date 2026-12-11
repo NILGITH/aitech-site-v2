@@ -2,30 +2,30 @@ import Link from 'next/link'
 import { requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
-import ConfirmButton from '@/components/admin/ConfirmButton'
-import { addPayment, cancelInvoice, deleteExpense, deletePayment, invoiceFromQuote, payExpense, saveAccount, saveExpense, saveInvoice, updateInvoiceDue } from '@/app/gestion-actions'
+import PwField from '@/components/admin/PwField'
+import { addPayment, cancelInvoice, deleteAccount, deleteExpense, deleteInvoice, deletePayment, invoiceFromQuote, payExpense, saveAccount, saveExpense, saveInvoice, updateAccount, updateExpense, updateInvoice } from '@/app/gestion-actions'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Comptabilité' }
 
-type Inv = { id: string; number: string; client_name: string; subject: string | null; issued_on: string; due_on: string | null; amount: number; status: string; paid: number; remaining: number; days_late: number; litigation: boolean }
+type Inv = { client_email?: string | null; client_phone?: string | null; id: string; number: string; client_name: string; subject: string | null; issued_on: string; due_on: string | null; amount: number; status: string; paid: number; remaining: number; days_late: number; litigation: boolean }
 type Pay = { id: string; invoice_id: string; amount: number; paid_on: string; mode: string; reference: string | null }
-type Acc = { id: string; name: string; kind: string; number: string | null; balance: number }
-type Exp = { id: string; spent_on: string; category: string; beneficiary: string | null; description: string | null; amount: number; status: string }
+type Acc = { id: string; name: string; kind: string; number: string | null; balance: number; opening?: number }
+type Exp = { account_id?: string | null; id: string; spent_on: string; category: string; beneficiary: string | null; description: string | null; amount: number; status: string }
 const MODES: Record<string, string> = { especes: 'Espèces', virement: 'Virement', cheque: 'Chèque', mobile_money: 'Mobile Money', carte: 'Carte', autre: 'Autre' }
 const KINDS: Record<string, string> = { caisse: 'Caisse', banque: 'Banque', mobile_money: 'Mobile Money' }
 const CATS = ['salaire', 'loyer', 'transport', 'fournitures', 'internet et téléphone', 'marketing', 'impôts et taxes', 'matériel', 'autre']
 const today = () => new Date().toISOString().slice(0, 10)
 
-export default async function Compta({ searchParams }: { searchParams: Promise<{ tab?: string; statut?: string; q?: string; ok?: string }> }) {
+export default async function Compta({ searchParams }: { searchParams: Promise<{ tab?: string; statut?: string; q?: string; ok?: string; err?: string }> }) {
   await requirePerm('compta')
-  const { tab = 'factures', statut, q, ok } = await searchParams
+  const { tab = 'factures', statut, q, ok, err } = await searchParams
   const db = (await sessionClient())!
   const [{ data: invs }, { data: pays }, { data: accs }, { data: exps }, { data: quotes }, { data: invoiced }] = await Promise.all([
-    db.from('acc_invoice_balances').select('id, number, client_name, subject, issued_on, due_on, amount, status, paid, remaining, days_late, litigation').order('created_at', { ascending: false }).limit(500),
+    db.from('acc_invoice_balances').select('id, number, client_name, client_email, client_phone, subject, issued_on, due_on, amount, status, paid, remaining, days_late, litigation').order('created_at', { ascending: false }).limit(500),
     db.from('acc_payments').select('id, invoice_id, amount, paid_on, mode, reference').order('paid_on', { ascending: false }).limit(2000),
-    db.from('acc_account_balances').select('id, name, kind, number, balance').eq('active', true).order('name'),
-    db.from('acc_expenses').select('id, spent_on, category, beneficiary, description, amount, status').order('spent_on', { ascending: false }).limit(500),
+    db.from('acc_account_balances').select('id, name, kind, number, balance, opening').eq('active', true).order('name'),
+    db.from('acc_expenses').select('id, spent_on, category, beneficiary, description, amount, status, account_id').order('spent_on', { ascending: false }).limit(500),
     db.from('quotes').select('id, number, kind, client_name, status').in('status', ['envoye', 'accepte']).order('created_at', { ascending: false }).limit(100),
     db.from('acc_invoices').select('quote_id').not('quote_id', 'is', null).neq('status', 'annulee'),
   ])
@@ -50,6 +50,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
     <div className="stack">
       <div className="a-head"><div><h1 className="h2">Comptabilité</h1><p>Facturation, encaissements, comptes de trésorerie et dépenses. Les impayés se suivent dans « Recouvrement ».</p></div></div>
       {ok && <p className="g-ok" role="status">{ok}</p>}
+      {err && <p className="g-err" role="alert">{err}</p>}
       <div className="g-kpis">
         <div className="g-kpi"><span>Chiffre d’affaires facturé</span><b>{money(ca)}</b></div>
         <div className="g-kpi good"><span>Total encaissé</span><b>{money(enc)}</b></div>
@@ -104,6 +105,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
                     <span style={{ textAlign: 'right', fontWeight: 700 }}>{money(i.remaining)}</span>
                     <span><span className={`badge-q ${st === 'Payée' ? 'accepte' : st === 'Annulée' ? 'refuse' : 'envoye'}`}>{st}</span></span>
                   </summary>
+                  {i.status === 'annulee' && <div className="g-det"><details className="g-sec danger"><summary>Supprimer la facture annulée</summary><form action={deleteInvoice} className="g-mini"><input type="hidden" name="id" value={i.id} /><input type="hidden" name="back" value={back} /><PwField /><button className="btn small" type="submit">Supprimer définitivement</button></form></details></div>}
                   {i.status === 'emise' && <div className="g-det">
                     {i.remaining > 0 && <form action={addPayment} className="g-form">
                       <input type="hidden" name="invoice_id" value={i.id} /><input type="hidden" name="back" value={back} />
@@ -115,11 +117,26 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
                       <button className="btn small" type="submit">Enregistrer l’encaissement</button>
                     </form>}
                     {mine.length > 0 && <ul className="g-hist">{mine.map((p) => <li key={p.id}>{day(p.paid_on)} · {money(Number(p.amount))} · {MODES[p.mode]}{p.reference ? ` · ${p.reference}` : ''}
-                      <form action={deletePayment} style={{ display: 'inline', marginLeft: 8 }}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="back" value={back} /><ConfirmButton message="Supprimer cet encaissement ?" className="qe-x">×</ConfirmButton></form></li>)}</ul>}
-                    <div className="g-mini">
-                      <form action={updateInvoiceDue}><input type="hidden" name="id" value={i.id} /><input type="hidden" name="back" value={back} /><label className="a-sub">Échéance</label><input className="g-in" style={{ width: 160 }} type="date" name="due_on" defaultValue={i.due_on ?? ''} /><button className="btn small ghost" type="submit">Changer</button></form>
-                      {mine.length === 0 && <form action={cancelInvoice}><input type="hidden" name="id" value={i.id} /><input type="hidden" name="back" value={back} /><ConfirmButton message="Annuler cette facture ?" className="btn small ghost">Annuler la facture</ConfirmButton></form>}
-                    </div>
+                      <details className="g-sec danger" style={{ display: 'inline-block', marginLeft: 8 }}><summary>Supprimer</summary><form action={deletePayment} className="g-mini"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="back" value={back} /><PwField /><button className="btn small ghost" type="submit">Confirmer la suppression</button></form></details></li>)}</ul>}
+                    <details className="g-sec"><summary>Modifier la facture</summary>
+                      <form action={updateInvoice} className="g-form">
+                        <input type="hidden" name="id" value={i.id} /><input type="hidden" name="back" value={back} />
+                        <label>Client *<input name="client_name" required defaultValue={i.client_name} /></label>
+                        <label>E-mail<input name="client_email" type="email" defaultValue={i.client_email ?? ''} /></label>
+                        <label>Téléphone<input name="client_phone" defaultValue={i.client_phone ?? ''} /></label>
+                        <label className="wide">Objet<input name="subject" defaultValue={i.subject ?? ''} /></label>
+                        <label>Montant TTC *<input name="amount" inputMode="decimal" required defaultValue={i.amount} /></label>
+                        <label>Émission<input name="issued_on" type="date" defaultValue={i.issued_on} /></label>
+                        <label>Échéance<input name="due_on" type="date" defaultValue={i.due_on ?? ''} /></label>
+                        <PwField /><button className="btn small" type="submit">Enregistrer les modifications</button>
+                      </form>
+                    </details>
+                    <details className="g-sec danger"><summary>Supprimer ou annuler la facture</summary>
+                      <p className="a-sub" style={{ whiteSpace: 'normal' }}>La suppression efface aussi ses encaissements et ses relances. L’annulation garde la trace de la facture.</p>
+                      <form className="g-mini"><input type="hidden" name="id" value={i.id} /><input type="hidden" name="back" value={back} /><PwField />
+                        <button className="btn small ghost" formAction={cancelInvoice} type="submit">Annuler la facture</button>
+                        <button className="btn small" formAction={deleteInvoice} type="submit">Supprimer définitivement</button></form>
+                    </details>
                   </div>}
                 </details>
               </td></tr>
@@ -142,8 +159,18 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
           </form>
         </details>
         <div className="a-card"><div className="scroll"><table className="a-table">
-          <thead><tr><th>Compte</th><th>Type</th><th>Numéro</th><th className="num">Solde</th></tr></thead>
-          <tbody>{accounts.map((a) => <tr key={a.id}><td><strong>{a.name}</strong></td><td>{KINDS[a.kind]}</td><td>{a.number || '—'}</td><td className="num"><strong>{money(Number(a.balance))}</strong></td></tr>)}</tbody>
+          <thead><tr><th>Compte</th><th>Type</th><th>Numéro</th><th className="num">Solde</th><th>Gérer</th></tr></thead>
+          <tbody>{accounts.map((a) => <tr key={a.id}><td><strong>{a.name}</strong></td><td>{KINDS[a.kind]}</td><td>{a.number || '—'}</td><td className="num"><strong>{money(Number(a.balance))}</strong></td>
+            <td><details className="g-sec"><summary>Modifier / supprimer</summary>
+              <form className="g-form"><input type="hidden" name="id" value={a.id} /><input type="hidden" name="back" value={back} />
+                <label>Nom<input name="name" defaultValue={a.name} required /></label>
+                <label>Type<select name="kind" defaultValue={a.kind}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+                <label>Numéro<input name="number" defaultValue={a.number ?? ''} /></label>
+                <label>Solde d’ouverture<input name="opening" inputMode="decimal" defaultValue={Number(a.opening ?? 0)} /></label>
+                <PwField />
+                <button className="btn small" formAction={updateAccount} type="submit">Enregistrer</button>
+                <button className="btn small ghost" formAction={deleteAccount} type="submit">Supprimer</button>
+              </form></details></td></tr>)}</tbody>
         </table>{accounts.length === 0 && <p className="a-empty">Aucun compte. Ajoutez la caisse et le compte bancaire pour suivre la trésorerie.</p>}</div></div>
         <p className="a-sub" style={{ whiteSpace: 'normal' }}>Le solde = solde d’ouverture + encaissements − dépenses payées sur ce compte.</p>
       </>}
@@ -167,7 +194,18 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
           <tbody>{expenses.map((e) => <tr key={e.id}>
             <td className="nowrap">{day(e.spent_on)}</td><td>{e.category}</td><td>{e.beneficiary || '—'}</td><td>{e.description || '—'}</td><td className="num">{money(Number(e.amount))}</td>
             <td>{e.status === 'paye' ? <span className="badge-q accepte">Payée</span> : <form action={payExpense} className="g-mini"><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={back} />{accountSelect()}<button className="btn small ghost" type="submit">Payer</button></form>}</td>
-            <td><form action={deleteExpense}><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={back} /><ConfirmButton message="Supprimer cette dépense ?" className="qe-x">×</ConfirmButton></form></td>
+            <td><details className="g-sec"><summary>Modifier / supprimer</summary>
+              <form className="g-form"><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={back} />
+                <label>Date<input name="spent_on" type="date" defaultValue={e.spent_on} /></label>
+                <label>Catégorie<select name="category" defaultValue={e.category}>{[...new Set([...CATS, e.category])].map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+                <label>Bénéficiaire<input name="beneficiary" defaultValue={e.beneficiary ?? ''} /></label>
+                <label>Montant<input name="amount" inputMode="decimal" required defaultValue={Number(e.amount)} /></label>
+                <label>Compte<select name="account_id" defaultValue={e.account_id ?? ''}><option value="">Sans compte</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+                <label className="wide">Description<input name="description" defaultValue={e.description ?? ''} /></label>
+                <PwField />
+                <button className="btn small" formAction={updateExpense} type="submit">Enregistrer</button>
+                <button className="btn small ghost" formAction={deleteExpense} type="submit">Supprimer</button>
+              </form></details></td>
           </tr>)}</tbody>
         </table>{expenses.length === 0 && <p className="a-empty">Aucune dépense enregistrée.</p>}</div></div>
       </>}

@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import QuoteDoc from '@/components/QuoteDoc'
+import { getStamp } from '@/lib/stamp'
 import PrintButton from '@/components/PrintButton'
 import type { Quote } from '@/lib/quotes'
 
@@ -18,7 +19,7 @@ export default async function Preview({ params }: { params: Promise<{ id: string
   return (
     <main style={{ background: '#E9ECF1', padding: '18px 8px', minHeight: '100vh' }}>
       <div className="qd-bar"><strong>Aperçu · {q.number}{q.status === 'brouillon' ? ' (brouillon)' : ''}</strong><PrintButton /></div>
-      <QuoteDoc q={q} />
+      <QuoteDoc q={q} stamp={await getStamp()} />
     </main>
   )
 }

@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { publicClient } from '@/lib/supabase'
 import QuoteDoc from '@/components/QuoteDoc'
+import { getStamp } from '@/lib/stamp'
 import PrintButton from '@/components/PrintButton'
 import AcceptForm from './AcceptForm'
 import type { Quote } from '@/lib/quotes'
@@ -22,7 +23,7 @@ export default async function PublicDoc({ params }: { params: Promise<{ token: s
         <strong>{q.kind === 'devis' ? 'Votre devis' : 'Votre facture proforma'} · {q.number}</strong>
         <PrintButton />
       </div>
-      <QuoteDoc q={q} />
+      <QuoteDoc q={q} stamp={await getStamp()} />
       <div className="qd-bar no-print" style={{ marginTop: 18 }}>
         {q.status === 'envoye' ? <AcceptForm token={token} /> : q.status === 'accepte' ? <p className="notice">Bon pour accord enregistré{q.accepted_by ? ` (${q.accepted_by})` : ''}. Merci !</p> : <p className="notice err">Cette offre n’est plus valable. Contactez-nous pour en obtenir une nouvelle.</p>}
       </div>
