@@ -1,0 +1,1 @@
+-- Appliqué en base : infra_clients.archived_at, infra_client_reset(uuid), infra_client_delete(uuid) (réservées à infogerance_admin).

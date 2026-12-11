@@ -1,9 +1,9 @@
 'use server'
 import { redirect } from 'next/navigation'
-import { randomBytes } from 'node:crypto'
+import { randomInt } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, RESERVED_SLUGS, STATUS, tell, ticketPath } from '@/lib/infra'
+import { KINDS, PRIORITIES, STATUS, tell, ticketPath } from '@/lib/infra'
 import { requireInfra, TICKET_COLS, type AdminTicket, type Tech } from '@/lib/infra-admin'
 import { SITE_URL } from '@/lib/site'
 
@@ -18,6 +18,10 @@ async function load(id: string) {
   const { data } = await db.from('infra_tickets').select(`${TICKET_COLS}, infra_clients(slug, name)`).eq('id', id).maybeSingle()
   return { db, t: data as (AdminTicket & { infra_clients: { slug: string; name: string } | null }) | null }
 }
+/** Lien long et impossible à deviner : nom de l'entreprise (24 caractères au plus) + 14 caractères aléatoires. */
+const ALPHA = 'abcdefghjkmnpqrstuvwxyz23456789'
+const newSlug = (base: string) => `${base.slice(0, 24).replace(/-+$/g, '') || 'espace'}-${Array.from({ length: 14 }, () => ALPHA[randomInt(ALPHA.length)]).join('')}`
+const baseOf = (s: string) => s.toLowerCase().replace(/^www\./, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 const portal = (slug?: string | null) => `${SITE_URL}/assistance${slug ? `/${slug}` : ''}`
 const toClient = (t: AdminTicket & { infra_clients: { slug: string } | null }, subject: string, lines: string[], event: string) =>
   tell({ name: t.requester_name, email: t.requester_email, phone: t.requester_phone }, subject, subject, lines, event, { label: 'Ouvrir la conversation', url: portal(t.infra_clients?.slug) }, { facts: [['Référence', t.number], ['Sujet', t.subject]] })
@@ -130,23 +134,20 @@ export async function saveClient(f: FormData) {
   const db = (await sessionClient())!
   const id = clean(f.get('id'), 40)
   const name = clean(f.get('name'), 120), domain = clean(f.get('domain'), 120).toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')
-  let slug = clean(f.get('slug'), 60).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '')
-  // Lien spécifique et impossible à deviner : nom de domaine (ou nom) + 4 caractères aléatoires.
-  const base = (domain || name).toLowerCase().replace(/^www\./, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
-  if (!slug && base) slug = `${base}-${randomBytes(2).toString('hex')}`
-  if (!name || slug.length < 2) return done(to, 'Indiquez le nom de l’entreprise et son nom de domaine (ou un nom de lien).', true)
-  if (RESERVED_SLUGS.includes(slug)) return done(to, 'Ce nom de lien est réservé. Choisissez-en un autre.', true)
+  const base = baseOf(domain || name)
+  const slug = newSlug(base)
+  if (!name) return done(to, 'Indiquez le nom de l’entreprise et son nom de domaine.', true)
   const accent = clean(f.get('accent'), 7)
-  const row: Record<string, unknown> = { name, domain: domain || null, slug, logo_url: clean(f.get('logo_url'), 500) || null, notes: clean(f.get('notes'), 1000) || null }
+  const row: Record<string, unknown> = { name, domain: domain || null, logo_url: clean(f.get('logo_url'), 500) || null, notes: clean(f.get('notes'), 1000) || null }
   if (f.has('welcome')) Object.assign(row, { welcome: clean(f.get('welcome'), 400) || null, hours: clean(f.get('hours'), 160) || null, help_text: clean(f.get('help_text'), 400) || null, accent: /^#[0-9a-fA-F]{6}$/.test(accent) ? accent : null })
   if (id) {
     const { error } = await db.from('infra_clients').update(row).eq('id', id)
-    if (error) return done(`${to}/${id}`, error.code === '23505' ? 'Ce nom de lien existe déjà pour une autre entreprise.' : 'Enregistrement impossible.', true)
+    if (error) return done(`${to}/${id}`, 'Enregistrement impossible.', true)
     return done(`${to}/${id}?tab=reglages`, 'Entreprise mise à jour.')
   }
-  const { data, error } = await db.from('infra_clients').insert(row).select('id').single()
-  if (error || !data) return done(to, error?.code === '23505' ? 'Ce nom de lien existe déjà pour une autre entreprise.' : 'Enregistrement impossible.', true)
-  return done(`${to}/${data.id}?tab=contacts`, 'Entreprise créée. Ajoutez maintenant les contacts autorisés, puis envoyez-leur le lien.')
+  const { data, error } = await db.from('infra_clients').insert({ ...row, slug }).select('id').single()
+  if (error || !data) return done(to, 'Enregistrement impossible.', true)
+  return done(`${to}/${data.id}?tab=contacts`, 'Entreprise créée avec son lien personnel. Renseignez son nom de domaine, puis envoyez le lien à ses contacts.')
 }
 
 export async function toggleClient(f: FormData) {
@@ -154,7 +155,9 @@ export async function toggleClient(f: FormData) {
   if (!admin) return done('/admin/infogerance/clients', 'Réservé au responsable.', true)
   const db = (await sessionClient())!
   const cid = clean(f.get('id'), 40)
-  await db.from('infra_clients').update({ active: f.get('active') === '1' }).eq('id', cid)
+  const on = f.get('active') === '1'
+  await db.from('infra_clients').update(on ? { active: true, archived_at: null } : { active: false }).eq('id', cid)
+  if (!on) await db.rpc('infra_client_reset', { p_client: cid })
   return done(`/admin/infogerance/clients/${cid}`, f.get('active') === '1' ? 'Lien réactivé.' : 'Lien désactivé : plus aucune connexion possible.')
 }
 
@@ -192,7 +195,50 @@ export async function sendClientLink(f: FormData) {
   if (!contacts?.length) return done(`${to}?tab=contacts`, 'Ajoutez d’abord au moins un contact autorisé.', true)
   const url = portal(c.slug)
   for (const k of contacts) {
-    tell({ name: k.name, email: k.email, phone: k.phone }, 'Votre espace assistance AITECH', 'Votre espace assistance est prêt', [`Voici l’espace dédié à ${c.name} pour demander de l’assistance, de la maintenance ou le dépannage de vos équipements, y compris la vidéosurveillance.`, 'Pour vous connecter, saisissez ce numéro ou cet e-mail : vous recevez un code à 6 chiffres. Ce lien est personnel à votre entreprise ; ne le partagez qu’avec vos collègues autorisés.'], 'infra_link', { label: 'Ouvrir mon espace assistance', url }, { facts: [['Entreprise', c.name], ['Votre lien', url]] })
+    tell({ name: k.name, email: k.email, phone: k.phone }, 'Votre espace assistance AITECH', 'Votre espace assistance est prêt', [`Voici l’espace dédié à ${c.name} pour demander de l’assistance, de la maintenance ou le dépannage de vos équipements, y compris la vidéosurveillance.`, 'Pour vous connecter, saisissez votre adresse e-mail professionnelle : vous recevez un code à 6 chiffres par e-mail. Ce lien est personnel à votre entreprise ; ne le partagez qu’avec vos collègues.'], 'infra_link', { label: 'Ouvrir mon espace assistance', url }, { facts: [['Entreprise', c.name], ['Votre lien', url]] })
   }
   return done(to, `Lien envoyé à ${contacts.length} contact${contacts.length > 1 ? 's' : ''}.`)
+}
+
+/** Nouveau lien : l'ancien cesse de fonctionner et toutes les connexions en cours sont coupées. */
+export async function regenerateLink(f: FormData) {
+  const { admin } = await requireInfra()
+  const cid = clean(f.get('id'), 40), to = `/admin/infogerance/clients/${cid}`
+  if (!admin) return done('/admin/infogerance/clients', 'Réservé au responsable.', true)
+  if (f.get('confirm') !== 'on') return done(`${to}?tab=reglages`, 'Cochez la case de confirmation pour générer un nouveau lien.', true)
+  const db = (await sessionClient())!
+  const { data: c } = await db.from('infra_clients').select('name, domain').eq('id', cid).maybeSingle()
+  if (!c) return done('/admin/infogerance/clients', 'Entreprise introuvable.', true)
+  const { error } = await db.from('infra_clients').update({ slug: newSlug(baseOf(c.domain || c.name)) }).eq('id', cid)
+  if (error) return done(`${to}?tab=reglages`, 'Nouveau lien impossible à générer. Réessayez.', true)
+  await db.rpc('infra_client_reset', { p_client: cid })
+  revalidatePath('/assistance', 'layout')
+  return done(to, 'Nouveau lien généré. L’ancien ne fonctionne plus : envoyez le nouveau aux contacts.')
+}
+
+export async function archiveClient(f: FormData) {
+  const { admin } = await requireInfra()
+  const cid = clean(f.get('id'), 40), to = `/admin/infogerance/clients/${cid}`
+  if (!admin) return done('/admin/infogerance/clients', 'Réservé au responsable.', true)
+  const db = (await sessionClient())!
+  const restore = f.get('restore') === '1'
+  await db.from('infra_clients').update(restore ? { archived_at: null, active: true } : { archived_at: new Date().toISOString(), active: false }).eq('id', cid)
+  if (!restore) await db.rpc('infra_client_reset', { p_client: cid })
+  revalidatePath('/assistance', 'layout')
+  return done(restore ? to : '/admin/infogerance/clients', restore ? 'Entreprise restaurée, son lien fonctionne de nouveau.' : 'Entreprise archivée : son lien est coupé, ses tickets sont conservés.')
+}
+
+export async function deleteClient(f: FormData) {
+  const { admin } = await requireInfra()
+  const cid = clean(f.get('id'), 40), to = `/admin/infogerance/clients/${cid}`
+  if (!admin) return done('/admin/infogerance/clients', 'Réservé au responsable.', true)
+  const db = (await sessionClient())!
+  const { data: c } = await db.from('infra_clients').select('name').eq('id', cid).maybeSingle()
+  if (!c) return done('/admin/infogerance/clients', 'Entreprise introuvable.', true)
+  if (clean(f.get('confirm_name'), 120).toLowerCase() !== c.name.toLowerCase()) return done(`${to}?tab=reglages`, 'Saisissez exactement le nom de l’entreprise pour confirmer la suppression.', true)
+  const { data } = await db.rpc('infra_client_delete', { p_client: cid })
+  const r = data as { ok?: boolean; error?: string; n?: number } | null
+  if (!r?.ok) return done(`${to}?tab=reglages`, r?.error === 'tickets' ? `Suppression impossible : ${r.n} ticket(s) sont rattachés à cette entreprise. Archivez-la pour conserver l’historique.` : 'Suppression impossible.', true)
+  revalidatePath('/assistance', 'layout')
+  return done('/admin/infogerance/clients', `Entreprise « ${c.name} » supprimée définitivement.`)
 }

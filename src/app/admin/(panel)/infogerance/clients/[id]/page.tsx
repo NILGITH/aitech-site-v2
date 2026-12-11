@@ -5,12 +5,12 @@ import { KINDS, STATUS_TONE, dt, stLabel, ticketPath } from '@/lib/infra'
 import { requireInfra } from '@/lib/infra-admin'
 import LinkPanel from '@/components/infra/LinkPanel'
 import ImageField from '@/components/ImageField'
-import { addContact, saveClient, sendClientLink, toggleClient, toggleContact } from '@/app/infra-admin-actions'
+import { addContact, archiveClient, deleteClient, regenerateLink, saveClient, sendClientLink, toggleClient, toggleContact } from '@/app/infra-admin-actions'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Entreprise cliente' }
 
-type Client = { welcome: string | null; accent: string | null; hours: string | null; help_text: string | null; id: string; name: string; slug: string; domain: string | null; logo_url: string | null; notes: string | null; active: boolean }
+type Client = { welcome: string | null; accent: string | null; hours: string | null; help_text: string | null; id: string; name: string; slug: string; domain: string | null; logo_url: string | null; notes: string | null; active: boolean; archived_at: string | null }
 type Contact = { id: string; name: string; phone: string | null; email: string | null; active: boolean }
 type T = { id: string; number: string; kind: string; subject: string; status: string; archived_at: string | null; created_at: string; requester_name: string }
 
@@ -20,7 +20,7 @@ export default async function Entreprise({ params, searchParams }: { params: Pro
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
   const db = (await sessionClient())!
   const [{ data: c }, { data: ct }, { data: tk }] = await Promise.all([
-    db.from('infra_clients').select('id, name, slug, domain, logo_url, notes, active, welcome, accent, hours, help_text').eq('id', id).maybeSingle(),
+    db.from('infra_clients').select('id, name, slug, domain, logo_url, notes, active, archived_at, welcome, accent, hours, help_text').eq('id', id).maybeSingle(),
     db.from('infra_contacts').select('id, name, phone, email, active').eq('client_id', id).order('name'),
     db.from('infra_tickets').select('id, number, kind, subject, status, archived_at, created_at, requester_name').eq('client_id', id).order('created_at', { ascending: false }).limit(300),
   ])
@@ -39,7 +39,7 @@ export default async function Entreprise({ params, searchParams }: { params: Pro
       <section className="ent-card" style={{ opacity: client.active ? 1 : 0.75 }}>
         <div className="ent-head">
           <div className="ent-logo">{client.logo_url ? <img src={client.logo_url} alt={client.name} /> : <span>{client.name.slice(0, 2).toUpperCase()}</span>}</div>
-          <div><p className="ent-eyebrow">Entreprise cliente{!client.active && ' · lien désactivé'}</p><h1 className="ent-name">{client.name}</h1><p className="ent-sub">{client.domain ?? 'Sans nom de domaine'}</p></div>
+          <div><p className="ent-eyebrow">Entreprise cliente{client.archived_at ? ' · archivée' : !client.active && ' · lien désactivé'}</p><h1 className="ent-name">{client.name}</h1><p className="ent-sub">{client.domain ?? 'Sans nom de domaine'}</p></div>
         </div>
         <div className="ent-stats">
           <div><b>{tickets.length}</b><span>Tickets</span></div>
@@ -50,7 +50,7 @@ export default async function Entreprise({ params, searchParams }: { params: Pro
         <LinkPanel path={path}>
           <form action={sendClientLink}><input type="hidden" name="id" value={client.id} /><button className="ent-btn" type="submit">Envoyer le lien</button></form>
         </LinkPanel>
-        <p className="ent-note">Ce lien est propre à {client.name} : seuls ses contacts enregistrés peuvent s’y connecter et chacun ne voit que les tickets de son entreprise.</p>
+        <p className="ent-note">Ce lien est propre à {client.name} : on s’y connecte avec une adresse e-mail de son nom de domaine{client.domain ? ` (@${client.domain})` : ''}, et chacun ne voit que les tickets de son entreprise.</p>
       </section>
       <nav className="ent-tabs" aria-label="Rubriques">
         {tabs.map(([k, l, n]) => <Link key={k} href={`/admin/infogerance/clients/${id}?tab=${k}`} aria-current={tab === k ? 'page' : undefined}>{l}{n != null && <span>{n}</span>}</Link>)}
@@ -74,7 +74,7 @@ export default async function Entreprise({ params, searchParams }: { params: Pro
           <div className="a-card"><div className="scroll"><table className="a-table">
             <thead><tr><th>Contact</th><th>WhatsApp</th><th>E-mail</th><th></th></tr></thead>
             <tbody>
-              {contacts.length === 0 && <tr><td colSpan={4} className="muted" style={{ padding: 18 }}>Aucun contact : personne ne peut encore se connecter.</td></tr>}
+              {contacts.length === 0 && <tr><td colSpan={4} className="muted" style={{ padding: 18 }}>Aucun contact enregistré. C’est facultatif : toute adresse e-mail du nom de domaine peut se connecter.</td></tr>}
               {contacts.map((x) => (
                 <tr key={x.id} style={{ opacity: x.active ? 1 : 0.5 }}><td>{x.name}</td><td>{x.phone ?? '—'}</td><td>{x.email ?? '—'}</td>
                   <td><form action={toggleContact}><input type="hidden" name="id" value={x.id} /><input type="hidden" name="client_id" value={id} /><input type="hidden" name="active" value={x.active ? '0' : '1'} /><button className="a-copy" type="submit">{x.active ? 'Retirer l’accès' : 'Rétablir'}</button></form></td></tr>
@@ -96,8 +96,7 @@ export default async function Entreprise({ params, searchParams }: { params: Pro
           <form action={saveClient} className="a-card g-box g-form">
             <input type="hidden" name="id" value={client.id} />
             <label>Entreprise *<input name="name" defaultValue={client.name} required /></label>
-            <label>Nom de domaine<input name="domain" defaultValue={client.domain ?? ''} /></label>
-            <label>Nom du lien<input name="slug" defaultValue={client.slug} /></label>
+            <label>Nom de domaine des e-mails autorisés<input name="domain" defaultValue={client.domain ?? ''} placeholder="entreprise.ci" /></label>
             <label className="wide">Notes internes<input name="notes" defaultValue={client.notes ?? ''} /></label>
             <label className="wide">Message d’accueil sur la page de connexion<input name="welcome" defaultValue={client.welcome ?? ''} maxLength={400} placeholder="Ex. : Bienvenue sur l’espace assistance de votre société." /></label>
             <label>Couleur de l’espace<input name="accent" type="color" defaultValue={client.accent ?? '#318CF7'} /></label>
@@ -106,12 +105,32 @@ export default async function Entreprise({ params, searchParams }: { params: Pro
             <ImageField id={`logo-${client.id}`} name="logo_url" label="Logo (affiché dans l’espace de l’entreprise)" value={client.logo_url ?? ''} folder="infogerance" />
             <button className="btn small" type="submit">Enregistrer</button>
           </form>
-          <p className="muted" style={{ fontSize: 12.5 }}>Changer le nom du lien invalide l’ancien : renvoyez le nouveau lien aux contacts.</p>
+          <p className="muted" style={{ fontSize: 12.5 }}>Les collaborateurs se connectent avec leur adresse e-mail sur ce nom de domaine : sans domaine renseigné, seuls les contacts enregistrés peuvent entrer.</p>
           <form action={toggleClient} className="a-card g-box g-mini">
             <input type="hidden" name="id" value={client.id} /><input type="hidden" name="active" value={client.active ? '0' : '1'} />
-            <span>{client.active ? 'Désactiver le lien coupe immédiatement l’accès de toute l’entreprise.' : 'Le lien est désactivé : plus personne ne peut se connecter.'}</span>
+            <span>{client.archived_at ? 'Entreprise archivée : lien coupé, historique conservé.' : client.active ? 'Désactiver le lien coupe immédiatement l’accès de toute l’entreprise.' : 'Le lien est désactivé : plus personne ne peut se connecter.'}</span>
             <button className="btn small ghost" type="submit">{client.active ? 'Désactiver le lien' : 'Réactiver le lien'}</button>
           </form>
+          <section className="a-card g-box" style={{ borderColor: '#F3C1C1' }}>
+            <h2 className="h3" style={{ margin: 0 }}>Lien, archivage et suppression</h2>
+            <form action={regenerateLink} className="g-form" style={{ marginTop: 10 }}>
+              <input type="hidden" name="id" value={client.id} />
+              <p className="wide" style={{ margin: 0 }}><b>Générer un nouveau lien.</b> L’ancien lien cesse de fonctionner et les connexions en cours sont coupées. Renvoyez ensuite le nouveau lien.</p>
+              <label className="wide" style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><input type="checkbox" name="confirm" style={{ width: 20, height: 20 }} /> Je confirme : l’ancien lien ne doit plus fonctionner</label>
+              <button className="btn small ghost" type="submit">Générer un nouveau lien</button>
+            </form>
+            <form action={archiveClient} className="g-form" style={{ marginTop: 14 }}>
+              <input type="hidden" name="id" value={client.id} />{client.archived_at && <input type="hidden" name="restore" value="1" />}
+              <p className="wide" style={{ margin: 0 }}><b>{client.archived_at ? 'Restaurer l’entreprise.' : 'Archiver l’entreprise.'}</b> {client.archived_at ? 'Son lien refonctionne avec la même adresse.' : 'Son lien est coupé et elle disparaît de la liste, mais ses tickets et son historique sont conservés. Réversible.'}</p>
+              <button className="btn small ghost" type="submit">{client.archived_at ? 'Restaurer' : 'Archiver'}</button>
+            </form>
+            <form action={deleteClient} className="g-form" style={{ marginTop: 14 }}>
+              <input type="hidden" name="id" value={client.id} />
+              <p className="wide" style={{ margin: 0 }}><b>Supprimer définitivement.</b> Possible uniquement si l’entreprise n’a aucun ticket ; ses contacts sont effacés. Irréversible.</p>
+              <label className="wide">Saisissez « {client.name} » pour confirmer<input name="confirm_name" autoComplete="off" /></label>
+              <button className="a-danger" type="submit">Supprimer définitivement</button>
+            </form>
+          </section>
         </div>
       )}
     </div>
