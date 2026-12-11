@@ -1,5 +1,6 @@
 'use server'
 import { redirect } from 'next/navigation'
+import { randomBytes } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { sessionClient } from '@/lib/supabase'
 import { KINDS, PRIORITIES, RESERVED_SLUGS, STATUS, tell } from '@/lib/infra'
@@ -19,7 +20,7 @@ async function load(id: string) {
 }
 const portal = (slug?: string | null) => `${SITE_URL}/assistance${slug ? `/${slug}` : ''}`
 const toClient = (t: AdminTicket & { infra_clients: { slug: string } | null }, subject: string, lines: string[], event: string) =>
-  tell({ name: t.requester_name, email: t.requester_email, phone: t.requester_phone }, subject, subject, lines, event, { label: 'Voir ma demande', url: portal(t.infra_clients?.slug) })
+  tell({ name: t.requester_name, email: t.requester_email, phone: t.requester_phone }, subject, subject, lines, event, { label: 'Ouvrir la conversation', url: portal(t.infra_clients?.slug) }, { facts: [['Référence', t.number], ['Sujet', t.subject]] })
 
 export async function assignTicket(f: FormData) {
   const { admin } = await requireInfra()
@@ -36,7 +37,7 @@ export async function assignTicket(f: FormData) {
   if (error) return done(to, 'Assignation impossible.', true)
   await db.from('infra_events').insert({ ticket_id: id, kind: 'assignation', side: 'equipe', author: 'Équipe', body: `Assigné à ${tech.full_name}${clean(f.get('note'), 500) ? ` : ${clean(f.get('note'), 500)}` : ''}`, internal: true })
   const note = clean(f.get('note'), 500)
-  tell({ name: tech.full_name, email: tech.email, phone: tech.phone }, `Ticket ${t.number} à traiter`, `Un ticket vous est assigné : ${t.number}`, [`${KINDS[t.kind]} · priorité ${PRIORITIES[t.priority].toLowerCase()} · ${t.infra_clients?.name ?? 'Particulier'}`, `${t.subject}`, `Contact : ${t.requester_name}${t.requester_phone ? ` (${t.requester_phone})` : ''}`, ...(note ? [`Consigne : ${note}`] : [])], 'infra_assign', { label: 'Ouvrir le ticket', url: `${SITE_URL}/admin/infogerance/${id}` })
+  tell({ name: tech.full_name, email: tech.email, phone: tech.phone }, `Ticket ${t.number} à traiter`, `Un ticket vous est assigné : ${t.number}`, [`${KINDS[t.kind]} · priorité ${PRIORITIES[t.priority].toLowerCase()} · ${t.infra_clients?.name ?? 'Particulier'}`, `${t.subject}`, `Contact : ${t.requester_name}${t.requester_phone ? ` (${t.requester_phone})` : ''}`, ...(note ? [`Consigne : ${note}`] : [])], 'infra_assign', { label: 'Ouvrir le ticket', url: `${SITE_URL}/admin/infogerance/${id}` }, { wa: 'always', facts: [['Ticket', t.number], ['Type', KINDS[t.kind]], ['Priorité', PRIORITIES[t.priority]], ['Client', t.infra_clients?.name ?? 'Particulier'], ['Contact', `${t.requester_name}${t.requester_phone ? ` · ${t.requester_phone}` : ''}`]] })
   if (t.status === 'ouvert') toClient(t, `Votre demande ${t.number} est prise en charge`, [`Votre demande « ${t.subject} » est confiée à ${tech.full_name}.`, 'Vous serez prévenu à chaque étape.'], 'infra_client_assign')
   revalidatePath('/admin/infogerance')
   return done(to, `Ticket assigné à ${tech.full_name}. Il a été prévenu par WhatsApp et e-mail.`)
@@ -47,9 +48,18 @@ export async function changeStatus(f: FormData) {
   const id = clean(f.get('id'), 40), to = `/admin/infogerance/${id}`
   const status = clean(f.get('status'), 20)
   const note = clean(f.get('note'), 2000)
-  if (!STATUS[status]) return done(to, 'Statut invalide.', true)
+  if (!STATUS[status] && status !== 'archive') return done(to, 'Statut invalide.', true)
   const { db, t } = await load(id)
   if (!t) return done('/admin/infogerance', 'Ticket introuvable.', true)
+  if (t.archived_at) return done(to, 'Ce ticket est archivé : il ne peut plus être modifié.', true)
+  // Après la clôture, le seul statut possible est « Archivé ».
+  if (t.status === 'cloture' && status !== 'archive') return done(to, 'Le ticket est clôturé : il ne peut plus qu’être archivé.', true)
+  if (status === 'archive') {
+    if (t.status !== 'cloture') return done(to, 'Clôturez le ticket avant de l’archiver.', true)
+    await db.from('infra_tickets').update({ archived_at: new Date().toISOString() }).eq('id', id)
+    revalidatePath('/admin/infogerance')
+    return done(to, 'Ticket archivé. Il reste consultable dans le rapport.')
+  }
   if (status !== 'ouvert' && status !== 'assigne' && !t.assigned_to) return done(to, 'Assignez d’abord le ticket à un technicien.', true)
   if (status === 'resolu' && !note && !t.resolution) return done(to, 'Décrivez la solution apportée pour marquer le ticket résolu.', true)
   if (status === 'cloture' && !t.resolution && !note) return done(to, 'Décrivez la solution apportée avant de clôturer.', true)
@@ -70,21 +80,27 @@ export async function changeStatus(f: FormData) {
   return done(to, `Statut : ${STATUS[status]}. Le client a été prévenu.`)
 }
 
-export async function replyTicket(f: FormData) {
+export type ChatState = { ok?: boolean; message?: string }
+
+/** Message du technicien dans la conversation du ticket (ou note interne). Pas de rechargement de page. */
+export async function replyTicket(_: ChatState, f: FormData): Promise<ChatState> {
   await requireInfra()
-  const id = clean(f.get('id'), 40), to = `/admin/infogerance/${id}`
+  const id = clean(f.get('id'), 40)
   const body = clean(f.get('body'), 3000)
   const internal = f.get('internal') === 'on'
-  if (body.length < 2) return done(to, 'Écrivez votre message.', true)
+  if (body.length < 2) return { message: 'Écrivez votre message.' }
   const { db, t } = await load(id)
-  if (!t) return done('/admin/infogerance', 'Ticket introuvable.', true)
+  if (!t) return { message: 'Ticket introuvable.' }
+  if (t.status === 'cloture') return { message: 'La conversation est clôturée.' }
   const { error } = await db.from('infra_events').insert({ ticket_id: id, kind: internal ? 'note' : 'message', side: 'equipe', author: 'AITECH', body, internal })
-  if (error) return done(to, 'Message non enregistré.', true)
+  if (error) return { message: 'Message non enregistré.' }
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (!internal && !t.first_response_at) patch.first_response_at = new Date().toISOString()
+  if (!internal && t.status === 'en_attente') patch.status = 'en_cours'
   await db.from('infra_tickets').update(patch).eq('id', id)
-  if (!internal) toClient(t, `Nouveau message sur votre demande ${t.number}`, [`« ${t.subject} »`, body.slice(0, 400)], 'infra_client_reply')
-  return done(to, internal ? 'Note interne ajoutée (invisible pour le client).' : 'Message envoyé au client.')
+  if (!internal) toClient(t, `Nouveau message sur votre demande ${t.number}`, [`« ${t.subject} »`, body.slice(0, 500), 'Répondez directement depuis votre espace : la conversation reste ouverte jusqu\'à la clôture.'], 'infra_client_reply')
+  revalidatePath(`/admin/infogerance/${id}`)
+  return { ok: true }
 }
 
 export async function createStaffTicket(f: FormData) {
@@ -111,21 +127,29 @@ export async function saveClient(f: FormData) {
   const id = clean(f.get('id'), 40)
   const name = clean(f.get('name'), 120), domain = clean(f.get('domain'), 120).toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')
   let slug = clean(f.get('slug'), 60).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '')
-  if (!slug && domain) slug = domain.replace(/^www\./, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  // Lien spécifique et impossible à deviner : nom de domaine (ou nom) + 4 caractères aléatoires.
+  const base = (domain || name).toLowerCase().replace(/^www\./, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
+  if (!slug && base) slug = `${base}-${randomBytes(2).toString('hex')}`
   if (!name || slug.length < 2) return done(to, 'Indiquez le nom de l’entreprise et son nom de domaine (ou un nom de lien).', true)
   if (RESERVED_SLUGS.includes(slug)) return done(to, 'Ce nom de lien est réservé. Choisissez-en un autre.', true)
   const row = { name, domain: domain || null, slug, logo_url: clean(f.get('logo_url'), 500) || null, notes: clean(f.get('notes'), 1000) || null }
-  const { error } = id ? await db.from('infra_clients').update(row).eq('id', id) : await db.from('infra_clients').insert(row)
-  if (error) return done(to, error.code === '23505' ? 'Ce nom de lien existe déjà pour une autre entreprise.' : 'Enregistrement impossible.', true)
-  return done(to, id ? 'Entreprise mise à jour.' : `Entreprise créée. Lien d’accès : ${portal(slug)}`)
+  if (id) {
+    const { error } = await db.from('infra_clients').update(row).eq('id', id)
+    if (error) return done(`${to}/${id}`, error.code === '23505' ? 'Ce nom de lien existe déjà pour une autre entreprise.' : 'Enregistrement impossible.', true)
+    return done(`${to}/${id}?tab=reglages`, 'Entreprise mise à jour.')
+  }
+  const { data, error } = await db.from('infra_clients').insert(row).select('id').single()
+  if (error || !data) return done(to, error?.code === '23505' ? 'Ce nom de lien existe déjà pour une autre entreprise.' : 'Enregistrement impossible.', true)
+  return done(`${to}/${data.id}?tab=contacts`, 'Entreprise créée. Ajoutez maintenant les contacts autorisés, puis envoyez-leur le lien.')
 }
 
 export async function toggleClient(f: FormData) {
   const { admin } = await requireInfra()
   if (!admin) return done('/admin/infogerance/clients', 'Réservé au responsable.', true)
   const db = (await sessionClient())!
-  await db.from('infra_clients').update({ active: f.get('active') === '1' }).eq('id', clean(f.get('id'), 40))
-  return done('/admin/infogerance/clients', f.get('active') === '1' ? 'Lien réactivé.' : 'Lien désactivé : plus aucune connexion possible.')
+  const cid = clean(f.get('id'), 40)
+  await db.from('infra_clients').update({ active: f.get('active') === '1' }).eq('id', cid)
+  return done(`/admin/infogerance/clients/${cid}`, f.get('active') === '1' ? 'Lien réactivé.' : 'Lien désactivé : plus aucune connexion possible.')
 }
 
 export async function addContact(f: FormData) {
@@ -135,14 +159,34 @@ export async function addContact(f: FormData) {
   const db = (await sessionClient())!
   const name = clean(f.get('name'), 120), phone = clean(f.get('phone'), 40), email = clean(f.get('email'), 160)
   if (!name || (!phone && !email)) return done(to, 'Indiquez le nom et au moins un numéro WhatsApp ou un e-mail.', true)
-  const { error } = await db.from('infra_contacts').insert({ client_id: clean(f.get('client_id'), 40), name, phone: phone || null, email: email || null })
-  return error ? done(to, 'Contact non ajouté.', true) : done(to, `${name} peut maintenant se connecter par code.`)
+  const cid = clean(f.get('client_id'), 40)
+  const { error } = await db.from('infra_contacts').insert({ client_id: cid, name, phone: phone || null, email: email || null })
+  return error ? done(`${to}/${cid}?tab=contacts`, 'Contact non ajouté.', true) : done(`${to}/${cid}?tab=contacts`, `${name} peut maintenant se connecter par code.`)
 }
 
 export async function toggleContact(f: FormData) {
   const { admin } = await requireInfra()
   if (!admin) return done('/admin/infogerance/clients', 'Réservé au responsable.', true)
   const db = (await sessionClient())!
+  const cid = clean(f.get('client_id'), 40)
   await db.from('infra_contacts').update({ active: f.get('active') === '1' }).eq('id', clean(f.get('id'), 40))
-  return done('/admin/infogerance/clients', f.get('active') === '1' ? 'Contact réactivé.' : 'Contact désactivé : il ne peut plus se connecter.')
+  return done(`/admin/infogerance/clients/${cid}?tab=contacts`, f.get('active') === '1' ? 'Contact réactivé.' : 'Contact désactivé : il ne peut plus se connecter.')
+}
+
+/** Envoie le lien d'accès de l'entreprise à ses contacts autorisés (e-mail d'abord, WhatsApp à défaut). */
+export async function sendClientLink(f: FormData) {
+  const { admin } = await requireInfra()
+  const cid = clean(f.get('id'), 40), to = `/admin/infogerance/clients/${cid}`
+  if (!admin) return done(to, 'Réservé au responsable.', true)
+  const db = (await sessionClient())!
+  const { data: c } = await db.from('infra_clients').select('name, slug, active').eq('id', cid).maybeSingle()
+  if (!c) return done('/admin/infogerance/clients', 'Entreprise introuvable.', true)
+  if (!c.active) return done(to, 'Le lien est désactivé : réactivez-le avant de l’envoyer.', true)
+  const { data: contacts } = await db.from('infra_contacts').select('name, phone, email').eq('client_id', cid).eq('active', true)
+  if (!contacts?.length) return done(`${to}?tab=contacts`, 'Ajoutez d’abord au moins un contact autorisé.', true)
+  const url = portal(c.slug)
+  for (const k of contacts) {
+    tell({ name: k.name, email: k.email, phone: k.phone }, 'Votre espace assistance AITECH', 'Votre espace assistance est prêt', [`Voici l’espace dédié à ${c.name} pour demander de l’assistance, de la maintenance ou le dépannage de vos équipements, y compris la vidéosurveillance.`, 'Pour vous connecter, saisissez ce numéro ou cet e-mail : vous recevez un code à 6 chiffres. Ce lien est personnel à votre entreprise ; ne le partagez qu’avec vos collègues autorisés.'], 'infra_link', { label: 'Ouvrir mon espace assistance', url }, { facts: [['Entreprise', c.name], ['Votre lien', url]] })
+  }
+  return done(to, `Lien envoyé à ${contacts.length} contact${contacts.length > 1 ? 's' : ''}.`)
 }

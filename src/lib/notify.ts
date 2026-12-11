@@ -42,29 +42,56 @@ export function toWa(phone: string): string | null {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 
-function html(title: string, lines: string[], cta?: { label: string; url: string }) {
-  return `<!doctype html><html lang="fr"><body style="margin:0;background:#F1F1EF;font-family:Arial,Helvetica,sans-serif;color:#2F3032">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:28px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:18px;overflow:hidden">
-<tr><td style="padding:22px 28px;border-bottom:4px solid #318CF7"><img src="${SITE_URL}/images/logo.png" alt="Aitech" height="40" style="display:block;height:40px"></td></tr>
-<tr><td style="padding:28px">
-<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3">${esc(title)}</h1>
-${lines.map((l) => `<p style="margin:0 0 12px;font-size:16px;line-height:1.55">${esc(l)}</p>`).join('')}
-${cta ? `<p style="margin:22px 0 4px"><a href="${cta.url}" style="display:inline-block;background:#318CF7;color:#0B2545;font-weight:bold;text-decoration:none;padding:13px 22px;border-radius:999px">${esc(cta.label)}</a></p>` : ''}
+type Contact = { phones: string[]; email: string; address: string }
+const FACT_ROWS = (facts: [string, string][]) => facts.map(([k, v]) => `<tr><td style="padding:9px 0;width:38%;font-size:13px;color:#6B7686;border-bottom:1px solid #E6EBF2;vertical-align:top">${esc(k)}</td><td style="padding:9px 0;font-size:15px;font-weight:600;color:#0B2545;border-bottom:1px solid #E6EBF2">${esc(v)}</td></tr>`).join('')
+const CODE = /^(?:Votre code(?: de connexion)?|Code)\s*:\s*(\d{4,8})$/i
+
+/** Modèle d'e-mail AITECH : bandeau marine, titre éditorial, encadré d'informations, bouton, pied de page avec coordonnées. */
+function html(title: string, lines: string[], cta?: { label: string; url: string }, facts?: [string, string][], contact?: Contact) {
+  const body = lines.map((l) => {
+    const m = CODE.exec(l.trim())
+    if (m) return `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:22px auto"><tr><td style="background:#F3F7FD;border:1px solid #CFE0F7;border-radius:14px;padding:16px 34px;font-family:'Courier New',monospace;font-size:34px;font-weight:700;letter-spacing:10px;color:#0B2545">${m[1]}</td></tr></table>`
+    return `<p style="margin:0 0 14px;font-size:16px;line-height:1.65;color:#2F3A4A">${esc(l)}</p>`
+  }).join('')
+  const pre = esc((lines.find((l) => l.trim() && !/^Bonjour/i.test(l)) ?? title).slice(0, 110))
+  const phones = contact?.phones?.length ? contact.phones.join(' · ') : ''
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
+<body style="margin:0;padding:0;background:#E9EEF5;font-family:Helvetica,Arial,sans-serif;color:#2F3A4A">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${pre}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#E9EEF5"><tr><td align="center" style="padding:32px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:22px;overflow:hidden;box-shadow:0 10px 34px rgba(11,37,69,.12)">
+<tr><td style="background:#0B2545;padding:30px 36px 26px">
+<img src="${SITE_URL}/images/logo-white.png" alt="Aitech" height="42" style="display:block;height:42px;width:auto;border:0">
+<p style="margin:14px 0 0;font-size:12px;letter-spacing:3px;color:#8FB8F2;text-transform:uppercase">Connecter &middot; Innover &middot; Transformer</p></td></tr>
+<tr><td style="height:4px;line-height:4px;font-size:0;background:#318CF7">&nbsp;</td></tr>
+<tr><td style="padding:38px 36px 8px">
+<h1 style="margin:0 0 20px;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.25;font-weight:700;color:#0B2545">${esc(title)}</h1>
+${body}
+${facts?.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 20px;background:#F7F9FC;border-radius:14px;padding:6px 20px"><tr><td style="padding:6px 20px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${FACT_ROWS(facts)}</table></td></tr></table>` : ''}
+${cta ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0 12px"><tr><td style="border-radius:999px;background:#1A62BC"><a href="${cta.url}" style="display:inline-block;padding:15px 30px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px">${esc(cta.label)} &rarr;</a></td></tr></table>` : ''}
 </td></tr>
-<tr><td style="padding:18px 28px;background:#F1F1EF;font-size:13px;color:#5A5F66">AITECH Côte d'Ivoire · <a href="${SITE_URL}" style="color:#1A62BC">${SITE_URL.replace(/^https?:\/\//, '')}</a></td></tr>
-</table></td></tr></table></body></html>`
+<tr><td style="padding:22px 36px 30px"><p style="margin:0;font-size:13px;line-height:1.6;color:#6B7686;border-top:1px solid #E6EBF2;padding-top:18px">Une question ? Répondez simplement à ce message${phones ? ` ou appelez-nous au ${esc(phones)}` : ''}.</p></td></tr>
+<tr><td style="background:#0B2545;padding:22px 36px"><p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#ffffff">AITECH Côte d'Ivoire</p>
+<p style="margin:0;font-size:12.5px;line-height:1.7;color:#A9BAD3">${contact?.address ? `${esc(contact.address)}<br>` : ''}${contact?.email ? `${esc(contact.email)} &middot; ` : ''}<a href="${SITE_URL}" style="color:#8FB8F2;text-decoration:none">${SITE_URL.replace(/^https?:\/\//, '')}</a></p></td></tr>
+</table>
+<p style="margin:16px 0 0;font-size:11.5px;color:#7C8797">Message automatique envoyé par AITECH Côte d'Ivoire.</p>
+</td></tr></table></body></html>`
 }
 
-export async function sendEmail(c: Config, to: string, subject: string, title: string, lines: string[], event: string, cta?: { label: string; url: string }) {
+async function siteContact(): Promise<Contact | undefined> {
+  try { const { getSettings } = await import('./data'); const s = await getSettings(); return { phones: s.phones ?? [], email: s.email ?? '', address: s.address ?? '' } } catch { return undefined }
+}
+
+export async function sendEmail(c: Config, to: string, subject: string, title: string, lines: string[], event: string, cta?: { label: string; url: string }, facts?: [string, string][]) {
   if (!c.email_enabled || !c.resendKey || !c.email_from || !to) return false
   try {
+    const contact = await siteContact()
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${c.resendKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         from: c.email_from, to: [to], subject, reply_to: c.email_reply_to || undefined,
-        html: html(title, lines, cta), text: [title, '', ...lines, cta ? `\n${cta.label} : ${cta.url}` : ''].join('\n'),
+        html: html(title, lines, cta, facts, contact), text: [title, '', ...lines, ...(facts ?? []).map(([k, v]) => `${k} : ${v}`), cta ? `\n${cta.label} : ${cta.url}` : ''].join('\n'),
       }),
     })
     const body = await r.text()

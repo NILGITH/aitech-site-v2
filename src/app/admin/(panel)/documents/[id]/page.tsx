@@ -5,6 +5,7 @@ import { sessionClient } from '@/lib/supabase'
 import { convertToProforma, deleteQuote, markSent, setQuoteState } from '@/app/devis-actions'
 import { invoiceFromQuote } from '@/app/gestion-actions'
 import { SITE_URL } from '@/lib/site'
+import EyeLink from '@/components/admin/EyeLink'
 import { KIND_LABEL, STATUS_LABEL, type Quote } from '@/lib/quotes'
 import QuoteEditor from './QuoteEditor'
 import ConfirmButton from '@/components/admin/ConfirmButton'
@@ -25,7 +26,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
     q.request_id ? db.from('quote_requests').select('status').eq('id', q.request_id).maybeSingle() : Promise.resolve({ data: null }),
     canInvoice ? db.from('acc_invoices').select('id, number').eq('quote_id', id).neq('status', 'annulee').limit(1).maybeSingle() : Promise.resolve({ data: null }),
   ])
-  const closed = req?.status === 'done'
+  const closed = req?.status === 'done' || req?.status === 'archived'
   const locked = closed || q.status !== 'brouillon'
   const link = `${SITE_URL}/document/${q.token}`
   const state = (status: string, label: string, cls = 'btn small ghost') => <form action={setQuoteState}><input type="hidden" name="id" value={q.id} /><input type="hidden" name="status" value={status} /><button className={cls} type="submit">{label}</button></form>
@@ -34,7 +35,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
       <div className="a-head">
         <div>
           <p><Link href="/admin/documents">← Devis et proformas</Link></p>
-          <h1 className="h2">{KIND_LABEL[q.kind]} {q.number} <span className={`badge-q ${q.status}`}>{STATUS_LABEL[q.status]}</span></h1>
+          <h1 className="h2">{KIND_LABEL[q.kind]} {q.number} <span className={`badge-q ${(q as { archived?: boolean }).archived ? 'archive' : q.status}`}>{(q as { archived?: boolean }).archived ? 'Archivé' : STATUS_LABEL[q.status]}</span>{closed && <EyeLink href={`/admin/apercu/${q.id}`} />}</h1>
           <p>
             {q.sent_at && <>Envoyé le {new Date(q.sent_at).toLocaleDateString('fr-FR')} par {q.sent_via}{q.viewed_at ? ' · consulté par le client' : ''}. </>}
             {q.accepted_at && <>Bon pour accord le {new Date(q.accepted_at).toLocaleDateString('fr-FR')}{q.accepted_by ? ` (${q.accepted_by})` : ''}. </>}

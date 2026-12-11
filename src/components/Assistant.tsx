@@ -79,6 +79,7 @@ export default function Assistant({ whatsapp, faqs, services }: { whatsapp: stri
                 {m.service && (
                   <div className="assist-actions">
                     <Link href="/contact">Demander un devis</Link>
+                    <Link href="/assistance">Demander une assistance</Link>
                     {whatsapp && <a href={wa(`Bonjour AITECH, je souhaite des informations sur le service : ${m.service}.`)} target="_blank" rel="noopener">En parler sur WhatsApp</a>}
                   </div>
                 )}
@@ -86,6 +87,7 @@ export default function Assistant({ whatsapp, faqs, services }: { whatsapp: stri
                   <div className="assist-actions">
                     {whatsapp && <a href={wa(`Bonjour AITECH, ${last ?? "j'ai une question."}`)} target="_blank" rel="noopener">Poser la question sur WhatsApp</a>}
                     <Link href="/contact">Demander un devis</Link>
+                    <Link href="/assistance">Demander une assistance</Link>
                   </div>
                 )}
               </div>
@@ -100,6 +102,7 @@ export default function Assistant({ whatsapp, faqs, services }: { whatsapp: stri
               ? faqs.map((f) => <button type="button" key={f.question} onClick={() => say(f.question, { from: 'bot', text: f.answer })}>{f.question}</button>)
               : services.map((s) => <button type="button" key={s.title} onClick={() => say(s.title, serviceMsg(s))}>{s.title}</button>)}
           </div>
+          <p className="assist-help"><Link href="/assistance">Une panne, un souci technique ? Ouvrir une demande d’assistance</Link></p>
           <form onSubmit={ask}>
             <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Écrivez votre question" aria-label="Votre question" maxLength={300} />
             <button type="submit">Envoyer</button>

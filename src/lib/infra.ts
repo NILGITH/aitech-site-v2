@@ -53,19 +53,21 @@ export async function getSession(): Promise<Session | null> {
 }
 
 /** Envoie un message à une personne (WhatsApp et e-mail), après la réponse. */
-export function tell(p: { name: string; email?: string | null; phone?: string | null }, subject: string, title: string, lines: string[], event: string, cta?: { label: string; url: string }) {
+export function tell(p: { name: string; email?: string | null; phone?: string | null }, subject: string, title: string, lines: string[], event: string, cta?: { label: string; url: string }, opts?: { facts?: [string, string][]; wa?: 'fallback' | 'always' }) {
   after(async () => {
     try {
       const c = await loadConfig()
       if (!c) return
       const jobs: Promise<unknown>[] = []
-      if (p.email) jobs.push(sendEmail(c, p.email, subject, title, [`Bonjour ${p.name},`, ...lines], event, cta))
-      if (p.phone) jobs.push(sendWhatsApp(c, p.phone, p.name, [...lines, cta ? `${cta.label} : ${cta.url}` : ''].filter(Boolean).join('\n'), event))
+      // L'e-mail est le canal principal ; WhatsApp ne sert que sans e-mail, ou pour les alertes qui doivent être vues tout de suite.
+      if (p.email) jobs.push(sendEmail(c, p.email, subject, title, [`Bonjour ${p.name},`, ...lines], event, cta, opts?.facts))
+      if (p.phone && (!p.email || opts?.wa === 'always')) jobs.push(sendWhatsApp(c, p.phone, p.name, [...lines, cta ? `${cta.label} : ${cta.url}` : ''].filter(Boolean).join('\n'), event))
       await Promise.allSettled(jobs)
     } catch { /* la notification ne doit jamais bloquer l'action */ }
   })
 }
 
+export const stLabel = (t: { status: string; archived_at?: string | null }) => (t.archived_at ? 'Archivé' : STATUS[t.status])
 export const dt = (s: string | null | undefined) => (s ? new Date(s).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Abidjan' }) : '—')
 export const d10 = (s: string | null | undefined) => (s ? new Date(s).toLocaleDateString('fr-FR', { timeZone: 'Africa/Abidjan' }) : '—')
 export function duration(ms: number | null) {

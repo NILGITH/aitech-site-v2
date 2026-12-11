@@ -4,23 +4,27 @@ import Link from 'next/link'
 import { setQuoteStatus } from '@/app/actions'
 import { createQuoteFromRequest } from '@/app/devis-actions'
 import { sessionClient } from '@/lib/supabase'
+import EyeLink from '@/components/admin/EyeLink'
 import StatusSelect, { type StatusOption } from '@/components/admin/StatusSelect'
 import ListToolbar from '@/components/admin/ListToolbar'
 import Contact from '@/components/admin/Contact'
 import NoteField from '@/components/admin/NoteField'
+import { STATUS_LABEL, type QuoteStatus } from '@/lib/quotes'
 import { day, filterRows, time } from '@/lib/adminList'
 
 const OPTS: StatusOption[] = [
-  { value: 'new', label: 'Nouvelle', tone: 'warn' }, { value: 'in_progress', label: 'En cours', tone: 'info' }, { value: 'done', label: 'Traitée', tone: 'ok' },
+  { value: 'new', label: 'Nouvelle', tone: 'warn' }, { value: 'in_progress', label: 'En cours', tone: 'info' }, { value: 'done', label: 'Traitée', tone: 'ok' }, { value: 'archived', label: 'Archivée', tone: 'off' },
 ]
+
+const finished = (s: string) => s === 'done' || s === 'archived'
 
 export default async function Quotes({ searchParams }: { searchParams: Promise<{ statut?: string; q?: string }> }) {
   await requirePerm('devis')
   const { statut, q } = await searchParams
   const db = (await sessionClient())!
   const { data } = await db.from('quote_requests').select('*').order('created_at', { ascending: false }).limit(500)
-  const { data: docs } = await db.from('quotes').select('id, request_id, kind, number, status').not('request_id', 'is', null).order('created_at')
-  const byReq = new Map<string, { id: string; kind: string; number: string; status: string }[]>()
+  const { data: docs } = await db.from('quotes').select('id, request_id, kind, number, status, archived').not('request_id', 'is', null).order('created_at')
+  const byReq = new Map<string, { id: string; kind: string; number: string; status: string; archived: boolean }[]>()
   for (const d of docs ?? []) byReq.set(d.request_id, [...(byReq.get(d.request_id) ?? []), d])
   const { shown, counts } = filterRows(data ?? [], OPTS, statut, q, (r) => [r.name, r.company, r.email, r.phone, r.subject, r.message])
   return (
@@ -44,11 +48,16 @@ export default async function Quotes({ searchParams }: { searchParams: Promise<{
                   </details>
                 </td>
                 <td style={{ minWidth: 170 }}>
-                  {(byReq.get(r.id) ?? []).map((d) => <p key={d.id} style={{ margin: '0 0 6px' }}><Link href={`/admin/documents/${d.id}`}>{d.number}</Link><span className="a-sub">{d.kind === 'devis' ? 'Devis' : 'Proforma'} · {d.status}</span></p>)}
-                  {!byReq.get(r.id)?.some((d) => d.kind === 'devis') && <form action={createQuoteFromRequest}><input type="hidden" name="id" value={r.id} /><button className="btn small" type="submit">Créer le devis</button></form>}
+                  {(byReq.get(r.id) ?? []).map((d) => (
+                    <p key={d.id} style={{ margin: '0 0 6px' }}>
+                      {finished(r.status) ? <>{d.number}<EyeLink href={`/admin/apercu/${d.id}`} /></> : <Link href={`/admin/documents/${d.id}`}>{d.number}</Link>}
+                      <span className="a-sub">{d.kind === 'devis' ? 'Devis' : 'Proforma'} · {d.archived ? 'archivé' : STATUS_LABEL[d.status as QuoteStatus] ?? d.status}</span>
+                    </p>
+                  ))}
+                  {!finished(r.status) && !byReq.get(r.id)?.some((d) => d.kind === 'devis') && <form action={createQuoteFromRequest}><input type="hidden" name="id" value={r.id} /><button className="btn small" type="submit">Créer le devis</button></form>}
                 </td>
                 <td style={{ minWidth: 180 }}><NoteField id={r.id} value={r.admin_notes ?? ''} action={setQuoteStatus} /></td>
-                <td><StatusSelect action={setQuoteStatus} id={r.id} value={r.status} options={OPTS} label={`Statut de la demande de ${r.name}`} /></td>
+                <td><StatusSelect action={setQuoteStatus} id={r.id} value={r.status} options={r.status === 'done' ? OPTS.filter((o) => o.value === 'done' || o.value === 'archived') : r.status === 'archived' ? OPTS.filter((o) => o.value === 'archived') : OPTS.filter((o) => o.value !== 'archived')} label={`Statut de la demande de ${r.name}`} /></td>
               </tr>
             ))}
           </tbody>

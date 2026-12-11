@@ -544,11 +544,25 @@ export async function signOut() {
 
 export async function setQuoteStatus(f: FormData) {
   const db = await requireAdmin('devis')
+  const id = str(f, 'id')
   const upd: Record<string, unknown> = {}
-  if (f.has('status')) upd.status = str(f, 'status')
+  if (f.has('status')) {
+    const next = str(f, 'status')
+    const { data: cur } = await db.from('quote_requests').select('status').eq('id', id).maybeSingle()
+    if (!cur || !['new', 'in_progress', 'done', 'archived'].includes(next)) return
+    // Après « Traitée », le seul statut possible est « Archivée » ; une demande archivée ne change plus.
+    if (cur.status === 'archived' && next !== 'archived') return
+    if (cur.status === 'done' && next !== 'done' && next !== 'archived') return
+    if (next === 'done' || next === 'archived') {
+      // Terminé : plus aucun brouillon, les documents deviennent consultables seulement (aperçu).
+      await db.from('quotes').update({ archived: true }).eq('request_id', id).eq('archived', false).in('status', next === 'archived' ? ['brouillon', 'envoye', 'accepte', 'refuse', 'expire'] : ['brouillon'])
+    }
+    upd.status = next
+  }
   if (f.has('admin_notes')) upd.admin_notes = str(f, 'admin_notes') || null
-  await db.from('quote_requests').update(upd).eq('id', str(f, 'id'))
+  await db.from('quote_requests').update(upd).eq('id', id)
   revalidatePath('/admin/devis')
+  revalidatePath('/admin/documents')
 }
 
 export async function setEnrollmentStatus(f: FormData) {

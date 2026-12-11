@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, STATUS, STATUS_TONE, dt, duration } from '@/lib/infra'
+import { KINDS, PRIORITIES, STATUS, STATUS_TONE, dt, duration, stLabel } from '@/lib/infra'
+import { ChatLog, Composer, type ChatEvent } from '@/components/infra/Chat'
 import { requireInfra, TICKET_COLS, type AdminEvent, type AdminTicket, type Tech } from '@/lib/infra-admin'
 import { assignTicket, changeStatus, replyTicket } from '@/app/infra-admin-actions'
 
@@ -24,12 +25,17 @@ export default async function Ticket({ params, searchParams }: { params: Promise
   const list = (techs ?? []) as Tech[]
   const tech = list.find((x) => x.user_id === t.assigned_to)
   const closed = t.status === 'cloture'
+  const archived = Boolean(t.archived_at)
+  const chat: ChatEvent[] = [
+    { key: 'desc', kind: 'message', side: 'client', author: t.requester_name, body: t.description, at: t.created_at },
+    ...events.filter((e) => e.kind !== 'creation').map((e) => ({ key: e.id, kind: e.kind, side: e.side as 'client' | 'equipe', author: e.side === 'client' ? e.author : 'AITECH', body: e.body, at: e.created_at, internal: e.internal })),
+  ]
   const wait = t.first_response_at ? new Date(t.first_response_at).getTime() - new Date(t.created_at).getTime() : null
   const total = t.resolved_at ? new Date(t.resolved_at).getTime() - new Date(t.created_at).getTime() : null
   return (
     <div className="stack">
       <div className="a-head"><div><p><Link href="/admin/infogerance">← Tickets</Link></p><h1 className="h2">{t.number} · {t.subject}</h1>
-        <p><span className={`a-pill ${STATUS_TONE[t.status]}`}>{STATUS[t.status]}</span> {KINDS[t.kind]} · priorité {PRIORITIES[t.priority].toLowerCase()} · reçu le {dt(t.created_at)}</p></div>
+        <p><span className={`a-pill ${archived ? 'off' : STATUS_TONE[t.status]}`}>{stLabel(t)}</span> {KINDS[t.kind]} · priorité {PRIORITIES[t.priority].toLowerCase()} · reçu le {dt(t.created_at)}</p></div>
         <div className="qe-bar"><Link className="btn small ghost" href={`/admin/infogerance/${id}/rapport`}>Rapport de la demande</Link></div></div>
       {ok && <p className="g-ok" role="status">{ok}</p>}
       {err && <p className="g-err" role="alert">{err}</p>}
@@ -41,7 +47,7 @@ export default async function Ticket({ params, searchParams }: { params: Promise
       </div>
       <div className="a-card g-box"><h2 className="h3" style={{ fontSize: 17 }}>Demande</h2><p style={{ whiteSpace: 'pre-wrap' }}>{t.description}</p>
         {t.resolution && <p><strong>Solution :</strong> <span style={{ whiteSpace: 'pre-wrap' }}>{t.resolution}</span></p>}</div>
-      {!closed && (
+      {!closed && !archived && (
         <div className="g-kpis" style={{ alignItems: 'start' }}>
           {admin && (
             <form action={assignTicket} className="a-card g-box g-form" style={{ gridTemplateColumns: '1fr' }}>
@@ -61,26 +67,20 @@ export default async function Ticket({ params, searchParams }: { params: Promise
           </form>
         </div>
       )}
+      {closed && !archived && (
+        <form action={changeStatus} className="a-card g-box g-mini">
+          <input type="hidden" name="id" value={id} /><input type="hidden" name="status" value="archive" />
+          <span>Ticket clôturé. Le seul statut possible est maintenant « Archivé ».</span>
+          <button className="btn small" type="submit">Archiver le ticket</button>
+        </form>
+      )}
+      {archived && <p className="notice">Ticket archivé le {dt(t.archived_at)}. Il reste consultable, sans modification possible.</p>}
       <div className="a-card g-box">
-        <h2 className="h3" style={{ fontSize: 17 }}>Historique</h2>
-        {events.length === 0 ? <p className="muted">Aucun échange.</p> : (
-          <ol className="inf-tl">
-            {events.map((e) => (
-              <li key={e.id} className={`${e.side}${e.internal ? ' internal' : ''}`}>
-                <small>{e.side === 'client' ? e.author : 'Équipe'} · {dt(e.created_at)}{e.internal ? ' · interne, invisible pour le client' : ''}</small>
-                <p>{e.body}</p>
-              </li>
-            ))}
-          </ol>
-        )}
-        {!closed && (
-          <form action={replyTicket} className="g-form" style={{ marginTop: 14 }}>
-            <input type="hidden" name="id" value={id} />
-            <label className="wide">Répondre au client ou noter<textarea name="body" rows={3} required /></label>
-            <label style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><input type="checkbox" name="internal" style={{ minHeight: 0 }} /> Note interne (le client ne la voit pas)</label>
-            <button className="btn small" type="submit">Envoyer</button>
-          </form>
-        )}
+        <h2 className="h3" style={{ fontSize: 17 }}>Conversation avec le client</h2>
+        <ChatLog events={chat} me="equipe" live={!closed} admin />
+        {closed ? <p className="muted" style={{ marginTop: 10 }}>La conversation est terminée : le ticket est clôturé.</p>
+          : t.assigned_to ? <Composer action={replyTicket} id={id} internalOption placeholder="Répondez au client. La conversation continue jusqu’à la clôture du ticket." />
+          : <p className="muted" style={{ marginTop: 10 }}>Assignez d’abord le ticket à un technicien pour ouvrir la conversation avec le client.</p>}
       </div>
     </div>
   )

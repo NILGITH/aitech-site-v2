@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, STATUS, STATUS_TONE, dt } from '@/lib/infra'
+import { KINDS, PRIORITIES, STATUS_TONE, dt, stLabel } from '@/lib/infra'
 import { requireInfra, TICKET_COLS, type AdminTicket, type Tech } from '@/lib/infra-admin'
 import { createStaffTicket } from '@/app/infra-admin-actions'
 
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Tickets clients' }
 
 type Row = AdminTicket & { infra_clients: { name: string } | null }
-const VIEWS: [string, string][] = [['actifs', 'À traiter'], ['assigner', 'À assigner'], ['resolu', 'Résolus'], ['cloture', 'Clôturés'], ['tous', 'Tous']]
+const VIEWS: [string, string][] = [['actifs', 'À traiter'], ['assigner', 'À assigner'], ['resolu', 'Résolus'], ['cloture', 'Clôturés'], ['archive', 'Archivés'], ['tous', 'Tous']]
 
 export default async function Tickets({ searchParams }: { searchParams: Promise<{ vue?: string; tech?: string; client?: string; q?: string; ok?: string; err?: string }> }) {
   const { admin, a } = await requireInfra()
@@ -24,6 +24,8 @@ export default async function Tickets({ searchParams }: { searchParams: Promise<
   const needle = (q ?? '').toLowerCase()
   const shown = all.filter((t) => {
     if (vue === 'actifs' && (t.status === 'resolu' || t.status === 'cloture')) return false
+    if (vue !== 'archive' && vue !== 'tous' && t.archived_at) return false
+    if (vue === 'archive' && !t.archived_at) return false
     if (vue === 'assigner' && t.assigned_to) return false
     if (vue === 'assigner' && t.status === 'cloture') return false
     if (vue === 'resolu' && t.status !== 'resolu') return false
@@ -65,7 +67,7 @@ export default async function Tickets({ searchParams }: { searchParams: Promise<
               <td>{t.infra_clients?.name ?? 'Particulier'}<span className="a-sub">{t.requester_name}</span></td>
               <td>{KINDS[t.kind]}</td>
               <td><span className={`a-pill ${t.priority === 'urgente' ? 'warn' : t.priority === 'haute' ? 'info' : 'neutral'}`}>{PRIORITIES[t.priority]}</span></td>
-              <td><span className={`a-pill ${STATUS_TONE[t.status]}`}>{STATUS[t.status]}</span></td>
+              <td><span className={`a-pill ${t.archived_at ? 'off' : STATUS_TONE[t.status]}`}>{stLabel(t)}</span></td>
               <td>{t.assigned_to ? (t.assigned_to === a.user_id ? 'Moi' : names.get(t.assigned_to) ?? '—') : <span className="g-late">À assigner</span>}</td>
               <td className="nowrap">{dt(t.created_at)}</td>
             </tr>

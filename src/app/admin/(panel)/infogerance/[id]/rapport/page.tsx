@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, STATUS, dt, duration } from '@/lib/infra'
+import { KINDS, PRIORITIES, dt, duration, stLabel } from '@/lib/infra'
 import { requireInfra, TICKET_COLS, type AdminEvent, type AdminTicket, type Tech } from '@/lib/infra-admin'
 import PrintButton from '@/components/PrintButton'
 
@@ -38,7 +38,7 @@ export default async function Rapport({ params, searchParams }: { params: Promis
           <tr><th>Client</th><td>{t.infra_clients?.name ?? 'Particulier'}</td><th>Demandeur</th><td>{t.requester_name}{t.requester_phone ? ` · ${t.requester_phone}` : ''}</td></tr>
           <tr><th>Type</th><td>{KINDS[t.kind]}</td><th>Priorité</th><td>{PRIORITIES[t.priority]}</td></tr>
           <tr><th>Reçu le</th><td>{dt(t.created_at)}</td><th>Technicien</th><td>{tech?.full_name ?? '—'}</td></tr>
-          <tr><th>Statut</th><td>{STATUS[t.status]}</td><th>Délais</th><td>1re réponse : {duration(wait)} · résolution : {duration(total)}</td></tr>
+          <tr><th>Statut</th><td>{stLabel(t)}</td><th>Délais</th><td>1re réponse : {duration(wait)} · résolution : {duration(total)}</td></tr>
           <tr><th>Clôturé le</th><td>{dt(t.closed_at)}</td><th>Résolu le</th><td>{dt(t.resolved_at)}</td></tr>
         </tbody></table>
         <h2 className="h3" style={{ fontSize: 17, marginTop: 18 }}>Sujet</h2>

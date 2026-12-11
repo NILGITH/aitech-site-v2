@@ -3,18 +3,19 @@ import { requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { createBlankQuote } from '@/app/devis-actions'
 import { day } from '@/lib/adminList'
+import EyeLink from '@/components/admin/EyeLink'
 import { KIND_LABEL, STATUS_LABEL, money, totals, type QItem, type QuoteKind, type QuoteStatus } from '@/lib/quotes'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Devis et proformas' }
 
-type Row = { id: string; kind: QuoteKind; number: string; status: QuoteStatus; client_name: string; subject: string | null; tva_rate: number; issued_on: string; sent_at: string | null; viewed_at: string | null; items: QItem[] }
+type Row = { archived: boolean; id: string; kind: QuoteKind; number: string; status: QuoteStatus; client_name: string; subject: string | null; tva_rate: number; issued_on: string; sent_at: string | null; viewed_at: string | null; items: QItem[] }
 
 export default async function Documents({ searchParams }: { searchParams: Promise<{ type?: string; erreur?: string }> }) {
   await requirePerm('devis')
   const { type, erreur } = await searchParams
   const db = (await sessionClient())!
-  const { data } = await db.from('quotes').select('id, kind, number, status, client_name, subject, tva_rate, issued_on, sent_at, viewed_at, items:quote_items(qty, unit_price, offered)').order('created_at', { ascending: false }).limit(300)
+  const { data } = await db.from('quotes').select('id, kind, number, status, archived, client_name, subject, tva_rate, issued_on, sent_at, viewed_at, items:quote_items(qty, unit_price, offered)').order('created_at', { ascending: false }).limit(300)
   const all = (data ?? []) as unknown as Row[]
   const rows = type === 'devis' || type === 'proforma' ? all.filter((r) => r.kind === type) : all
   const tab = (v: string | undefined, label: string, n: number) => <Link key={label} href={v ? `/admin/documents?type=${v}` : '/admin/documents'} aria-current={type === v || (!type && !v) ? 'page' : undefined}>{label} ({n})</Link>
@@ -41,7 +42,7 @@ export default async function Documents({ searchParams }: { searchParams: Promis
                 <td>{r.client_name}</td>
                 <td>{r.subject || '—'}</td>
                 <td className="nowrap">{money(totals(r.items.map((i) => ({ ...i, designation: '', spec: null, period: null })), r.tva_rate).ttc)} FCFA</td>
-                <td><span className={`badge-q ${r.status}`}>{STATUS_LABEL[r.status]}</span>{r.viewed_at && r.status === 'envoye' && <span className="a-sub">Consulté</span>}</td>
+                <td><span className={`badge-q ${r.archived ? 'archive' : r.status}`}>{r.archived ? 'Archivé' : STATUS_LABEL[r.status]}</span>{r.archived && <EyeLink href={`/admin/apercu/${r.id}`} />}{r.viewed_at && r.status === 'envoye' && <span className="a-sub">Consulté</span>}</td>
                 <td className="nowrap">{day(r.issued_on)}</td>
               </tr>
             ))}

@@ -69,7 +69,7 @@ export async function createTicket(_: TicketState, f: FormData): Promise<TicketS
     event: 'infra_new',
     admin: { subject: `Nouveau ticket ${r.number}`, lines: [`${KINDS[kind]} · ${s.client?.name ?? 'Particulier'}`, `${r.name} : ${clean(f.get('subject'), 120)}`, 'À assigner dans Infogérance.'] },
   })
-  tell({ name: r.name ?? 'client', phone: s.phone, email: s.email }, `Demande ${r.number} reçue`, `Votre demande ${r.number} est enregistrée`, [`Nous avons bien reçu votre demande « ${clean(f.get('subject'), 120)} ».`, 'Un technicien va la prendre en charge. Vous serez prévenu à chaque étape.'], 'infra_client_new', { label: 'Suivre ma demande', url: link })
+  tell({ name: r.name ?? 'client', phone: s.phone, email: s.email }, `Demande ${r.number} reçue`, `Votre demande ${r.number} est enregistrée`, [`Nous avons bien reçu votre demande « ${clean(f.get('subject'), 120)} ».`, 'Un technicien va la prendre en charge. Vous serez prévenu à chaque étape.'], 'infra_client_new', { label: 'Suivre ma demande', url: link }, { facts: [['Référence', r.number ?? ''], ['Type', KINDS[kind]], ['Sujet', clean(f.get('subject'), 120)]] })
   revalidatePath('/assistance', 'layout')
   redirect(`/assistance/ticket/${r.id}?ok=1`)
 }
@@ -82,7 +82,7 @@ export async function addComment(_: TicketState, f: FormData): Promise<TicketSta
   if (!r?.ok) return { message: r?.error === 'cloture' ? 'Cette demande est clôturée. Créez une nouvelle demande si besoin.' : 'Écrivez au moins quelques mots.' }
   if (r.assigned_to) {
     const tech = await rpc<{ name: string; email: string | null; phone: string | null }>('infra_staff_contact', { p_user: r.assigned_to })
-    if (tech) tell(tech, `Réponse du client sur ${r.number}`, `Le client a répondu sur ${r.number}`, [`Ticket ${r.number} : ${r.subject}`, clean(f.get('body'), 300)], 'infra_tech_reply', { label: 'Ouvrir le ticket', url: `${SITE_URL}/admin/infogerance/${id}` })
+    if (tech) tell(tech, `Réponse du client sur ${r.number}`, `Le client a répondu sur ${r.number}`, [`Ticket ${r.number} : ${r.subject}`, clean(f.get('body'), 300)], 'infra_tech_reply', { label: 'Répondre au client', url: `${SITE_URL}/admin/infogerance/${id}` }, { facts: [['Ticket', r.number ?? ''], ['Sujet', r.subject ?? '']] })
   } else notify({ event: 'infra_reply', admin: { subject: `Réponse client sur ${r.number}`, lines: [`${r.subject}`, clean(f.get('body'), 300)] } })
   revalidatePath(`/assistance/ticket/${id}`)
   return { ok: true, message: 'Message envoyé.' }

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, STATUS, d10, duration } from '@/lib/infra'
+import { KINDS, PRIORITIES, d10, duration, stLabel } from '@/lib/infra'
 import { requireInfra, TICKET_COLS, type AdminTicket, type Tech } from '@/lib/infra-admin'
 import PrintButton from '@/components/PrintButton'
 
@@ -70,7 +70,7 @@ export default async function Rapports({ searchParams }: { searchParams: Promise
           <div className="g-kpi"><span>Délai moyen de résolution</span><b>{duration(avg(solve))}</b></div>
         </div>
         <div className="inf-cols">
-          <Table title="Par statut" rows={tally(rows, (r) => STATUS[r.status])} />
+          <Table title="Par statut" rows={tally(rows, (r) => stLabel(r))} />
           <Table title="Par type de demande" rows={tally(rows, (r) => KINDS[r.kind])} />
           <Table title="Par priorité" rows={tally(rows, (r) => PRIORITIES[r.priority])} />
           <Table title="Par client" rows={byClient} />
@@ -85,7 +85,7 @@ export default async function Rapports({ searchParams }: { searchParams: Promise
             {rows.map((r) => (
               <tr key={r.id}>
                 <td className="nowrap"><Link href={`/admin/infogerance/${r.id}`}>{r.number}</Link></td><td className="nowrap">{d10(r.created_at)}</td><td>{r.infra_clients?.name ?? 'Particulier'}</td><td>{KINDS[r.kind]}</td>
-                <td>{r.subject}</td><td>{STATUS[r.status]}</td><td>{r.assigned_to ? tn.get(r.assigned_to) ?? '—' : '—'}</td><td className="nowrap">{duration(ms(r.resolved_at, r.created_at))}</td>
+                <td>{r.subject}</td><td>{stLabel(r)}</td><td>{r.assigned_to ? tn.get(r.assigned_to) ?? '—' : '—'}</td><td className="nowrap">{duration(ms(r.resolved_at, r.created_at))}</td>
               </tr>
             ))}
           </tbody>

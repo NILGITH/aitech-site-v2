@@ -20,14 +20,14 @@ async function need() {
   return { a, db }
 }
 
-/** Une demande « Traitée » verrouille ses devis et proformas (aucune modification, aucune suppression). */
+/** Une demande « Traitée » ou « Archivée » verrouille ses devis et proformas (aucune modification, aucune suppression). */
 async function closedDoc(db: NonNullable<Awaited<ReturnType<typeof sessionClient>>>, quoteId: string) {
   const { data: q } = await db.from('quotes').select('request_id').eq('id', quoteId).maybeSingle()
   if (!q?.request_id) return false
   const { data: r } = await db.from('quote_requests').select('status').eq('id', q.request_id).maybeSingle()
-  return r?.status === 'done'
+  return r?.status === 'done' || r?.status === 'archived'
 }
-const CLOSED_MSG = 'La demande est « Traitée » : ce document est verrouillé. Repassez la demande en « En cours » pour le modifier.'
+const CLOSED_MSG = 'La demande est terminée : ce document est verrouillé. Il peut seulement être consulté (bouton œil).'
 
 async function nextNumber(db: NonNullable<Awaited<ReturnType<typeof sessionClient>>>, kind: QuoteKind, client: string) {
   const { data } = await db.rpc('quote_next_number', { p_kind: kind, p_client: client })
@@ -55,7 +55,7 @@ export async function createQuoteFromRequest(f: FormData) {
   if (ex) redirect(`/admin/documents/${ex.id}`)
   const { data: r } = await db.from('quote_requests').select('*').eq('id', rid).maybeSingle()
   if (!r) redirect('/admin/devis')
-  if (r.status === 'done') redirect('/admin/devis?erreur=verrouille')
+  if (r.status === 'done' || r.status === 'archived') redirect('/admin/devis?erreur=verrouille')
   const prestations: string[] = r.prestations ?? []
   const sections: Section[] = []
   if (prestations.length) sections.push({ title: 'Prestations retenues', body: prestations.map((p) => `- ${p}`).join('\n') })

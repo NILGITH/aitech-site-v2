@@ -73,7 +73,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="kpi main"><span>Encaissé ce mois</span><b>{formatXof(cashMonth)}</b><small>{formatXof(cashTotal)} depuis le début</small></div>
         <div className="kpi"><span>Reste à encaisser</span><b>{formatXof(due)}</b><small>{partials ? `dont ${partials} dossier${partials > 1 ? 's' : ''} en plusieurs fois` : 'commandes et inscriptions en attente'}</small></div>
         <div className="kpi"><span>Paiements en ligne</span><b>{online.length}</b><small>{formatXof(online.reduce((n, t) => n + t.amount_xof, 0))} via Kkiapay (production)</small></div>
-        <div className="kpi"><span>Demandes de devis</span><b>{Q.length}</b><small>{Q.filter((q) => q.status !== 'done').length} non clôturées</small></div>
+        <div className="kpi"><span>Demandes de devis</span><b>{Q.length}</b><small>{Q.filter((q) => q.status !== 'done' && q.status !== 'archived').length} non clôturées</small></div>
       </section>
 
       <section className="stack" style={{ gap: 14 }}>

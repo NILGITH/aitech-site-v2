@@ -1,6 +1,6 @@
 import { getAccess, can } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, STATUS } from '@/lib/infra'
+import { KINDS, PRIORITIES, stLabel } from '@/lib/infra'
 import { TICKET_COLS, type AdminTicket, type Tech } from '@/lib/infra-admin'
 
 export const dynamic = 'force-dynamic'
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
   const tn = new Map(((techs ?? []) as Tech[]).map((t) => [t.user_id, t.full_name]))
   const rows = (data ?? []) as unknown as (AdminTicket & { infra_clients: { name: string } | null })[]
   const head = ['Numéro', 'Reçu le', 'Client', 'Demandeur', 'Type', 'Priorité', 'Sujet', 'Statut', 'Technicien', '1re réponse', 'Résolu le', 'Clôturé le', 'Solution']
-  const lines = rows.map((r) => [r.number, r.created_at, r.infra_clients?.name ?? 'Particulier', r.requester_name, KINDS[r.kind], PRIORITIES[r.priority], r.subject, STATUS[r.status], r.assigned_to ? tn.get(r.assigned_to) ?? '' : '', r.first_response_at ?? '', r.resolved_at ?? '', r.closed_at ?? '', r.resolution ?? ''].map(cell).join(';'))
+  const lines = rows.map((r) => [r.number, r.created_at, r.infra_clients?.name ?? 'Particulier', r.requester_name, KINDS[r.kind], PRIORITIES[r.priority], r.subject, stLabel(r), r.assigned_to ? tn.get(r.assigned_to) ?? '' : '', r.first_response_at ?? '', r.resolved_at ?? '', r.closed_at ?? '', r.resolution ?? ''].map(cell).join(';'))
   const body = '﻿' + [head.map(cell).join(';'), ...lines].join('\r\n')
   return new Response(body, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="infogerance-${du}-${au}.csv"`, 'Cache-Control': 'no-store' } })
 }

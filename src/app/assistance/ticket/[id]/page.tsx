@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { Shell } from '@/components/infra/Portal'
-import { CommentForm } from '@/components/infra/Forms'
+import { ChatLog, Composer, type ChatEvent } from '@/components/infra/Chat'
+import { addComment } from '@/app/infra-actions'
 import { KINDS, PRIORITIES, STATUS, STATUS_TONE, dt, getSession, rpc, sessionToken, type TicketFull } from '@/lib/infra'
 
 export const dynamic = 'force-dynamic'
@@ -15,6 +16,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const data = await rpc<TicketFull>('infra_ticket_get', { p_session: await sessionToken(), p_id: id })
   if (!data) notFound()
   const { ticket: t, events } = data
+  const chat: ChatEvent[] = [
+    { key: 'desc', kind: 'message', side: 'client', author: t.requester_name, body: t.description, at: t.created_at },
+    ...events.map((e, i) => ({ key: `e${i}`, kind: e.kind, side: e.side, author: e.author, body: e.body, at: e.created_at })),
+  ]
   const home = session.client ? `/assistance/${session.client.slug}` : '/assistance'
   return (
     <Shell session={session}>
@@ -28,19 +33,11 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         {t.resolution && <div className="pt-res"><b>Solution apportée</b><p style={{ whiteSpace: 'pre-wrap', margin: '4px 0 0' }}>{t.resolution}</p></div>}
       </div>
       <div className="pt-card">
-        <h2>Échanges</h2>
-        {events.length === 0 ? <p className="pt-muted">Aucun message pour le moment.</p> : (
-          <ol className="pt-tl">
-            {events.map((e, i) => (
-              <li key={i} className={e.side}>
-                <small>{e.author ?? ''} · {dt(e.created_at)}</small>
-                <p>{e.kind === 'statut' ? <i>{e.body}</i> : e.body}</p>
-              </li>
-            ))}
-          </ol>
-        )}
+        <h2>Conversation</h2>
+        <p className="pt-muted">{t.status === 'cloture' ? 'La conversation est terminée : la demande est clôturée.' : 'Échangez ici avec le technicien jusqu’à la clôture de votre demande. Les nouveaux messages s’affichent automatiquement.'}</p>
+        <ChatLog me="client" live={t.status !== 'cloture'} events={chat} />
+        {t.status === 'cloture' ? <p className="pt-muted">Pour un nouveau sujet, créez une nouvelle demande.</p> : <Composer action={addComment} id={t.id} placeholder="Écrivez votre message au technicien…" />}
       </div>
-      {t.status === 'cloture' ? <p className="pt-muted">Cette demande est clôturée. Pour un nouveau sujet, créez une nouvelle demande.</p> : <CommentForm id={t.id} />}
     </Shell>
   )
 }
