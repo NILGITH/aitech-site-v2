@@ -1,0 +1,176 @@
+import Link from 'next/link'
+import { requirePerm } from '@/lib/access'
+import { sessionClient } from '@/lib/supabase'
+import { day, money } from '@/lib/adminList'
+import ConfirmButton from '@/components/admin/ConfirmButton'
+import { addPayment, cancelInvoice, deleteExpense, deletePayment, invoiceFromQuote, payExpense, saveAccount, saveExpense, saveInvoice, updateInvoiceDue } from '@/app/gestion-actions'
+
+export const dynamic = 'force-dynamic'
+export const metadata = { title: 'Comptabilité' }
+
+type Inv = { id: string; number: string; client_name: string; subject: string | null; issued_on: string; due_on: string | null; amount: number; status: string; paid: number; remaining: number; days_late: number; litigation: boolean }
+type Pay = { id: string; invoice_id: string; amount: number; paid_on: string; mode: string; reference: string | null }
+type Acc = { id: string; name: string; kind: string; number: string | null; balance: number }
+type Exp = { id: string; spent_on: string; category: string; beneficiary: string | null; description: string | null; amount: number; status: string }
+const MODES: Record<string, string> = { especes: 'Espèces', virement: 'Virement', cheque: 'Chèque', mobile_money: 'Mobile Money', carte: 'Carte', autre: 'Autre' }
+const KINDS: Record<string, string> = { caisse: 'Caisse', banque: 'Banque', mobile_money: 'Mobile Money' }
+const CATS = ['salaire', 'loyer', 'transport', 'fournitures', 'internet et téléphone', 'marketing', 'impôts et taxes', 'matériel', 'autre']
+const today = () => new Date().toISOString().slice(0, 10)
+
+export default async function Compta({ searchParams }: { searchParams: Promise<{ tab?: string; statut?: string; q?: string; ok?: string }> }) {
+  await requirePerm('compta')
+  const { tab = 'factures', statut, q, ok } = await searchParams
+  const db = (await sessionClient())!
+  const [{ data: invs }, { data: pays }, { data: accs }, { data: exps }, { data: quotes }, { data: invoiced }] = await Promise.all([
+    db.from('acc_invoice_balances').select('id, number, client_name, subject, issued_on, due_on, amount, status, paid, remaining, days_late, litigation').order('created_at', { ascending: false }).limit(500),
+    db.from('acc_payments').select('id, invoice_id, amount, paid_on, mode, reference').order('paid_on', { ascending: false }).limit(2000),
+    db.from('acc_account_balances').select('id, name, kind, number, balance').eq('active', true).order('name'),
+    db.from('acc_expenses').select('id, spent_on, category, beneficiary, description, amount, status').order('spent_on', { ascending: false }).limit(500),
+    db.from('quotes').select('id, number, kind, client_name, status').in('status', ['envoye', 'accepte']).order('created_at', { ascending: false }).limit(100),
+    db.from('acc_invoices').select('quote_id').not('quote_id', 'is', null).neq('status', 'annulee'),
+  ])
+  const all = ((invs ?? []) as Inv[]).map((i) => ({ ...i, amount: Number(i.amount), paid: Number(i.paid), remaining: Number(i.remaining) }))
+  const live = all.filter((i) => i.status === 'emise')
+  const payments = ((pays ?? []) as Pay[])
+  const accounts = ((accs ?? []) as Acc[])
+  const expenses = ((exps ?? []) as Exp[])
+  const ca = live.reduce((s, i) => s + i.amount, 0)
+  const enc = live.reduce((s, i) => s + i.paid, 0)
+  const reste = live.reduce((s, i) => s + i.remaining, 0)
+  const spent = expenses.filter((e) => e.status === 'paye').reduce((s, e) => s + Number(e.amount), 0)
+  const solde = accounts.reduce((s, a) => s + Number(a.balance), 0)
+  const needle = (q ?? '').toLowerCase()
+  const shown = all.filter((i) => (!needle || `${i.number} ${i.client_name}`.toLowerCase().includes(needle)) && (!statut || (statut === 'impayees' && i.status === 'emise' && i.remaining > 0) || (statut === 'retard' && i.status === 'emise' && i.days_late > 0) || (statut === 'payees' && i.status === 'emise' && i.remaining <= 0) || (statut === 'annulees' && i.status === 'annulee')))
+  const used = new Set((invoiced ?? []).map((r) => r.quote_id))
+  const toInvoice = (quotes ?? []).filter((x) => !used.has(x.id))
+  const tabHref = (t: string) => `/admin/compta?tab=${t}`
+  const back = `/admin/compta${tab !== 'factures' ? `?tab=${tab}` : ''}`
+  const accountSelect = (name = 'account_id') => <select name={name} defaultValue=""><option value="">Sans compte</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+  return (
+    <div className="stack">
+      <div className="a-head"><div><h1 className="h2">Comptabilité</h1><p>Facturation, encaissements, comptes de trésorerie et dépenses. Les impayés se suivent dans « Recouvrement ».</p></div></div>
+      {ok && <p className="g-ok" role="status">{ok}</p>}
+      <div className="g-kpis">
+        <div className="g-kpi"><span>Chiffre d’affaires facturé</span><b>{money(ca)}</b></div>
+        <div className="g-kpi good"><span>Total encaissé</span><b>{money(enc)}</b></div>
+        <div className="g-kpi warn"><span>Reste à recouvrer</span><b>{money(reste)}</b></div>
+        <div className="g-kpi"><span>Dépenses payées</span><b>{money(spent)}</b></div>
+        <div className="g-kpi"><span>Solde des comptes</span><b>{money(solde)}</b></div>
+      </div>
+      <nav className="tk-tabs" aria-label="Rubriques">
+        {[['factures', 'Facturation'], ['comptes', 'Comptes et trésorerie'], ['depenses', 'Dépenses']].map(([k, l]) => <Link key={k} href={tabHref(k)} aria-current={tab === k ? 'page' : undefined}>{l}</Link>)}
+      </nav>
+
+      {tab === 'factures' && <>
+        <details className="a-card g-box"><summary>Nouvelle facture</summary>
+          <form action={saveInvoice} className="g-form" style={{ marginTop: 12 }}>
+            <input type="hidden" name="back" value={back} />
+            <label>Client *<input name="client_name" required /></label>
+            <label>E-mail<input name="client_email" type="email" /></label>
+            <label>Téléphone<input name="client_phone" /></label>
+            <label className="wide">Objet<input name="subject" /></label>
+            <label>Montant TTC (FCFA) *<input name="amount" inputMode="decimal" required /></label>
+            <label>Date d’émission<input name="issued_on" type="date" defaultValue={today()} /></label>
+            <label>Échéance<input name="due_on" type="date" /></label>
+            <button className="btn small" type="submit">Créer la facture</button>
+          </form>
+          {toInvoice.length > 0 && <form action={invoiceFromQuote} className="g-mini" style={{ marginTop: 14 }}>
+            <input type="hidden" name="back" value={back} />
+            <strong>Ou facturer un devis / une proforma :</strong>
+            <select name="quote_id" className="g-in" style={{ width: 'auto' }}>{toInvoice.map((x) => <option key={x.id} value={x.id}>{x.number} · {x.client_name}</option>)}</select>
+            <button className="btn small ghost" type="submit">Créer la facture</button>
+          </form>}
+        </details>
+        <form className="g-mini" method="get">
+          <input type="hidden" name="tab" value="factures" />
+          <input className="g-in" style={{ width: 240 }} name="q" defaultValue={q} placeholder="N° de facture ou client…" />
+          <select className="g-in" style={{ width: 190 }} name="statut" defaultValue={statut ?? ''}><option value="">Tous les statuts</option><option value="impayees">Impayées</option><option value="retard">En retard</option><option value="payees">Payées</option><option value="annulees">Annulées</option></select>
+          <button className="btn small ghost" type="submit">Filtrer</button>
+        </form>
+        <div className="a-card"><div className="scroll"><table className="a-table">
+          <thead><tr><th>Facture</th><th>Client</th><th>Émission</th><th className="num">Montant TTC</th><th className="num">Payé</th><th className="num">Reste</th><th>Statut</th></tr></thead>
+          <tbody>{shown.map((i) => {
+            const mine = payments.filter((p) => p.invoice_id === i.id)
+            const st = i.status === 'annulee' ? 'Annulée' : i.remaining <= 0 ? 'Payée' : i.paid > 0 ? 'Partielle' : 'Émise'
+            return (
+              <tr key={i.id}><td colSpan={7} style={{ padding: 0 }}>
+                <details>
+                  <summary style={{ display: 'grid', gridTemplateColumns: 'minmax(120px,1fr) minmax(140px,1.4fr) 110px 130px 120px 120px 110px', gap: 8, alignItems: 'center', padding: '12px 14px', cursor: 'pointer', fontSize: 13.5, minWidth: 900 }}>
+                    <span><strong>{i.number}</strong>{i.days_late > 0 && <span className="g-late">Retard {i.days_late} j</span>}</span>
+                    <span>{i.client_name}<span className="a-sub">{i.subject || ''}</span></span>
+                    <span>{day(i.issued_on)}{i.due_on && <span className="a-sub">Échéance {day(i.due_on)}</span>}</span>
+                    <span className="num" style={{ textAlign: 'right' }}>{money(i.amount)}</span>
+                    <span style={{ textAlign: 'right' }}>{money(i.paid)}</span>
+                    <span style={{ textAlign: 'right', fontWeight: 700 }}>{money(i.remaining)}</span>
+                    <span><span className={`badge-q ${st === 'Payée' ? 'accepte' : st === 'Annulée' ? 'refuse' : 'envoye'}`}>{st}</span></span>
+                  </summary>
+                  {i.status === 'emise' && <div className="g-det">
+                    {i.remaining > 0 && <form action={addPayment} className="g-form">
+                      <input type="hidden" name="invoice_id" value={i.id} /><input type="hidden" name="back" value={back} />
+                      <label>Montant encaissé<input name="amount" inputMode="decimal" defaultValue={i.remaining} required /></label>
+                      <label>Date<input name="paid_on" type="date" defaultValue={today()} /></label>
+                      <label>Mode<select name="mode" defaultValue="virement">{Object.entries(MODES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+                      <label>Compte{accountSelect()}</label>
+                      <label>Référence<input name="reference" /></label>
+                      <button className="btn small" type="submit">Enregistrer l’encaissement</button>
+                    </form>}
+                    {mine.length > 0 && <ul className="g-hist">{mine.map((p) => <li key={p.id}>{day(p.paid_on)} · {money(Number(p.amount))} · {MODES[p.mode]}{p.reference ? ` · ${p.reference}` : ''}
+                      <form action={deletePayment} style={{ display: 'inline', marginLeft: 8 }}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="back" value={back} /><ConfirmButton message="Supprimer cet encaissement ?" className="qe-x">×</ConfirmButton></form></li>)}</ul>}
+                    <div className="g-mini">
+                      <form action={updateInvoiceDue}><input type="hidden" name="id" value={i.id} /><input type="hidden" name="back" value={back} /><label className="a-sub">Échéance</label><input className="g-in" style={{ width: 160 }} type="date" name="due_on" defaultValue={i.due_on ?? ''} /><button className="btn small ghost" type="submit">Changer</button></form>
+                      {mine.length === 0 && <form action={cancelInvoice}><input type="hidden" name="id" value={i.id} /><input type="hidden" name="back" value={back} /><ConfirmButton message="Annuler cette facture ?" className="btn small ghost">Annuler la facture</ConfirmButton></form>}
+                    </div>
+                  </div>}
+                </details>
+              </td></tr>
+            )
+          })}</tbody>
+        </table>
+        {shown.length === 0 && <p className="a-empty">Aucune facture. Créez-en une ci-dessus ou facturez un devis accepté.</p>}
+        </div></div>
+      </>}
+
+      {tab === 'comptes' && <>
+        <details className="a-card g-box"><summary>Nouveau compte</summary>
+          <form action={saveAccount} className="g-form" style={{ marginTop: 12 }}>
+            <input type="hidden" name="back" value={back} />
+            <label>Nom *<input name="name" required placeholder="Compte BOA, Caisse…" /></label>
+            <label>Type<select name="kind" defaultValue="banque">{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+            <label>Numéro<input name="number" /></label>
+            <label>Solde d’ouverture (FCFA)<input name="opening" inputMode="decimal" defaultValue="0" /></label>
+            <button className="btn small" type="submit">Ajouter</button>
+          </form>
+        </details>
+        <div className="a-card"><div className="scroll"><table className="a-table">
+          <thead><tr><th>Compte</th><th>Type</th><th>Numéro</th><th className="num">Solde</th></tr></thead>
+          <tbody>{accounts.map((a) => <tr key={a.id}><td><strong>{a.name}</strong></td><td>{KINDS[a.kind]}</td><td>{a.number || '—'}</td><td className="num"><strong>{money(Number(a.balance))}</strong></td></tr>)}</tbody>
+        </table>{accounts.length === 0 && <p className="a-empty">Aucun compte. Ajoutez la caisse et le compte bancaire pour suivre la trésorerie.</p>}</div></div>
+        <p className="a-sub" style={{ whiteSpace: 'normal' }}>Le solde = solde d’ouverture + encaissements − dépenses payées sur ce compte.</p>
+      </>}
+
+      {tab === 'depenses' && <>
+        <details className="a-card g-box"><summary>Nouvelle dépense</summary>
+          <form action={saveExpense} className="g-form" style={{ marginTop: 12 }}>
+            <input type="hidden" name="back" value={back} />
+            <label>Date<input name="spent_on" type="date" defaultValue={today()} /></label>
+            <label>Catégorie<select name="category" defaultValue="autre">{CATS.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+            <label>Bénéficiaire<input name="beneficiary" /></label>
+            <label>Montant (FCFA) *<input name="amount" inputMode="decimal" required /></label>
+            <label>Statut<select name="status" defaultValue="paye"><option value="paye">Payée</option><option value="a_payer">À payer</option></select></label>
+            <label>Compte{accountSelect()}</label>
+            <label className="wide">Description<input name="description" /></label>
+            <button className="btn small" type="submit">Enregistrer</button>
+          </form>
+        </details>
+        <div className="a-card"><div className="scroll"><table className="a-table">
+          <thead><tr><th>Date</th><th>Catégorie</th><th>Bénéficiaire</th><th>Description</th><th className="num">Montant</th><th>Statut</th><th></th></tr></thead>
+          <tbody>{expenses.map((e) => <tr key={e.id}>
+            <td className="nowrap">{day(e.spent_on)}</td><td>{e.category}</td><td>{e.beneficiary || '—'}</td><td>{e.description || '—'}</td><td className="num">{money(Number(e.amount))}</td>
+            <td>{e.status === 'paye' ? <span className="badge-q accepte">Payée</span> : <form action={payExpense} className="g-mini"><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={back} />{accountSelect()}<button className="btn small ghost" type="submit">Payer</button></form>}</td>
+            <td><form action={deleteExpense}><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={back} /><ConfirmButton message="Supprimer cette dépense ?" className="qe-x">×</ConfirmButton></form></td>
+          </tr>)}</tbody>
+        </table>{expenses.length === 0 && <p className="a-empty">Aucune dépense enregistrée.</p>}</div></div>
+      </>}
+    </div>
+  )
+}

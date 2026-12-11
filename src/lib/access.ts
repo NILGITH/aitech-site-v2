@@ -13,6 +13,9 @@ export const MODULES = [
   { key: 'contenus', label: 'Contenus du site (pages, articles, équipe…)' },
   { key: 'parametres', label: 'Paramètres : paiements, notifications, clés' },
   { key: 'utilisateurs', label: 'Utilisateurs, profils et autorisations' },
+  { key: 'compta', label: 'Comptabilité : factures, encaissements, comptes, dépenses' },
+  { key: 'recouvrement', label: 'Recouvrement : impayés et relances clients' },
+  { key: 'rh', label: 'Ressources humaines : employés, congés, paie' },
   { key: 'taches', label: 'Mon espace : mes tâches, rapport du soir, indicateurs' },
   { key: 'taches_equipe', label: "Pilotage de l'équipe : suivi des tâches, rapports, objectifs, plan d'action" },
 ] as const

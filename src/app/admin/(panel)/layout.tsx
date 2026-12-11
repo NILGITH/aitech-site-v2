@@ -25,6 +25,11 @@ const GROUPS: Group[] = [
     { href: '/admin/inscriptions', label: 'Inscriptions formations', perm: 'formations' },
     { href: '/admin/participants', label: 'Participants événements', perm: 'evenements' },
   ] },
+  { title: 'Gestion', color: '#F5C84B', open: true, items: [
+    { href: '/admin/compta', label: 'Comptabilité', perm: 'compta' },
+    { href: '/admin/recouvrement', label: 'Recouvrement', perm: 'recouvrement' },
+    { href: '/admin/rh', label: 'Ressources humaines', perm: 'rh' },
+  ] },
   { title: 'Catalogue', color: '#B58CFF', items: [
     { href: '/admin/contenus/products', label: 'Produits', perm: 'boutique' },
     { href: '/admin/contenus/trainings', label: 'Formations', perm: 'formations' },
