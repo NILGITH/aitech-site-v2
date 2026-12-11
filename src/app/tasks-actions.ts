@@ -345,12 +345,13 @@ export async function askClaude(history: Turn[], question: string): Promise<{ ok
 Tu réponds en français, de façon concrète et courte, avec des étapes ou des modèles prêts à copier (messages WhatsApp, e-mails, rapports, scripts). Montants en FCFA.
 Personne : ${a.full_name || a.email}. Postes : ${postes}. Date : ${day}.
 Tâches du jour : ${(tasks ?? []).map((t) => `${t.title} [${t.status}]`).join(' ; ') || 'aucune'}.
+Code : mets toujours le code dans des blocs \`\`\`langage (l'interface ajoute un bouton Copier). Images : tu ne peux pas créer de photos, mais tu peux dessiner des visuels vectoriels (logo, schéma, affiche, illustration, infographie) : réponds alors avec UN bloc \`\`\`svg complet (<svg viewBox=...> sans script), que l'interface affiche comme image téléchargeable en PNG ou SVG. Pages ou maquettes web : un bloc \`\`\`html autonome (CSS intégré), affiché en aperçu.
 Ne demande jamais de mots de passe ni de clés, et ne demande pas de données personnelles de clients. Si une information manque, dis-le au lieu de l'inventer.`
   const msgs = [...history.slice(-10).map((t) => ({ role: t.role, content: t.content.slice(0, 4000) })), { role: 'user' as const, content: q }]
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', headers: { 'x-api-key': c.anthropicKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: c.anthropic_model || 'claude-sonnet-5-5', max_tokens: 1200, system, messages: msgs }),
+      body: JSON.stringify({ model: c.anthropic_model || 'claude-sonnet-5-5', max_tokens: 6000, system, messages: msgs }),
     })
     if (!r.ok) return { ok: false, answer: r.status === 401 ? 'La clé API Anthropic est refusée : la direction doit la vérifier.' : `Claude n'a pas pu répondre (erreur ${r.status}). Réessayez.` }
     const j = await r.json() as { content?: { type: string; text?: string }[] }
