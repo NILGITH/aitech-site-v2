@@ -1,0 +1,1 @@
+-- Appliqué en base : infra_security_log, infra_security_add, infra_otp_request (refus immédiat hors domaine), infra_otp_verify (une seule connexion à la fois).
