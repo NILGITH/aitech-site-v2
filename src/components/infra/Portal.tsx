@@ -1,9 +1,10 @@
 import Link from 'next/link'
 import type { CSSProperties } from 'react'
-import { KINDS, KIND_HINT, STATUS, STATUS_TONE, dt, getSession, rpc, sessionToken, type Brand, type Session, type TicketRow } from '@/lib/infra'
+import { KINDS, KIND_HINT, STATUS, ticketPath, STATUS_TONE, dt, getSession, rpc, sessionToken, type Brand, type Opt, type Session, type TicketRow } from '@/lib/infra'
 import { logout } from '@/app/infra-actions'
 import { OtpForm, TicketForm } from './Forms'
 import InstallApp from '@/components/InstallApp'
+import Entry from './Entry'
 
 type Accent = { accent?: string | null }
 function theme(b: Accent | null | undefined): CSSProperties {
@@ -43,6 +44,7 @@ export async function Portal({ slug }: { slug: string }) {
   const valid = session && (slug ? session.client?.slug === slug : !session.client)
   if (!valid) {
     const brand = slug ? await rpc<Brand>('infra_client_brand', { p_slug: slug }) : null
+    if (slug && brand) return <Entry slug={slug} brand={brand} />
     return (
       <Shell session={null} brand={brand}>
         <section className="pt-login">
@@ -62,6 +64,7 @@ export async function Portal({ slug }: { slug: string }) {
   }
   const t = await sessionToken()
   const list = (await rpc<TicketRow[]>('infra_ticket_list', { p_session: t })) ?? []
+  const options = (await rpc<Opt[]>('infra_options_list', {})) ?? []
   const active = list.filter((x) => x.status !== 'cloture' && x.status !== 'resolu')
   const past = list.filter((x) => x.status === 'cloture' || x.status === 'resolu')
   const item = (x: TicketRow) => (
@@ -69,7 +72,7 @@ export async function Portal({ slug }: { slug: string }) {
       <Link href={`/assistance/ticket/${x.id}`}>
         <span className="pt-num">{x.number}</span>
         <b>{x.subject}</b>
-        <small>{KINDS[x.kind]} · {dt(x.created_at)}{session.client ? ` · ${x.requester_name}` : ''}</small>
+        <small>{ticketPath(x)} · {dt(x.created_at)}{session.client ? ` · ${x.requester_name}` : ''}</small>
         <span className={`pt-pill ${STATUS_TONE[x.status]}`}>{STATUS[x.status]}</span>
       </Link>
     </li>
@@ -89,7 +92,7 @@ export async function Portal({ slug }: { slug: string }) {
         </div>
       </section>
       <div className="pt-grid">
-        <TicketForm kinds={KINDS} hints={KIND_HINT} askName={!session.name} />
+        <TicketForm kinds={KINDS} hints={KIND_HINT} options={options} askName={!session.name} />
         <div className="pt-col">
           <div className="pt-card">
             <h2>Demandes en cours</h2>

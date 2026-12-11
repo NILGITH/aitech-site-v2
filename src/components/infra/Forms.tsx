@@ -1,5 +1,6 @@
 'use client'
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
+import type { Opt, SubOpt } from '@/lib/infra'
 import { addComment, createTicket, otpAction, type OtpState, type TicketState } from '@/app/infra-actions'
 
 const START: OtpState = { step: 'target' }
@@ -42,24 +43,55 @@ const ICONS: Record<string, string> = {
   videosurveillance: 'M3 8h12v8H3zM15 11l6-3v8l-6-3',
 }
 
-export function TicketForm({ kinds, hints, askName }: { kinds: Record<string, string>; hints: Record<string, string>; askName: boolean }) {
+export function TicketForm({ kinds, hints, options, askName }: { kinds: Record<string, string>; hints: Record<string, string>; options: Opt[]; askName: boolean }) {
   const [s, action, pending] = useActionState(createTicket, NONE)
+  const [kind, setKind] = useState(Object.keys(kinds)[0])
+  const [optId, setOptId] = useState('')
+  const [subId, setSubId] = useState('')
+  const [subject, setSubject] = useState('')
+  const [prio, setPrio] = useState('normale')
+  const opts = options.filter((o) => o.kind === kind)
+  const opt = opts.find((o) => o.id === optId)
+  const sub = opt?.subs.find((x) => x.id === subId)
+  const pickKind = (k: string) => { setKind(k); setOptId(''); setSubId('') }
+  const pickOpt = (o: Opt) => { setOptId(o.id); setSubId(''); if (!o.subs.length) setSubject((v) => v || o.label) }
+  const pickSub = (x: SubOpt) => { setSubId(x.id); setPrio(x.priority); setSubject(x.label) }
+  const hint = sub?.hint || opt?.hint
   return (
     <form action={action} className="pt-card">
       <h2>Nouvelle demande</h2>
+      <input type="hidden" name="kind" value={kind} />
+      <input type="hidden" name="option" value={optId} />
+      <input type="hidden" name="suboption" value={subId} />
       <fieldset className="pt-kinds">
-        <legend>De quoi s’agit-il ?</legend>
-        {Object.entries(kinds).map(([k, l], i) => (
-          <label key={k}><input type="radio" name="kind" value={k} required defaultChecked={i === 0} /><span className="pt-kico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={ICONS[k] ?? ICONS.assistance} /></svg></span><span><b>{l}</b><small>{hints[k]}</small></span></label>
+        <legend>1. De quoi s’agit-il ?</legend>
+        {Object.entries(kinds).map(([k, l]) => (
+          <button type="button" key={k} className={`pt-kind${kind === k ? ' on' : ''}`} aria-pressed={kind === k} onClick={() => pickKind(k)}><span className="pt-kico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={ICONS[k] ?? ICONS.assistance} /></svg></span><span><b>{l}</b><small>{hints[k]}</small></span></button>
         ))}
       </fieldset>
+      {opts.length > 0 && (
+        <fieldset className="pt-opts">
+          <legend>2. Précisez votre besoin</legend>
+          {opts.map((o) => (
+            <button type="button" key={o.id} className={`pt-opt${optId === o.id ? ' on' : ''}`} aria-pressed={optId === o.id} onClick={() => pickOpt(o)}><b>{o.label}</b>{o.description && <small>{o.description}</small>}</button>
+          ))}
+        </fieldset>
+      )}
+      {opt && opt.subs.length > 0 && (
+        <fieldset className="pt-subs">
+          <legend>3. Quel est le cas précis ?</legend>
+          {opt.subs.map((x) => (
+            <button type="button" key={x.id} className={`pt-sub${subId === x.id ? ' on' : ''}`} aria-pressed={subId === x.id} onClick={() => pickSub(x)}>{x.label}</button>
+          ))}
+        </fieldset>
+      )}
       {askName && <><label htmlFor="t-name">Votre nom *</label><input id="t-name" name="name" required maxLength={120} autoComplete="name" /></>}
       <label htmlFor="t-subject">Sujet *</label>
-      <input id="t-subject" name="subject" required maxLength={200} placeholder="Ex. : la caméra de l’entrée n’enregistre plus" />
+      <input id="t-subject" name="subject" required maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ex. : la caméra de l’entrée n’enregistre plus" />
       <label htmlFor="t-desc">Description *</label>
-      <textarea id="t-desc" name="description" rows={5} required maxLength={5000} placeholder="Ce qui se passe, depuis quand, sur quel équipement ou quel site…" />
+      <textarea id="t-desc" name="description" rows={5} required maxLength={5000} placeholder={hint || 'Ce qui se passe, depuis quand, sur quel équipement ou quel site…'} />
       <label htmlFor="t-prio">Urgence</label>
-      <select id="t-prio" name="priority" defaultValue="normale"><option value="basse">Pas pressé</option><option value="normale">Normale</option><option value="haute">Importante : cela bloque une partie du travail</option><option value="urgente">Urgente : tout est arrêté</option></select>
+      <select id="t-prio" name="priority" value={prio} onChange={(e) => setPrio(e.target.value)}><option value="basse">Pas pressé</option><option value="normale">Normale</option><option value="haute">Importante : cela bloque une partie du travail</option><option value="urgente">Urgente : tout est arrêté</option></select>
       {s.message && <p role="alert" className="pt-msg err">{s.message}</p>}
       <button type="submit" className="pt-btn" disabled={pending}>{pending ? 'Envoi…' : 'Envoyer ma demande'}</button>
     </form>

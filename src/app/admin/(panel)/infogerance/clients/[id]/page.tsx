@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, STATUS_TONE, dt, stLabel } from '@/lib/infra'
+import { KINDS, STATUS_TONE, dt, stLabel, ticketPath } from '@/lib/infra'
 import { requireInfra } from '@/lib/infra-admin'
 import LinkPanel from '@/components/infra/LinkPanel'
 import ImageField from '@/components/ImageField'
@@ -62,7 +62,7 @@ export default async function Entreprise({ params, searchParams }: { params: Pro
           <tbody>
             {tickets.length === 0 && <tr><td colSpan={5} className="muted" style={{ padding: 18 }}>Aucun ticket pour cette entreprise.</td></tr>}
             {tickets.map((t) => (
-              <tr key={t.id}><td><Link href={`/admin/infogerance/${t.id}`}><strong>{t.number}</strong></Link><span className="a-sub">{t.subject}</span></td><td>{KINDS[t.kind]}</td><td>{t.requester_name}</td>
+              <tr key={t.id}><td><Link href={`/admin/infogerance/${t.id}`}><strong>{t.number}</strong></Link><span className="a-sub">{t.subject}</span></td><td>{ticketPath(t)}</td><td>{t.requester_name}</td>
                 <td><span className={`a-pill ${t.archived_at ? 'off' : STATUS_TONE[t.status]}`}>{stLabel(t)}</span></td><td className="nowrap">{dt(t.created_at)}</td></tr>
             ))}
           </tbody>

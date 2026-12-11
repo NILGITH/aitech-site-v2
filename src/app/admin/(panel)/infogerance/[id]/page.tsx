@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, STATUS, STATUS_TONE, dt, duration, stLabel } from '@/lib/infra'
+import { KINDS, PRIORITIES, STATUS, STATUS_TONE, dt, duration, stLabel, ticketPath } from '@/lib/infra'
 import { ChatLog, Composer, type ChatEvent } from '@/components/infra/Chat'
 import { requireInfra, TICKET_COLS, type AdminEvent, type AdminTicket, type Tech } from '@/lib/infra-admin'
 import { assignTicket, changeStatus, replyTicket } from '@/app/infra-admin-actions'
@@ -35,7 +35,7 @@ export default async function Ticket({ params, searchParams }: { params: Promise
   return (
     <div className="stack">
       <div className="a-head"><div><p><Link href="/admin/infogerance">← Tickets</Link></p><h1 className="h2">{t.number} · {t.subject}</h1>
-        <p><span className={`a-pill ${archived ? 'off' : STATUS_TONE[t.status]}`}>{stLabel(t)}</span> {KINDS[t.kind]} · priorité {PRIORITIES[t.priority].toLowerCase()} · reçu le {dt(t.created_at)}</p></div>
+        <p><span className={`a-pill ${archived ? 'off' : STATUS_TONE[t.status]}`}>{stLabel(t)}</span> {ticketPath(t)} · priorité {PRIORITIES[t.priority].toLowerCase()} · reçu le {dt(t.created_at)}</p></div>
         <div className="qe-bar"><Link className="btn small ghost" href={`/admin/infogerance/${id}/rapport`}>Rapport de la demande</Link></div></div>
       {ok && <p className="g-ok" role="status">{ok}</p>}
       {err && <p className="g-err" role="alert">{err}</p>}

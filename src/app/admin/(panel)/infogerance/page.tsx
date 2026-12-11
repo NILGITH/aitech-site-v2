@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, STATUS_TONE, dt, stLabel } from '@/lib/infra'
+import { KINDS, PRIORITIES, STATUS_TONE, dt, stLabel, ticketPath } from '@/lib/infra'
 import { requireInfra, TICKET_COLS, type AdminTicket, type Tech } from '@/lib/infra-admin'
 import { createStaffTicket } from '@/app/infra-admin-actions'
 
@@ -65,7 +65,7 @@ export default async function Tickets({ searchParams }: { searchParams: Promise<
             <tr key={t.id}>
               <td><Link href={`/admin/infogerance/${t.id}`}><strong>{t.number}</strong></Link><span className="a-sub">{t.subject}</span></td>
               <td>{t.infra_clients?.name ?? 'Particulier'}<span className="a-sub">{t.requester_name}</span></td>
-              <td>{KINDS[t.kind]}</td>
+              <td>{ticketPath(t)}</td>
               <td><span className={`a-pill ${t.priority === 'urgente' ? 'warn' : t.priority === 'haute' ? 'info' : 'neutral'}`}>{PRIORITIES[t.priority]}</span></td>
               <td><span className={`a-pill ${t.archived_at ? 'off' : STATUS_TONE[t.status]}`}>{stLabel(t)}</span></td>
               <td>{t.assigned_to ? (t.assigned_to === a.user_id ? 'Moi' : names.get(t.assigned_to) ?? '—') : t.auto_assigned_at ? <span>Équipe maintenance</span> : <span className="g-late">À assigner</span>}</td>

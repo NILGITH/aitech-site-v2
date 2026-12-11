@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import { Shell } from '@/components/infra/Portal'
 import { ChatLog, Composer, type ChatEvent } from '@/components/infra/Chat'
 import { addComment } from '@/app/infra-actions'
-import { KINDS, PRIORITIES, STATUS, STATUS_TONE, dt, getSession, rpc, sessionToken, type TicketFull } from '@/lib/infra'
+import { KINDS, PRIORITIES, STATUS, STATUS_TONE, dt, getSession, rpc, sessionToken, type TicketFull, ticketPath } from '@/lib/infra'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Ma demande', robots: { index: false, follow: false } }
@@ -31,7 +31,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <div className="pt-row"><span className="pt-num">{t.number}</span><span className={`pt-pill ${STATUS_TONE[t.status]}`}>{STATUS[t.status]}</span></div>
         <h1 className="pt-h1">{t.subject}</h1>
         <ol className="pt-steps" aria-label="Avancement de la demande">{steps.map((l, i) => <li key={l} className={i <= rank ? 'on' : ''} aria-current={i === rank ? 'step' : undefined}>{l}</li>)}</ol>
-        <p className="pt-muted">{KINDS[t.kind]} · Urgence {PRIORITIES[t.priority].toLowerCase()} · {dt(t.created_at)}{t.technician ? ` · Technicien : ${t.technician}` : ''}</p>
+        <p className="pt-muted">{ticketPath(t)} · Urgence {PRIORITIES[t.priority].toLowerCase()} · {dt(t.created_at)}{t.technician ? ` · Technicien : ${t.technician}` : ''}</p>
         <p style={{ whiteSpace: 'pre-wrap' }}>{t.description}</p>
         {t.resolution && <div className="pt-res"><b>Solution apportée</b><p style={{ whiteSpace: 'pre-wrap', margin: '4px 0 0' }}>{t.resolution}</p></div>}
       </div>

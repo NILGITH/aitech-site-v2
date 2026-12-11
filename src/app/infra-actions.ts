@@ -2,7 +2,7 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
-import { COOKIE, KINDS, SESSION_HOURS, getSession, rpc, sessionToken, tell } from '@/lib/infra'
+import { COOKIE, KINDS, ticketPath, SESSION_HOURS, getSession, rpc, sessionToken, tell } from '@/lib/infra'
 import { loadConfig, notify, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { SITE_URL } from '@/lib/site'
 
@@ -60,19 +60,20 @@ export async function createTicket(_: TicketState, f: FormData): Promise<TicketS
   if (!t || !s) return { message: 'Votre session a expiré. Reconnectez-vous.' }
   const kind = clean(f.get('kind'), 30)
   if (!KINDS[kind]) return { message: 'Choisissez le type de demande.' }
-  const r = await rpc<{ ok: boolean; error?: string; id?: string; number?: string; client?: string; name?: string }>('infra_ticket_create', {
-    p_session: t, p_kind: kind, p_priority: clean(f.get('priority'), 12) || 'normale', p_subject: clean(f.get('subject'), 200), p_description: clean(f.get('description'), 5000), p_name: clean(f.get('name'), 120),
+  const uuid = (v: FormDataEntryValue | null) => { const x = clean(v, 40); return /^[0-9a-f-]{36}$/i.test(x) ? x : null }
+  const r = await rpc<{ ok: boolean; error?: string; id?: string; number?: string; client?: string; name?: string; option?: string | null; suboption?: string | null }>('infra_ticket_create_v2', {
+    p_session: t, p_kind: kind, p_option: uuid(f.get('option')), p_suboption: uuid(f.get('suboption')), p_priority: clean(f.get('priority'), 12) || 'normale', p_subject: clean(f.get('subject'), 200), p_description: clean(f.get('description'), 5000), p_name: clean(f.get('name'), 120),
   })
   if (!r?.ok) {
-    const m = r?.error === 'nom' ? 'Indiquez votre nom.' : r?.error === 'trop' ? 'Trop de demandes en peu de temps. Réessayez plus tard.' : r?.error === 'session' ? 'Votre session a expiré. Reconnectez-vous.' : 'Vérifiez le sujet et la description (quelques mots au minimum).'
+    const m = r?.error === 'nom' ? 'Indiquez votre nom.' : r?.error === 'trop' ? 'Trop de demandes en peu de temps. Réessayez plus tard.' : r?.error === 'session' ? 'Votre session a expiré. Reconnectez-vous.' : r?.error === 'option' ? 'Choisissez votre besoin dans la liste (étapes 2 et 3).' : 'Vérifiez le sujet et la description (quelques mots au minimum).'
     return { message: m }
   }
   const link = `${SITE_URL}/assistance${s.client ? `/${s.client.slug}` : ''}`
   notify({
     event: 'infra_new',
-    admin: { subject: `Nouveau ticket ${r.number}`, lines: [`${KINDS[kind]} · ${s.client?.name ?? 'Particulier'}`, `${r.name} : ${clean(f.get('subject'), 120)}`, 'À assigner dans Infogérance.'] },
+    admin: { subject: `Nouveau ticket ${r.number}`, lines: [`${ticketPath({ kind, option_label: r.option, suboption_label: r.suboption })} · ${s.client?.name ?? 'Particulier'}`, `${r.name} : ${clean(f.get('subject'), 120)}`, 'À assigner dans Infogérance.'] },
   })
-  tell({ name: r.name ?? 'client', phone: s.phone, email: s.email }, `Demande ${r.number} reçue`, `Votre demande ${r.number} est enregistrée`, [`Nous avons bien reçu votre demande « ${clean(f.get('subject'), 120)} ».`, 'Un technicien va la prendre en charge. Vous serez prévenu à chaque étape.'], 'infra_client_new', { label: 'Suivre ma demande', url: link }, { facts: [['Référence', r.number ?? ''], ['Type', KINDS[kind]], ['Sujet', clean(f.get('subject'), 120)]] })
+  tell({ name: r.name ?? 'client', phone: s.phone, email: s.email }, `Demande ${r.number} reçue`, `Votre demande ${r.number} est enregistrée`, [`Nous avons bien reçu votre demande « ${clean(f.get('subject'), 120)} ».`, 'Un technicien va la prendre en charge. Vous serez prévenu à chaque étape.'], 'infra_client_new', { label: 'Suivre ma demande', url: link }, { facts: [['Référence', r.number ?? ''], ['Type', ticketPath({ kind, option_label: r.option, suboption_label: r.suboption })], ['Sujet', clean(f.get('subject'), 120)]] })
   revalidatePath('/assistance', 'layout')
   redirect(`/assistance/ticket/${r.id}?ok=1`)
 }

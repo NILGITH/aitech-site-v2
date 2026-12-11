@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { randomBytes } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, RESERVED_SLUGS, STATUS, tell } from '@/lib/infra'
+import { KINDS, PRIORITIES, RESERVED_SLUGS, STATUS, tell, ticketPath } from '@/lib/infra'
 import { requireInfra, TICKET_COLS, type AdminTicket, type Tech } from '@/lib/infra-admin'
 import { SITE_URL } from '@/lib/site'
 
@@ -38,7 +38,7 @@ export async function assignTicket(f: FormData) {
   await db.rpc('infra_sync_tasks', { p_ticket: id })
   await db.from('infra_events').insert({ ticket_id: id, kind: 'assignation', side: 'equipe', author: 'Équipe', body: `Assigné à ${tech.full_name}${clean(f.get('note'), 500) ? ` : ${clean(f.get('note'), 500)}` : ''}`, internal: true })
   const note = clean(f.get('note'), 500)
-  tell({ name: tech.full_name, email: tech.email, phone: tech.phone }, `Ticket ${t.number} à traiter`, `Un ticket vous est assigné : ${t.number}`, [`${KINDS[t.kind]} · priorité ${PRIORITIES[t.priority].toLowerCase()} · ${t.infra_clients?.name ?? 'Particulier'}`, `${t.subject}`, `Contact : ${t.requester_name}${t.requester_phone ? ` (${t.requester_phone})` : ''}`, ...(note ? [`Consigne : ${note}`] : [])], 'infra_assign', { label: 'Ouvrir le ticket', url: `${SITE_URL}/admin/infogerance/${id}` }, { wa: 'always', facts: [['Ticket', t.number], ['Type', KINDS[t.kind]], ['Priorité', PRIORITIES[t.priority]], ['Client', t.infra_clients?.name ?? 'Particulier'], ['Contact', `${t.requester_name}${t.requester_phone ? ` · ${t.requester_phone}` : ''}`]] })
+  tell({ name: tech.full_name, email: tech.email, phone: tech.phone }, `Ticket ${t.number} à traiter`, `Un ticket vous est assigné : ${t.number}`, [`${ticketPath(t)} · priorité ${PRIORITIES[t.priority].toLowerCase()} · ${t.infra_clients?.name ?? 'Particulier'}`, `${t.subject}`, `Contact : ${t.requester_name}${t.requester_phone ? ` (${t.requester_phone})` : ''}`, ...(note ? [`Consigne : ${note}`] : [])], 'infra_assign', { label: 'Ouvrir le ticket', url: `${SITE_URL}/admin/infogerance/${id}` }, { wa: 'always', facts: [['Ticket', t.number], ['Type', ticketPath(t)], ['Priorité', PRIORITIES[t.priority]], ['Client', t.infra_clients?.name ?? 'Particulier'], ['Contact', `${t.requester_name}${t.requester_phone ? ` · ${t.requester_phone}` : ''}`]] })
   if (t.status === 'ouvert') toClient(t, `Votre demande ${t.number} est prise en charge`, [`Votre demande « ${t.subject} » est confiée à ${tech.full_name}.`, 'Vous serez prévenu à chaque étape.'], 'infra_client_assign')
   revalidatePath('/admin/infogerance')
   return done(to, `Ticket assigné à ${tech.full_name}. Il a été prévenu par WhatsApp et e-mail, et la tâche est dans son espace de travail.`)

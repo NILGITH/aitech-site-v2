@@ -12,7 +12,7 @@ export const metadata = { title: 'Backoffice', robots: { index: false } }
 type Item = { href: string; label: string; perm?: Perm; primary?: boolean }
 type Group = { title: string; color: string; open?: boolean; items: Item[] }
 
-const SITE_KEYS = ['slides', 'services', 'solutions', 'projects', 'team_members', 'posts', 'faqs', 'site_settings']
+const SITE_KEYS = ['slides', 'services', 'solutions', 'projects', 'team_members', 'posts', 'faqs', 'infra_options', 'infra_suboptions', 'site_settings']
 
 /** Menu regroupé par métier : ce qui demande une action au quotidien d’abord, les réglages en dernier. */
 const TOP: Item[] = [{ href: '/admin', label: 'Tableau de bord', primary: true }]

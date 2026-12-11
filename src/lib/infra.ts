@@ -29,9 +29,12 @@ export const SESSION_HOURS = 12
 
 export type Session = { name: string | null; phone: string | null; email: string | null; client: { id: string; name: string; slug: string; logo_url: string | null; accent?: string | null; welcome?: string | null; hours?: string | null; help_text?: string | null } | null }
 export type Brand = { name: string; logo_url: string | null; welcome: string | null; accent: string | null; hours: string | null; help_text: string | null }
-export type TicketRow = { id: string; number: string; kind: string; priority: string; subject: string; status: string; created_at: string; updated_at: string; requester_name: string }
+export type SubOpt = { id: string; label: string; description: string | null; hint: string | null; priority: string }
+export type Opt = { id: string; kind: string; label: string; description: string | null; hint: string | null; subs: SubOpt[] }
+export const ticketPath = (t: { kind: string; option_label?: string | null; suboption_label?: string | null }) => [KINDS[t.kind], t.option_label, t.suboption_label].filter(Boolean).join(' › ')
+export type TicketRow = { id: string; number: string; kind: string; option_label: string | null; suboption_label: string | null; priority: string; subject: string; status: string; created_at: string; updated_at: string; requester_name: string }
 export type TicketEvent = { kind: string; side: 'client' | 'equipe'; author: string | null; body: string | null; created_at: string }
-export type TicketFull = { ticket: { id: string; number: string; kind: string; priority: string; subject: string; description: string; status: string; created_at: string; resolution: string | null; requester_name: string; technician: string | null }; events: TicketEvent[] }
+export type TicketFull = { ticket: { id: string; number: string; kind: string; option_label: string | null; suboption_label: string | null; priority: string; subject: string; description: string; status: string; created_at: string; resolution: string | null; requester_name: string; technician: string | null }; events: TicketEvent[] }
 
 /** Appel d'une fonction protégée par la clé du serveur (les espaces clients ne sont pas des comptes Supabase). */
 export async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T | null> {

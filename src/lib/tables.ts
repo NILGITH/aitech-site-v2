@@ -139,4 +139,19 @@ export const TABLES: Record<string, TableDef> = {
     { name: 'label', label: 'Libellé', type: 'text', required: true },
     { name: 'starts', label: 'Début', type: 'date', required: true },
     { name: 'ends', label: 'Fin', type: 'date', required: true }] },
+  infra_options: { label: 'Assistance : options', key: 'id', order: 'position', title: 'label', fields: [
+    { name: 'kind', label: 'Type de demande', type: 'select', options: ['assistance', 'maintenance', 'incident', 'information', 'videosurveillance'], required: true },
+    { name: 'label', label: 'Option affichée au client', type: 'text', required: true },
+    { name: 'description', label: 'Courte description', type: 'text' },
+    { name: 'hint', label: 'Aide à la saisie (affichée dans la description)', type: 'text' },
+    { name: 'position', label: 'Ordre', type: 'number' },
+    { name: 'active', label: 'Actif', type: 'bool' }] },
+  infra_suboptions: { label: 'Assistance : sous-options', key: 'id', order: 'position', title: 'label', fields: [
+    { name: 'option_id', label: 'Option parente', type: 'ref', required: true, ref: { table: 'infra_options', label: 'label' } },
+    { name: 'label', label: 'Sous-option affichée au client', type: 'text', required: true },
+    { name: 'description', label: 'Courte description', type: 'text' },
+    { name: 'hint', label: 'Aide à la saisie (affichée dans la description)', type: 'text' },
+    { name: 'priority', label: 'Urgence proposée', type: 'select', options: ['basse', 'normale', 'haute', 'urgente'], required: true },
+    { name: 'position', label: 'Ordre', type: 'number' },
+    { name: 'active', label: 'Actif', type: 'bool' }] },
 }
