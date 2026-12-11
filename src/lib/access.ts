@@ -16,6 +16,8 @@ export const MODULES = [
   { key: 'compta', label: 'Comptabilité : factures, encaissements, comptes, dépenses' },
   { key: 'recouvrement', label: 'Recouvrement : impayés et relances clients' },
   { key: 'rh', label: 'Ressources humaines : employés, congés, paie' },
+  { key: 'infogerance', label: 'Infogérance : traiter les tickets qui me sont assignés, rapports' },
+  { key: 'infogerance_admin', label: 'Infogérance : voir tous les tickets, assigner, gérer les clients et leurs liens' },
   { key: 'taches', label: 'Mon espace : mes tâches, rapport du soir, indicateurs' },
   { key: 'taches_equipe', label: "Pilotage de l'équipe : suivi des tâches, rapports, objectifs, plan d'action" },
 ] as const

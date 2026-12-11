@@ -1,0 +1,46 @@
+import Link from 'next/link'
+import { notFound, redirect } from 'next/navigation'
+import { Shell } from '@/components/infra/Portal'
+import { CommentForm } from '@/components/infra/Forms'
+import { KINDS, PRIORITIES, STATUS, STATUS_TONE, dt, getSession, rpc, sessionToken, type TicketFull } from '@/lib/infra'
+
+export const dynamic = 'force-dynamic'
+export const metadata = { title: 'Ma demande', robots: { index: false, follow: false } }
+
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string }> }) {
+  const [{ id }, { ok }] = await Promise.all([params, searchParams])
+  if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
+  const session = await getSession()
+  if (!session) redirect('/assistance')
+  const data = await rpc<TicketFull>('infra_ticket_get', { p_session: await sessionToken(), p_id: id })
+  if (!data) notFound()
+  const { ticket: t, events } = data
+  const home = session.client ? `/assistance/${session.client.slug}` : '/assistance'
+  return (
+    <Shell session={session}>
+      <p><Link href={home} className="pt-link">← Mes demandes</Link></p>
+      {ok && <p className="pt-msg" role="status">Votre demande est enregistrée. Vous recevrez une notification à chaque étape.</p>}
+      <div className="pt-card">
+        <div className="pt-row"><span className="pt-num">{t.number}</span><span className={`pt-pill ${STATUS_TONE[t.status]}`}>{STATUS[t.status]}</span></div>
+        <h1 className="pt-h1">{t.subject}</h1>
+        <p className="pt-muted">{KINDS[t.kind]} · Urgence {PRIORITIES[t.priority].toLowerCase()} · {dt(t.created_at)}{t.technician ? ` · Technicien : ${t.technician}` : ''}</p>
+        <p style={{ whiteSpace: 'pre-wrap' }}>{t.description}</p>
+        {t.resolution && <div className="pt-res"><b>Solution apportée</b><p style={{ whiteSpace: 'pre-wrap', margin: '4px 0 0' }}>{t.resolution}</p></div>}
+      </div>
+      <div className="pt-card">
+        <h2>Échanges</h2>
+        {events.length === 0 ? <p className="pt-muted">Aucun message pour le moment.</p> : (
+          <ol className="pt-tl">
+            {events.map((e, i) => (
+              <li key={i} className={e.side}>
+                <small>{e.author ?? ''} · {dt(e.created_at)}</small>
+                <p>{e.kind === 'statut' ? <i>{e.body}</i> : e.body}</p>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+      {t.status === 'cloture' ? <p className="pt-muted">Cette demande est clôturée. Pour un nouveau sujet, créez une nouvelle demande.</p> : <CommentForm id={t.id} />}
+    </Shell>
+  )
+}
