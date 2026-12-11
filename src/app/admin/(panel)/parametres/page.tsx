@@ -8,6 +8,7 @@ const CARDS = [
   { href: '/admin/parametres/paiements', perm: 'parametres', title: 'Paiement en ligne (Kkiapay)', text: 'Clés sandbox et production, mode actif, paiements vérifiés.' },
   { href: '/admin/parametres/echeances', perm: 'parametres', title: 'Paiement en plusieurs fois', text: 'Conditions d’échelonnement pour la boutique, les formations et les événements.' },
   { href: '/admin/parametres/notifications', perm: 'parametres', title: 'Notifications', text: 'E-mails (Resend) et WhatsApp (Kapso) envoyés aux clients et à l’équipe.' },
+  { href: '/admin/parametres/assistant', perm: 'parametres', title: 'Assistant Claude', text: 'Clé API Anthropic et modèle utilisés par le menu « Assistant Claude » des espaces.' },
   { href: '/admin/parametres/cles', perm: 'parametres', title: 'Clés et sécurité', text: 'État de toutes les clés et variables sensibles du site.' },
 ] as const
 

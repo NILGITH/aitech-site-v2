@@ -18,7 +18,7 @@ export const MODULES = [
 ] as const
 export type Perm = (typeof MODULES)[number]['key']
 
-export type Access = { user_id: string; email: string; full_name: string | null; role: string | null; permissions: string[]; active: boolean; poste?: string | null; phone?: string | null }
+export type Access = { user_id: string; email: string; full_name: string | null; role: string | null; permissions: string[]; active: boolean; poste?: string | null; postes?: string[]; phone?: string | null }
 
 /** Profil de la personne connectée (une seule lecture par requête). */
 export const getAccess = cache(async (): Promise<Access | null> => {

@@ -3,16 +3,17 @@ import { accessToken } from './payment'
 import { loadConfig, sendEmail, sendWhatsApp, type Config } from './notify'
 import { publicClient } from './supabase'
 import { SITE_URL } from './site'
-import { longDate, POSTES, today, type Poste } from './tasks'
+import { longDate, postesLabel, today, type Poste } from './tasks'
 
-type Row = { user_id: string; name: string | null; email: string | null; phone: string | null; poste: Poste; open?: number; late?: number; titles?: string[]; open_prev?: number; no_report?: boolean }
+type Row = { user_id: string; name: string | null; email: string | null; phone: string | null; poste: Poste; postes?: Poste[]; open?: number; late?: number; titles?: string[]; open_prev?: number; no_report?: boolean }
 type Contact = { name: string | null; email: string | null; phone: string | null }
 const first = (n: string | null) => (n || '').split(' ')[0] || 'bonjour'
 const link = { label: 'Ouvrir mon espace', url: `${SITE_URL}/equipe` }
 
 async function tell(c: Config, r: Row, subject: string, title: string, lines: string[], event: string) {
-  if (r.email) await sendEmail(c, r.email, subject, title, [`Bonjour ${first(r.name)},`, ...lines], event, link)
-  if (r.phone) await sendWhatsApp(c, r.phone, first(r.name), `${lines.join(' ')} ${link.url}`.slice(0, 700), event)
+  // L'e-mail est le canal prioritaire ; WhatsApp ne prend le relais que si l'e-mail n'a pas pu partir.
+  const mailed = r.email ? await sendEmail(c, r.email, subject, title, [`Bonjour ${first(r.name)},`, ...lines], event, link) : false
+  if (!mailed && r.phone) await sendWhatsApp(c, r.phone, first(r.name), `${lines.join(' ')} ${link.url}`.slice(0, 700), event)
 }
 
 /** Relances automatiques de l'équipe : matin (programme + point de la veille) et fin de journée (rapport du soir). */
@@ -42,7 +43,7 @@ export async function runTaskCron(kind: 'matin' | 'rapport' | 'hier', day = toda
       await tell(c, r, 'Point de la veille', 'À rattraper aujourd\'hui', lines, 'task_yesterday'); sent++
     }
     const summary = issues.length
-      ? issues.map((r) => `${r.name || r.email} (${POSTES[r.poste]}) : ${[r.no_report ? 'rapport manquant' : '', (r.open_prev ?? 0) > 0 ? `${r.open_prev} tâche(s) non terminée(s)` : '', (r.late ?? 0) > 0 ? `${r.late} en retard` : ''].filter(Boolean).join(', ')}`)
+      ? issues.map((r) => `${r.name || r.email} (${postesLabel(r.postes?.length ? r.postes : [r.poste])}) : ${[r.no_report ? 'rapport manquant' : '', (r.open_prev ?? 0) > 0 ? `${r.open_prev} tâche(s) non terminée(s)` : '', (r.late ?? 0) > 0 ? `${r.late} en retard` : ''].filter(Boolean).join(', ')}`)
       : ['Toute l\'équipe est à jour : rapports envoyés et tâches terminées.']
     for (const d of dg ?? []) {
       if (d.email) await sendEmail(c, d.email, 'Point de l\'équipe : la veille', 'Point de l\'équipe', ['Bonjour,', ...summary], 'task_dg_summary', { label: 'Ouvrir le suivi', url: `${SITE_URL}/admin/taches` })

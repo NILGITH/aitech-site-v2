@@ -13,7 +13,7 @@ type Row = {
   whatsapp_enabled: boolean; kapso_key_enc: string | null; kapso_phone_number_id: string | null; wa_template: string | null; wa_template_lang: string
   admin_whatsapp: string | null; notify_client: boolean; notify_admin: boolean
 }
-export type Config = Row & { resendKey: string | null; kapsoKey: string | null }
+export type Config = Row & { resendKey: string | null; kapsoKey: string | null; anthropicKey: string | null; anthropic_model: string | null }
 
 export async function loadConfig(): Promise<Config | null> {
   const token = accessToken()
@@ -22,7 +22,7 @@ export async function loadConfig(): Promise<Config | null> {
   const { data, error } = await db.rpc('notification_private_config', { p_token: token })
   if (error || !data) return null
   const r = data as Row
-  return { ...r, resendKey: decrypt(r.resend_key_enc), kapsoKey: decrypt(r.kapso_key_enc) }
+  return { ...r, resendKey: decrypt(r.resend_key_enc), kapsoKey: decrypt(r.kapso_key_enc), anthropicKey: decrypt((r as unknown as { anthropic_key_enc: string | null }).anthropic_key_enc ?? null), anthropic_model: (r as unknown as { anthropic_model: string | null }).anthropic_model ?? null }
 }
 
 export async function log(channel: string, recipient: string, event: string, ok: boolean, detail: string) {

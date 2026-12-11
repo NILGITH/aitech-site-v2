@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import { requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { loadMembers } from '@/lib/teamdata'
-import { addDays, clock, dayScore, fmtNum, level, LEVEL_LABEL, longDate, metricPct, metricTarget, phaseOf, POSTES, shortDate, STATUS, today, type Metric, type Phase, type Report, type Task } from '@/lib/tasks'
+import { addDays, clock, dayScore, fmtNum, level, LEVEL_LABEL, longDate, metricPct, metricTarget, phaseOf, POSTES, postesLabel, shortDate, STATUS, today, type Metric, type Phase, type Report, type Task } from '@/lib/tasks'
 import NoteForm from './NoteForm'
 
 export default async function Person({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ jour?: string }> }) {
@@ -26,7 +26,7 @@ export default async function Person({ params, searchParams }: { params: Promise
     db.from('task_reports').select('*').eq('user_id', id).gte('day', from).lte('day', day).order('day', { ascending: false }),
     db.from('task_instances').select('day, status, optional').eq('user_id', id).gte('day', from).lte('day', day),
     db.from('task_relances').select('day, kind, sent_at, detail').eq('user_id', id).order('sent_at', { ascending: false }).limit(12),
-    m ? db.from('task_metrics').select('*').eq('poste', m.poste).order('position') : Promise.resolve({ data: [] }),
+    m ? db.from('task_metrics').select('*').in('poste', m.postes).order('position') : Promise.resolve({ data: [] }),
   ])
   const phase = phaseOf(day, (phases ?? []) as Phase[])?.phase ?? 1
   const mt = (metrics ?? []) as Metric[]
@@ -38,7 +38,7 @@ export default async function Person({ params, searchParams }: { params: Promise
   return (
     <div className="stack" style={{ gap: 22 }}>
       <div className="a-head">
-        <div><Link href={`/admin/taches?jour=${day}`} className="linkbtn">← Suivi de l’équipe</Link><h1 className="h2">{person.full_name || person.email}</h1><p>{m ? POSTES[m.poste] : 'Aucun poste associé'} · <span style={{ textTransform: 'capitalize' }}>{longDate(day)}</span></p></div>
+        <div><Link href={`/admin/taches?jour=${day}`} className="linkbtn">← Suivi de l’équipe</Link><h1 className="h2">{person.full_name || person.email}</h1><p>{m ? postesLabel(m.postes) : 'Aucun poste associé'} · <span style={{ textTransform: 'capitalize' }}>{longDate(day)}</span></p></div>
         <div className="tk-sticky-day">
           <Link className="btn small" href={`/admin/taches/equipe/${id}?jour=${addDays(day, -1)}`}>← Veille</Link>
           {day < t && <Link className="btn small" href={`/admin/taches/equipe/${id}?jour=${addDays(day, 1)}`}>Lendemain →</Link>}

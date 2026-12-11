@@ -585,3 +585,8 @@ details[open]>.a-row .a-row-edit{visibility:hidden}
 .tk-kpi b{font-size:20px}
 .tk-kpi .tk-bar{grid-column:1/-1}
 @media (max-width:720px){.tk-trend{gap:3px;padding:8px}.tk-lab{font-size:10px}}
+
+@media print {
+  .admin > aside, .no-print, .tk-tabs { display: none !important; }
+  .admin main { margin: 0 !important; padding: 0 !important; }
+}

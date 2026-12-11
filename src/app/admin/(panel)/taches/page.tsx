@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { loadMembers, loadTeamDay } from '@/lib/teamdata'
-import { addDays, clock, shortDate, dayScore, fmtNum, isoDow, level, LEVEL_LABEL, longDate, metricPct, metricTarget, phaseOf, POSTES, relanceDay, today, type Report } from '@/lib/tasks'
+import { addDays, clock, shortDate, dayScore, fmtNum, isoDow, level, LEVEL_LABEL, longDate, metricPct, metricTarget, phaseOf, POSTES, postesLabel, relanceDay, today, type Report } from '@/lib/tasks'
 import AssignForm from './AssignForm'
 import RelanceButton from './RelanceButton'
 import Trend, { type TrendPoint } from '@/components/Trend'
@@ -28,7 +28,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ j
   const rows = members.map((m) => {
     const tasks = d.tasks.filter((x) => x.user_id === m.user_id)
     const report = d.reports.find((r) => r.user_id === m.user_id) as Report | undefined
-    const metrics = d.metrics.filter((x) => x.poste === m.poste)
+    const metrics = d.metrics.filter((x) => m.postes.includes(x.poste))
     const s = dayScore(tasks, report, metrics, phase)
     const late = d.late.filter((x) => x.user_id === m.user_id).length
     const blocked = tasks.filter((x) => x.status === 'bloque').length
@@ -57,10 +57,10 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ j
   const teamPoints: TrendPoint[] = days10.map((x) => { const v = byDay.get(x); return { label: shortDate(x).replace('.', '').slice(0, 7), pct: v && v.total ? Math.round((v.done / v.total) * 100) : null, hint: v ? `${v.done}/${v.total} tâches, ${v.reps} rapport${v.reps > 1 ? 's' : ''}` : undefined } })
   const reportPoints: TrendPoint[] = days10.map((x) => { const v = byDay.get(x); return { label: shortDate(x).replace('.', '').slice(0, 7), pct: v && members.length ? Math.round((v.reps / members.length) * 100) : null, hint: v ? `${v.reps}/${members.length} rapports` : undefined } })
   const postesToday = (Object.keys(POSTES) as (keyof typeof POSTES)[]).map((k) => {
-    const rs = withTasks.filter((r) => r.m.poste === k)
+    const rs = withTasks.filter((r) => r.m.postes.includes(k))
     return { k, n: rs.length, done: rs.reduce((n, r) => n + r.s.done, 0), total: rs.reduce((n, r) => n + r.s.total, 0) }
   }).filter((x) => x.n > 0)
-  const people = rows.map((r) => ({ id: r.m.user_id, name: `${r.m.full_name || r.m.email} — ${POSTES[r.m.poste]}` }))
+  const people = rows.map((r) => ({ id: r.m.user_id, name: `${r.m.full_name || r.m.email} — ${postesLabel(r.m.postes)}` }))
   return (
     <div className="stack" style={{ gap: 22 }}>
       <div className="a-head">
@@ -99,7 +99,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ j
         <tbody>
           {rows.map(({ m, s, report, late, blocked, opps, sent, metrics }) => (
             <tr key={m.user_id}>
-              <td><Link href={`/admin/taches/equipe/${m.user_id}?jour=${day}`}><strong>{m.full_name || m.email}</strong></Link><br /><span className="muted">{POSTES[m.poste]}</span></td>
+              <td><Link href={`/admin/taches/equipe/${m.user_id}?jour=${day}`}><strong>{m.full_name || m.email}</strong></Link><br /><span className="muted">{postesLabel(m.postes)}</span></td>
               <td>{s.total ? <><span className={`tk-lv ${level(s.taskPct)}`} title={LEVEL_LABEL[level(s.taskPct)]}>{s.done}/{s.total}</span>{blocked > 0 && <span className="tk-tag bloque" style={{ marginLeft: 6 }}>{blocked} bloquée{blocked > 1 ? 's' : ''}</span>}</> : <span className="muted">Aucune</span>}</td>
               <td>{report && metrics.length ? <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>{metrics.map((x) => { const p = metricPct(report.metrics?.[x.id], metricTarget(x, phase)); return <span key={x.id} title={x.label}><span className={`tk-lv ${level(p)}`}>{fmtNum(report.metrics?.[x.id] ?? 0)}/{metricTarget(x, phase)}</span> <span className="muted" style={{ fontSize: 12 }}>{x.label.split(' (')[0].slice(0, 28)}</span></span> })}</span> : <span className="muted">—</span>}</td>
               <td>{!weekday ? <span className="muted">—</span> : report ? <><span className="tk-tag fait">Reçu {clock(report.submitted_at)}</span>{report.blockers && <><br /><span className="muted" style={{ fontSize: 12 }}>Blocage : {report.blockers.slice(0, 80)}</span></>}</> : <span className="tk-tag late">Manquant</span>}</td>

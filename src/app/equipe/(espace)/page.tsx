@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import { getAccess } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { loadMyDay } from '@/lib/taskdata'
-import { addDays, clock, dayScore, fmtNum, isPoste, isoDow, level, longDate, LEVEL_LABEL, metricPct, metricTarget, POSTES, relanceDay, shortDate, today, type Report, type Task } from '@/lib/tasks'
+import { addDays, clock, dayScore, fmtNum, isPoste, isoDow, level, longDate, LEVEL_LABEL, metricPct, metricTarget, POSTES, postesLabel, relanceDay, shortDate, today, type Report, type Task } from '@/lib/tasks'
 import TaskRow from '@/components/TaskRow'
 import Trend, { type TrendPoint } from '@/components/Trend'
 import ReportForm from './ReportForm'
@@ -17,13 +17,14 @@ export default async function Space() {
   const a = (await getAccess())!
   const db = (await sessionClient())!
   const day = today()
-  const poste = isPoste(a.poste) ? a.poste : null
-  const d = await loadMyDay(db, a.user_id, poste, day)
+  const postes = (a.postes?.length ? a.postes : a.poste ? [a.poste] : []).filter(isPoste)
+  const poste = postes[0] ?? null
+  const d = await loadMyDay(db, a.user_id, postes, day)
   const phase = d.phase?.phase ?? 1
   const from = addDays(day, -13)
   const [{ data: prios }, { data: inds }, { data: rituals }, { data: goals }, { data: hist }, { data: reps }] = await Promise.all([
-    poste ? db.from('task_phase_priorities').select('*').eq('poste', poste).order('phase') : Promise.resolve({ data: [] }),
-    poste ? db.from('task_indicators').select('*').eq('poste', poste).order('position') : Promise.resolve({ data: [] }),
+    postes.length ? db.from('task_phase_priorities').select('*').in('poste', postes).order('phase') : Promise.resolve({ data: [] }),
+    postes.length ? db.from('task_indicators').select('*').in('poste', postes).order('position') : Promise.resolve({ data: [] }),
     db.from('task_rituals').select('*').order('position'),
     db.from('task_goals').select('*').order('position'),
     db.from('task_instances').select('day, status, optional').eq('user_id', a.user_id).gte('day', from).lt('day', day),
@@ -76,7 +77,7 @@ export default async function Space() {
         <div>
           <h1>Bonjour {first}</h1>
           <p style={{ textTransform: 'capitalize' }}>{longDate(day)}</p>
-          <p>{poste ? POSTES[poste] : a.role}{d.phase ? ` · ${d.phase.label}${jd ? ` (jour ${jd})` : ''}` : ''}</p>
+          <p>{postes.length ? postesLabel(postes) : a.role}{d.phase ? ` · ${d.phase.label}${jd ? ` (jour ${jd})` : ''}` : ''}</p>
         </div>
         <div className="row" style={{ gap: 18 }}>
           <div><strong style={{ fontSize: 22 }}>{sc.done}/{sc.total}</strong><p>tâches terminées</p></div>

@@ -17,6 +17,9 @@ const GROUPS: { title?: string; items: Item[] }[] = [
   { title: 'Équipe et tâches', items: [
     { href: '/equipe', label: 'Mon espace', perm: 'taches' },
     { href: '/admin/taches', label: 'Suivi de l’équipe', perm: 'taches_equipe' },
+    { href: '/equipe/reseaux', label: 'Réseaux sociaux', perm: 'taches' },
+    { href: '/equipe/rapports', label: 'Rapports', perm: 'taches' },
+    { href: '/equipe/assistant', label: 'Assistant Claude', perm: 'taches' },
     { href: '/admin/taches/objectifs', label: 'Objectifs et KPI', perm: 'taches_equipe' },
     { href: '/admin/taches/plan', label: 'Plan d’action', perm: 'taches_equipe' },
     { href: '/admin/taches/membres', label: 'Équipe et postes', perm: 'taches_equipe' },

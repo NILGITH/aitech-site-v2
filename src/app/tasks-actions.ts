@@ -5,9 +5,10 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { sessionClient } from '@/lib/supabase'
 import { can, getAccess, type Perm } from '@/lib/access'
+import { encrypt, encryptionReady } from '@/lib/payment'
 import { loadConfig, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { SITE_URL } from '@/lib/site'
-import { ACTION_STATUS, isPoste, POSTES, today, type Status } from '@/lib/tasks'
+import { ACTION_STATUS, isPoste, POSTES, postesLabel, today, type Status } from '@/lib/tasks'
 import type { FormState } from '@/app/actions'
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
@@ -83,7 +84,7 @@ export async function submitReport(_: FormState, f: FormData): Promise<FormState
     after(async () => {
       const c = await loadConfig()
       if (!c) return
-      const lines = [`${who} (${a.poste ? POSTES[a.poste as keyof typeof POSTES] : 'équipe'}) a envoyé son rapport du ${day}.`,
+      const lines = [`${who} (${postesLabel(a.postes?.length ? a.postes : a.poste ? [a.poste] : []) || 'équipe'}) a envoyé son rapport du ${day}.`,
         ...(row.blockers ? [`Blocages : ${row.blockers}`] : []), ...(row.opportunity ? [`Opportunité : ${row.opportunity}`] : []), ...(row.summary ? [`Bilan : ${row.summary}`] : [])]
       for (const d of (dgs ?? []) as { name: string | null; email: string | null; phone: string | null }[]) {
         if (d.email) await sendEmail(c, d.email, `Rapport du soir : ${who}`, `Rapport du soir de ${who}`, lines, 'task_report', { label: 'Voir le suivi', url: `${SITE_URL}/admin/taches` })
@@ -128,11 +129,11 @@ export async function sendRelance(_: FormState, f: FormData): Promise<FormState>
   const note = str(f, 'note')
   const lines = ['Rappel de la direction : merci de mettre à jour vos tâches et d\'envoyer votre rapport du soir avant 17 h 30.', ...(note ? [note] : [])]
   const a = m.email ? await sendEmail(c, m.email, 'Rappel : tâches et rapport du soir', 'Rappel de la direction', [`Bonjour ${m.full_name ?? ''},`, ...lines], 'task_relance', { label: 'Ouvrir mon espace', url: `${SITE_URL}/equipe` }) : false
-  const b = m.phone ? await sendWhatsApp(c, m.phone, m.full_name ?? 'collègue', `${lines.join(' ')} ${SITE_URL}/equipe`, 'task_relance') : false
+  const b = m.phone && !a ? await sendWhatsApp(c, m.phone, m.full_name ?? 'collègue', `${lines.join(' ')} ${SITE_URL}/equipe`, 'task_relance') : false
   if (!a && !b) return { ok: false, message: "Aucun message n'a pu partir (e-mail ou WhatsApp désactivé, ou coordonnées manquantes)." }
   await db.from('task_relances').insert({ user_id, day: today(), kind: 'manuelle', detail: note || null })
   revalidatePath('/admin/taches', 'layout')
-  return { ok: true, message: `Relance envoyée${a && b ? ' par e-mail et WhatsApp' : a ? ' par e-mail' : ' par WhatsApp'}.` }
+  return { ok: true, message: `Relance envoyée ${a ? 'par e-mail' : 'par WhatsApp (l\'e-mail n\'a pas pu partir)'}.` }
 }
 
 /** Retour de la direction sur le rapport du soir. */
@@ -147,8 +148,8 @@ export async function saveDgNote(_: FormState, f: FormData): Promise<FormState> 
 /** Poste (pour les tâches), téléphone WhatsApp et nom d'un membre de l'équipe. */
 export async function saveMember(_: FormState, f: FormData): Promise<FormState> {
   const { db } = await need('taches_equipe')
-  const poste = str(f, 'poste')
-  const { error } = await db.from('admins').update({ poste: isPoste(poste) ? poste : null, phone: str(f, 'phone').slice(0, 30) || null, full_name: str(f, 'full_name').slice(0, 120) || null }).eq('user_id', str(f, 'user_id'))
+  const postes = f.getAll('postes').map(String).filter(isPoste)
+  const { error } = await db.from('admins').update({ poste: postes[0] ?? null, postes: postes.length ? postes : null, phone: str(f, 'phone').slice(0, 30) || null, full_name: str(f, 'full_name').slice(0, 120) || null }).eq('user_id', str(f, 'user_id'))
   if (error) return { ok: false, message: "La modification n'a pas pu être enregistrée." }
   revalidatePath('/admin/taches', 'layout')
   return { ok: true, message: 'Enregistré.' }
@@ -161,7 +162,15 @@ export async function saveActual(f: FormData) {
   const val = raw === '' ? null : num(raw)
   const table = str(f, 'table')
   if (table === 'task_goals') await db.from('task_goals').update({ actual: val ?? 0, updated_at: new Date().toISOString() }).eq('id', str(f, 'id'))
-  else if (table === 'task_kpis') await db.from('task_kpis').update({ actual: val }).eq('id', str(f, 'id'))
+  else if (table === 'task_kpis') {
+    const q = str(f, 'quarter')
+    if (/^T[1-4]$/.test(q)) {
+      const { data: k } = await db.from('task_kpis').select('actuals').eq('id', str(f, 'id')).maybeSingle()
+      const actuals = { ...((k?.actuals ?? {}) as Record<string, number>) }
+      if (val == null) delete actuals[q]; else actuals[q] = val
+      await db.from('task_kpis').update({ actuals, actual: val }).eq('id', str(f, 'id'))
+    } else await db.from('task_kpis').update({ actual: val }).eq('id', str(f, 'id'))
+  }
   revalidatePath('/admin/taches/objectifs')
 }
 
@@ -173,36 +182,179 @@ export async function setActionStatus(f: FormData) {
   revalidatePath('/admin/taches/plan')
 }
 
-/** Invite un membre de l'équipe : le profil est celui du poste, le lien (7 jours) est envoyé par e-mail et par WhatsApp. */
+/** Envoie le lien d'invitation : l'e-mail d'abord (canal prioritaire), WhatsApp en complément si un numéro est connu. */
+async function deliverInvite(email: string, fullName: string | null, postes: string[], phone: string | null, link: string) {
+  const c = await loadConfig()
+  const first = (fullName || '').split(' ')[0]
+  const body = `Votre espace personnel AITECH est prêt (${postesLabel(postes)}) : tâches du jour, rapport du soir et tableau de bord. Choisissez votre mot de passe avec ce lien, valable 7 jours.`
+  if (!c) return { mail: false, wa: false }
+  const mail = await sendEmail(c, email, 'Votre espace personnel AITECH', 'Bienvenue dans l’équipe AITECH', [`Bonjour${first ? ` ${first}` : ''},`, body], 'invite', { label: 'Activer mon espace', url: link })
+  const wa = phone ? await sendWhatsApp(c, phone, first || 'bonjour', `${body} ${link}`, 'invite') : false
+  return { mail, wa }
+}
+const viaText = (r: { mail: boolean; wa: boolean }) => [r.mail && 'e-mail', r.wa && 'WhatsApp'].filter(Boolean).join(' et ')
+
+/** Invite un membre de l'équipe (un ou plusieurs postes) : lien valable 7 jours, envoyé par e-mail en priorité. */
 export async function inviteMember(_: FormState & { link?: string }, f: FormData): Promise<FormState & { link?: string }> {
   const { a, db } = await need('taches_equipe')
-  const email = str(f, 'email').toLowerCase(), full_name = str(f, 'full_name').slice(0, 120), poste = str(f, 'poste'), phone = str(f, 'phone').slice(0, 30)
+  const email = str(f, 'email').toLowerCase(), full_name = str(f, 'full_name').slice(0, 120), phone = str(f, 'phone').slice(0, 30)
+  const postes = f.getAll('postes').map(String).filter(isPoste)
   if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, message: 'Indiquez une adresse e-mail valide.' }
-  if (!isPoste(poste)) return { ok: false, message: 'Choisissez le poste de la personne.' }
-  const { data: role } = await db.from('roles').select('id').eq('poste', poste).order('is_system', { ascending: false }).limit(1).maybeSingle()
-  if (!role) return { ok: false, message: `Aucun profil n'est associé au poste « ${POSTES[poste]} ». Créez-le dans Paramètres > Profils.` }
+  if (postes.length === 0) return { ok: false, message: 'Choisissez au moins un poste.' }
+  const { data: role } = await db.from('roles').select('id').eq('poste', postes[0]).order('is_system', { ascending: false }).limit(1).maybeSingle()
+  if (!role) return { ok: false, message: `Aucun profil n'est associé au poste « ${POSTES[postes[0] as keyof typeof POSTES]} ». Créez-le dans Paramètres > Profils.` }
   const { data: exists } = await db.from('admins').select('user_id').ilike('email', email).maybeSingle()
-  if (exists) return { ok: false, message: 'Cette personne a déjà un compte : modifiez son poste dans la liste ci-dessous.' }
+  if (exists) return { ok: false, message: 'Cette personne a déjà un compte : modifiez ses postes dans la liste ci-dessous.' }
+  await db.from('staff_invites').delete().ilike('email', email).is('accepted_at', null)
   const token = randomBytes(24).toString('base64url')
-  const { error } = await db.from('staff_invites').insert({ email, full_name: full_name || null, role_id: role.id, poste, phone: phone || null, token_hash: createHash('sha256').update(token).digest('hex'), invited_by: a.user_id })
+  const { error } = await db.from('staff_invites').insert({ email, full_name: full_name || null, role_id: role.id, poste: postes[0], postes, phone: phone || null, token_hash: createHash('sha256').update(token).digest('hex'), invited_by: a.user_id })
   if (error) return { ok: false, message: "L'invitation n'a pas pu être créée (droit « Utilisateurs » requis)." }
   const link = `${SITE_URL}/admin/invitation?jeton=${token}`
-  const c = await loadConfig()
-  const first = (full_name || '').split(' ')[0]
-  const body = `Votre espace personnel AITECH est prêt (${POSTES[poste]}) : tâches du jour, rapport du soir et tableau de bord. Choisissez votre mot de passe avec ce lien, valable 7 jours.`
-  const [mail, wa] = c ? await Promise.all([
-    sendEmail(c, email, 'Votre espace personnel AITECH', 'Bienvenue dans l’équipe AITECH', [`Bonjour${first ? ` ${first}` : ''},`, body], 'invite', { label: 'Activer mon espace', url: link }),
-    phone ? sendWhatsApp(c, phone, first || 'bonjour', `${body} ${link}`, 'invite') : Promise.resolve(false),
-  ]) : [false, false]
+  const r = await deliverInvite(email, full_name || null, postes, phone || null, link)
   revalidatePath('/admin/taches/membres')
-  const via = [mail && 'e-mail', wa && 'WhatsApp'].filter(Boolean).join(' et ')
+  const via = viaText(r)
   return via
     ? { ok: true, message: `Invitation envoyée à ${email} par ${via}.`, link }
     : { ok: true, message: `Invitation créée, mais ni l'e-mail ni WhatsApp n'ont pu partir (canal désactivé ?). Transmettez ce lien à ${email} :`, link }
+}
+
+/** Renvoie une invitation en attente ou expirée : nouveau lien de 7 jours, e-mail en priorité. */
+export async function resendInvite(_: FormState & { link?: string }, f: FormData): Promise<FormState & { link?: string }> {
+  const { db } = await need('taches_equipe')
+  const { data: inv } = await db.from('staff_invites').select('id, email, full_name, poste, postes, phone').eq('id', str(f, 'id')).is('accepted_at', null).maybeSingle()
+  if (!inv) return { ok: false, message: 'Invitation introuvable (déjà acceptée ?).' }
+  const token = randomBytes(24).toString('base64url')
+  const { error } = await db.from('staff_invites').update({ token_hash: createHash('sha256').update(token).digest('hex'), expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), claimed_at: null, created_at: new Date().toISOString() }).eq('id', inv.id)
+  if (error) return { ok: false, message: "Le renvoi n'a pas pu être préparé." }
+  const link = `${SITE_URL}/admin/invitation?jeton=${token}`
+  const r = await deliverInvite(inv.email, inv.full_name, inv.postes?.length ? inv.postes : inv.poste ? [inv.poste] : [], inv.phone, link)
+  revalidatePath('/admin/taches/membres')
+  const via = viaText(r)
+  return via ? { ok: true, message: `Invitation renvoyée à ${inv.email} par ${via}.`, link: r.mail ? undefined : link } : { ok: true, message: `Nouveau lien créé, mais l'envoi a échoué. Transmettez-le à ${inv.email} :`, link }
 }
 
 export async function cancelMemberInvite(f: FormData) {
   const { db } = await need('taches_equipe')
   await db.from('staff_invites').delete().eq('id', str(f, 'id')).is('accepted_at', null)
   revalidatePath('/admin/taches/membres')
+}
+
+// ---------- Réseaux sociaux : calendrier éditorial et suivi des publications
+const POST_STATUS = ['planifie', 'redaction', 'a_valider', 'valide', 'publie', 'annule'] as const
+
+/** Importe le calendrier éditorial T1 2027 (AITECH CI et HR Talents Partners) ; sans doublon si on relance l'import. */
+export async function importCalendar() {
+  const { db } = await need('taches_equipe')
+  const rows = (await import('@/lib/calendrier-t1-2027.json')).default as { day: string; time: string; page: string; networks: string; pillar: string; format: string; theme: string; hook: string; copy: string; cta: string; visual: string; hashtags: string; kpi: string }[]
+  const { data: accounts } = await db.from('social_accounts').select('id, name')
+  const idOf = new Map((accounts ?? []).map((x) => [x.name as string, x.id as string]))
+  for (const name of new Set(rows.map((r) => r.page))) {
+    if (!idOf.has(name)) { const { data } = await db.from('social_accounts').insert({ name, own: true, networks: [] }).select('id').single(); if (data) idOf.set(name, data.id) }
+  }
+  const payload = rows.filter((r) => idOf.has(r.page)).map((r) => ({
+    account_id: idOf.get(r.page)!, day: r.day, post_time: r.time, networks: r.networks, network: r.networks.split(/[ +(]/)[0] || 'Facebook', pillar: r.pillar, format: r.format, theme: r.theme,
+    hook: r.hook, copy: r.copy, cta: r.cta, visual_brief: r.visual, hashtags: r.hashtags, kpi: r.kpi, status: 'planifie',
+  }))
+  await db.from('social_posts').upsert(payload, { onConflict: 'account_id,day,theme', ignoreDuplicates: true })
+  revalidatePath('/equipe/reseaux')
+}
+
+/** Met à jour le suivi d'une publication : statut, responsable, lien, résultats. */
+export async function savePost(f: FormData) {
+  const { db } = await need('taches')
+  const status = str(f, 'status')
+  if (!(POST_STATUS as readonly string[]).includes(status)) return
+  const n = (k: string) => { const v = str(f, k); return v === '' ? null : Math.max(0, Math.round(Number(v.replace(/\s/g, '').replace(',', '.')) || 0)) }
+  const url = str(f, 'post_url').slice(0, 500)
+  await db.from('social_posts').update({
+    status, owner: str(f, 'owner') || null, post_url: /^https?:\/\//.test(url) ? url : null, reach: n('reach'), engagement: n('engagement'), note: str(f, 'note').slice(0, 500) || null,
+    published_at: status === 'publie' ? new Date().toISOString() : null, updated_at: new Date().toISOString(),
+  }).eq('id', str(f, 'id'))
+  revalidatePath('/equipe/reseaux')
+}
+
+/** Ajoute une publication hors calendrier (client en prestation, publication ponctuelle). */
+export async function addPost(f: FormData) {
+  const { db } = await need('taches')
+  const day = str(f, 'day'), account = str(f, 'account_id'), theme = str(f, 'theme').slice(0, 200)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !account || !theme) return
+  await db.from('social_posts').insert({ account_id: account, day, post_time: str(f, 'time').slice(0, 5) || null, network: str(f, 'network').slice(0, 40) || 'Facebook', networks: str(f, 'network').slice(0, 40) || null, format: str(f, 'format').slice(0, 80) || null, theme, copy: str(f, 'copy').slice(0, 2000) || null })
+  revalidatePath('/equipe/reseaux')
+}
+
+/** Ajoute une page gérée (client en prestation). */
+export async function addAccount(f: FormData) {
+  const { db } = await need('taches_equipe')
+  const name = str(f, 'name').slice(0, 120)
+  if (!name) return
+  await db.from('social_accounts').insert({ name, own: false, networks: str(f, 'networks').split(',').map((x) => x.trim()).filter(Boolean), contact: str(f, 'contact').slice(0, 200) || null })
+  revalidatePath('/equipe/reseaux')
+}
+
+/** Envoie à la personne connectée le rapport de la période (synthèse chiffrée), par e-mail. */
+export async function emailReport(f: FormData) {
+  const { a, db } = await need('taches')
+  const kind = str(f, 'type') === 'mois' ? 'mois' : 'semaine'
+  const ref = /^\d{4}-\d{2}-\d{2}$/.test(str(f, 'ref')) ? str(f, 'ref') : today()
+  let from = ref, to = ref
+  if (kind === 'mois') { from = `${ref.slice(0, 7)}-01`; const d = new Date(`${from}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); to = d.toISOString().slice(0, 10) }
+  else { const dow = new Date(`${ref}T12:00:00Z`).getUTCDay() || 7; from = new Date(new Date(`${ref}T12:00:00Z`).getTime() - (dow - 1) * 86400000).toISOString().slice(0, 10); to = new Date(new Date(`${from}T12:00:00Z`).getTime() + 6 * 86400000).toISOString().slice(0, 10) }
+  const uid = can(a, 'taches_equipe') ? str(f, 'pers') || null : a.user_id
+  let qi = db.from('task_instances').select('user_id, status, optional').gte('day', from).lte('day', to)
+  let qr = db.from('task_reports').select('summary, blockers, opportunity, day, user_id').gte('day', from).lte('day', to).order('day')
+  if (uid) { qi = qi.eq('user_id', uid); qr = qr.eq('user_id', uid) }
+  const [{ data: ins }, { data: reps }] = await Promise.all([qi, qr])
+  const t = (ins ?? []).filter((x) => !x.optional)
+  const done = t.filter((x) => x.status === 'fait').length
+  const lines = [`Période : du ${from} au ${to}.`, `Tâches faites : ${done} sur ${t.length}${t.length ? ` (${Math.round((done / t.length) * 100)} %)` : ''}.`, `Rapports du soir reçus : ${(reps ?? []).length}.`,
+    ...(reps ?? []).filter((x) => x.blockers).slice(0, 8).map((x) => `Blocage (${x.day}) : ${x.blockers}`), ...(reps ?? []).filter((x) => x.opportunity).slice(0, 8).map((x) => `Opportunité (${x.day}) : ${x.opportunity}`)]
+  const c = await loadConfig()
+  if (c && a.email) await sendEmail(c, a.email, `Rapport ${kind === 'mois' ? 'mensuel' : 'hebdomadaire'} AITECH`, `Rapport ${kind === 'mois' ? 'mensuel' : 'hebdomadaire'}`, [`Bonjour ${(a.full_name || '').split(' ')[0]},`, ...lines], 'task_report_period', { label: 'Voir le rapport complet', url: `${SITE_URL}/equipe/rapports?type=${kind}&ref=${ref}` })
+  revalidatePath('/equipe/rapports')
+}
+
+// ---------- Assistant Claude intégré
+/** Réglages de l'assistant : la clé API Anthropic est saisie par la direction, chiffrée en base, jamais renvoyée au navigateur. */
+export async function saveAssistantSettings(_: FormState, f: FormData): Promise<FormState> {
+  const { db } = await need('parametres')
+  if (!encryptionReady()) return { ok: false, message: "La clé de chiffrement PAYMENT_ENCRYPTION_KEY n'est pas configurée dans Vercel." }
+  const update: Record<string, unknown> = { anthropic_model: str(f, 'model').slice(0, 80) || null }
+  const key = str(f, 'key')
+  if (key) { if (!/^sk-ant-[\w-]{20,}$/.test(key)) return { ok: false, message: 'Cette clé ne ressemble pas à une clé API Anthropic (elle commence par sk-ant-).' }; update.anthropic_key_enc = encrypt(key) }
+  if (f.get('clear') === 'on') update.anthropic_key_enc = null
+  const { error } = await db.from('notification_settings').update(update).eq('id', 1)
+  if (error) return { ok: false, message: "L'enregistrement a échoué. Réessayez." }
+  revalidatePath('/admin/parametres/assistant')
+  return { ok: true, message: 'Réglages de l’assistant enregistrés.' }
+}
+
+export type Turn = { role: 'user' | 'assistant'; content: string }
+/** Pose une question à Claude avec le contexte de la personne (postes, tâches du jour). 40 questions par jour et par personne. */
+export async function askClaude(history: Turn[], question: string): Promise<{ ok: boolean; answer: string }> {
+  const { a, db } = await need('taches')
+  const q = question.trim().slice(0, 4000)
+  if (!q) return { ok: false, answer: 'Écrivez votre question.' }
+  const c = await loadConfig()
+  if (!c?.anthropicKey) return { ok: false, answer: "L'assistant n'est pas encore activé : la direction doit saisir la clé API dans Paramètres > Assistant Claude." }
+  const { data: allowed } = await db.rpc('ai_hit', { p_limit: 40 })
+  if (!allowed) return { ok: false, answer: 'Limite de 40 questions par jour atteinte. Réessayez demain.' }
+  const day = today()
+  const { data: tasks } = await db.from('task_instances').select('title, status').eq('user_id', a.user_id).eq('day', day).limit(30)
+  const postes = postesLabel(a.postes?.length ? a.postes : a.poste ? [a.poste] : []) || a.role || 'équipe'
+  const system = `Tu es l'assistant de travail de l'équipe AITECH Côte d'Ivoire (conseil et services informatiques à Abidjan : cybersécurité, réseaux, développement web et mobile, sauvegarde ; offre de paiement Kkiapay).
+Tu réponds en français, de façon concrète et courte, avec des étapes ou des modèles prêts à copier (messages WhatsApp, e-mails, rapports, scripts). Montants en FCFA.
+Personne : ${a.full_name || a.email}. Postes : ${postes}. Date : ${day}.
+Tâches du jour : ${(tasks ?? []).map((t) => `${t.title} [${t.status}]`).join(' ; ') || 'aucune'}.
+Ne demande jamais de mots de passe ni de clés, et ne demande pas de données personnelles de clients. Si une information manque, dis-le au lieu de l'inventer.`
+  const msgs = [...history.slice(-10).map((t) => ({ role: t.role, content: t.content.slice(0, 4000) })), { role: 'user' as const, content: q }]
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', headers: { 'x-api-key': c.anthropicKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: c.anthropic_model || 'claude-sonnet-5-5', max_tokens: 1200, system, messages: msgs }),
+    })
+    if (!r.ok) return { ok: false, answer: r.status === 401 ? 'La clé API Anthropic est refusée : la direction doit la vérifier.' : `Claude n'a pas pu répondre (erreur ${r.status}). Réessayez.` }
+    const j = await r.json() as { content?: { type: string; text?: string }[] }
+    const text = (j.content ?? []).filter((x) => x.type === 'text').map((x) => x.text).join('\n').trim()
+    return { ok: !!text, answer: text || 'Réponse vide.' }
+  } catch { return { ok: false, answer: "Le service Claude est injoignable pour le moment." } }
 }

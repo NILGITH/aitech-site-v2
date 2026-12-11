@@ -7,9 +7,14 @@ export const POSTES = {
   dev_web: 'Développeur web',
   dev_mobile: 'Développeur mobile',
   commercial: 'Commercial',
+  resp_com: 'Responsable commercial & marketing',
+  community: 'Community manager / Com digitale',
+  admin: 'Admin / comptabilité',
+  cyber: 'Consultant cybersécurité',
 } as const
 export type Poste = keyof typeof POSTES
 export const POSTE_KEYS = Object.keys(POSTES) as Poste[]
+export const postesLabel = (l: readonly string[] | null | undefined) => (l ?? []).filter(isPoste).map((k) => POSTES[k]).join(' + ')
 export const isPoste = (p: unknown): p is Poste => typeof p === 'string' && p in POSTES
 
 export const STATUS = { a_faire: 'À faire', en_cours: 'En cours', fait: 'Fait', bloque: 'Bloqué' } as const

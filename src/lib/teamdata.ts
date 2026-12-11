@@ -2,15 +2,15 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isPoste, type Metric, type Poste, type Report, type Task } from './tasks'
 
-export type Member = { user_id: string; full_name: string | null; email: string | null; phone: string | null; poste: Poste; active: boolean; role: string | null }
+export type Member = { user_id: string; full_name: string | null; email: string | null; phone: string | null; poste: Poste; postes: Poste[]; active: boolean; role: string | null }
 
 /** Les membres de l'équipe qui ont un poste (réglage individuel, sinon celui du profil). */
-export async function loadMembers(db: SupabaseClient): Promise<{ members: Member[]; all: (Omit<Member, 'poste'> & { poste: string | null; own: string | null })[] }> {
-  const { data } = await db.from('admins').select('user_id, full_name, email, phone, poste, active, roles(name, poste)').order('created_at')
-  const all = ((data ?? []) as unknown as { user_id: string; full_name: string | null; email: string | null; phone: string | null; poste: string | null; active: boolean; roles: { name: string; poste: string | null } | null }[]).map((r) => ({
-    user_id: r.user_id, full_name: r.full_name, email: r.email, phone: r.phone, active: r.active, role: r.roles?.name ?? null, own: r.poste, poste: r.poste ?? r.roles?.poste ?? null,
+export async function loadMembers(db: SupabaseClient): Promise<{ members: Member[]; all: (Omit<Member, 'poste' | 'postes'> & { poste: string | null; postes: string[]; own: string[] })[] }> {
+  const { data } = await db.from('admins').select('user_id, full_name, email, phone, poste, postes, active, roles(name, poste)').order('created_at')
+  const all = ((data ?? []) as unknown as { user_id: string; full_name: string | null; email: string | null; phone: string | null; poste: string | null; postes: string[] | null; active: boolean; roles: { name: string; poste: string | null } | null }[]).map((r) => ({
+    user_id: r.user_id, full_name: r.full_name, email: r.email, phone: r.phone, active: r.active, role: r.roles?.name ?? null, own: (r.postes && r.postes.length ? r.postes : r.poste ? [r.poste] : []), postes: (r.postes && r.postes.length ? r.postes : [r.poste ?? r.roles?.poste].filter(Boolean) as string[]), poste: (r.postes && r.postes.length ? r.postes[0] : r.poste ?? r.roles?.poste ?? null),
   }))
-  const members = all.filter((m) => m.active && isPoste(m.poste)).map((m) => ({ ...m, poste: m.poste as Poste }))
+  const members = all.filter((m) => m.active && isPoste(m.poste)).map((m) => ({ ...m, poste: m.poste as Poste, postes: m.postes.filter(isPoste) as Poste[] }))
   return { members, all }
 }
 
