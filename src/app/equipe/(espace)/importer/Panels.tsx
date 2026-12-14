@@ -67,14 +67,14 @@ export function ImportFile() {
 }
 
 const init: FormState = { ok: false, message: '' }
-export function MailPanel({ account }: { account: { email: string; host: string; last_sync: string | null } | null }) {
+export function MailPanel({ account, msReady, msStatus }: { account: { email: string; host: string; provider: string; last_sync: string | null } | null; msReady: boolean; msStatus?: string }) {
   const [res, action, pending] = useActionState(connectMail, init)
-  const [items, setItems] = useState<Proposal[]>([]); const [sel, setSel] = useState<Record<number, boolean>>({})
+  const [items, setItems] = useState<Proposal[]>([]); const [sel, setSel] = useState<Record<string, boolean>>({})
   const [msg, setMsg] = useState<{ t: string; err?: boolean }>({ t: '' }); const [busy, setBusy] = useState(false)
   async function read() { setBusy(true); setMsg({ t: 'Lecture des e-mails et analyse par l’IA… (jusqu’à une minute)' }); const r = await readMail(); setBusy(false); setMsg({ t: r.message, err: !r.ok }); const it = r.items ?? []; setItems(it); setSel(Object.fromEntries(it.map((x) => [x.uid, true]))) }
   const upd = (i: number, k: 'title' | 'due', v: string) => setItems((d) => d.map((t, j) => (j === i ? { ...t, [k]: v } : t)))
   async function add() {
-    setBusy(true); const r = await importMyTasks(items.filter((x) => sel[x.uid]).map((x) => ({ title: x.title, detail: `${x.detail}\nE-mail de ${x.from} · ${x.subject}`.trim(), due: x.due, ref: String(x.uid) })), 'mail')
+    setBusy(true); const r = await importMyTasks(items.filter((x) => sel[x.uid]).map((x) => ({ title: x.title, detail: `${x.detail}\nE-mail de ${x.from} · ${x.subject}`.trim(), due: x.due, ref: x.uid })), 'mail')
     setBusy(false); setMsg({ t: r.message, err: !r.ok }); if (r.ok) setItems([])
   }
   return (
@@ -82,7 +82,7 @@ export function MailPanel({ account }: { account: { email: string; host: string;
       <h2 className="h3">Générer des tâches à partir de mes e-mails</h2>
       {account ? (
         <>
-          <p>Boîte connectée : <strong>{account.email}</strong> ({account.host}){account.last_sync ? ` · dernière lecture ${new Date(account.last_sync).toLocaleString('fr-FR', { timeZone: 'Africa/Abidjan' })}` : ''}</p>
+          <p>Boîte connectée : <strong>{account.email}</strong> ({account.provider === 'microsoft' ? 'Microsoft 365' : account.host}){account.last_sync ? ` · dernière lecture ${new Date(account.last_sync).toLocaleString('fr-FR', { timeZone: 'Africa/Abidjan' })}` : ''}</p>
           <p className="muted">Claude lit vos e-mails des 7 derniers jours, ne garde que ceux qui demandent une action et vous propose des tâches. Rien n’est créé sans votre validation. Vos e-mails ne sont pas conservés.</p>
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="btn" disabled={busy} onClick={read}>Lire mes e-mails et proposer des tâches</button>
@@ -97,6 +97,10 @@ export function MailPanel({ account }: { account: { email: string; host: string;
           </tbody></table></div><button type="button" className="btn" disabled={busy} onClick={add} style={{ marginTop: 10 }}>Créer les tâches cochées</button></>)}
         </>
       ) : (
+        <div className="stack" style={{ gap: 12 }}>
+          {msStatus && <p role="status" className={`notice${msStatus === 'ok' ? '' : ' err'}`}>{({ ok: 'Compte Microsoft connecté.', refuse: 'Connexion Microsoft refusée ou expirée. Réessayez.', echec: 'La connexion Microsoft a échoué. Réessayez ou prévenez la direction.', 'non-configure': 'La connexion Microsoft n’est pas encore configurée par la direction.' } as Record<string, string>)[msStatus] ?? ''}</p>}
+          <p><a className={`btn${msReady ? '' : ' small dark'}`} href="/api/ms/connect" aria-disabled={!msReady}>Se connecter avec mon compte Microsoft (Outlook / Microsoft 365)</a>{!msReady && <span className="muted"> · à activer par la direction (voir Paramètres › Assistant IA)</span>}</p>
+          <details><summary>Autre messagerie (Gmail, etc.) : connexion IMAP</summary>
         <form action={action} className="tk-form" style={{ border: 0, maxWidth: 560 }}>
           <p>Connectez votre boîte par IMAP avec un <strong>mot de passe d’application</strong> (Gmail : Compte Google › Sécurité › Mots de passe d’application ; Outlook/Microsoft 365 : mot de passe d’application ou IMAP activé). Il est chiffré et jamais affiché.</p>
           <div className="field"><label htmlFor="m-email">Adresse e-mail</label><input id="m-email" name="email" type="email" required autoComplete="off" /></div>
@@ -105,7 +109,7 @@ export function MailPanel({ account }: { account: { email: string; host: string;
           <div className="field"><label htmlFor="m-pass">Mot de passe d’application</label><input id="m-pass" name="password" type="password" required autoComplete="new-password" /></div>
           {res.message && <p role="status" className={`notice${res.ok ? '' : ' err'}`}>{res.message}</p>}
           <button className="btn" type="submit" disabled={pending} style={{ alignSelf: 'flex-start' }}>{pending ? 'Test de connexion…' : 'Connecter ma boîte'}</button>
-        </form>
+        </form></details></div>
       )}
     </section>
   )
