@@ -40,7 +40,7 @@ export default async function Assistant({ searchParams }: { searchParams: Promis
       <details className="a-card" style={{ padding: 12 }}><summary><strong>Bien l’utiliser</strong></summary>
         <ul><li>Donnez le contexte : client, secteur, objectif, délai.</li><li>Demandez un format : message WhatsApp de 5 lignes, tableau, liste d’étapes.</li><li>Relisez toujours avant d’envoyer : vérifiez les chiffres, les noms et les prix.</li><li>Ne collez jamais de mot de passe, de clé ni de données personnelles de clients.</li><li>Limite : 40 questions par jour et par personne.</li></ul></details>
       <div className="chat-layout">
-        <aside className="chat-hist" aria-label="Historique des discussions">
+        <div className="chat-hist" role="navigation" aria-label="Historique des discussions">
           <a className="btn small" href="/equipe/assistant">+ Nouvelle discussion</a>
           {list.length === 0 ? <p className="muted">Vos discussions seront conservées ici.</p> : (
             <ul>{list.map((x) => (
@@ -48,7 +48,7 @@ export default async function Assistant({ searchParams }: { searchParams: Promis
                 <a href={`/equipe/assistant?c=${x.id}`}><span>{x.title}</span><small>{new Date(x.updated_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Africa/Abidjan' })}</small></a>
                 <DeleteChat id={x.id} current={x.id === current} />
               </li>))}</ul>)}
-        </aside>
+        </div>
         <Chat key={current ?? 'new'} ideas={ideas} conversationId={current} initial={initial} />
       </div>
     </div>

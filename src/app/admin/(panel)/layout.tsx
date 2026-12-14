@@ -29,6 +29,7 @@ const GROUPS: Group[] = [
   { title: 'Gestion', color: '#F5C84B', open: true, items: [
     { href: '/admin/compta', label: 'Comptabilité', perm: 'compta' },
     { href: '/admin/recouvrement', label: 'Recouvrement', perm: 'recouvrement' },
+    { href: '/admin/abonnements', label: 'Abonnements', perm: 'compta' },
     { href: '/admin/rh', label: 'Ressources humaines', perm: 'rh' },
   ] },
   { title: 'Infogérance', color: '#5EEAD4', open: true, items: [
