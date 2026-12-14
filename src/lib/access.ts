@@ -23,6 +23,25 @@ export const MODULES = [
 ] as const
 export type Perm = (typeof MODULES)[number]['key']
 
+/** Détail de ce que chaque autorisation permet (affiché dans Profils et autorisations et dans Mon profil). */
+export const MODULE_INFO: Record<Perm, { group: string; can: string[]; risk?: string }> = {
+  devis: { group: 'Clients et ventes', can: ['Voir et traiter les demandes de devis', 'Créer, envoyer, accepter ou refuser devis et proformas', 'Archiver ou supprimer un devis'] },
+  messagerie: { group: 'Clients et ventes', can: ['Lire les conversations WhatsApp', 'Répondre aux clients depuis le backoffice'] },
+  boutique: { group: 'Catalogue', can: ['Gérer les produits et leurs prix', 'Suivre et traiter les commandes'] },
+  formations: { group: 'Catalogue', can: ['Gérer les formations et leurs modules', 'Voir et confirmer les inscriptions'] },
+  evenements: { group: 'Catalogue', can: ['Gérer les événements', 'Voir les participants et valider les inscriptions'] },
+  contenus: { group: 'Catalogue', can: ['Modifier les pages, articles, équipe et réalisations du site public'] },
+  parametres: { group: 'Réglages', can: ['Régler les paiements, notifications et clés d’intégration', 'Activer les IA et les canaux e-mail et WhatsApp'], risk: 'Donne accès aux réglages sensibles du site.' },
+  utilisateurs: { group: 'Réglages', can: ['Inviter, suspendre ou retirer des utilisateurs', 'Créer des profils et attribuer les autorisations', 'Renvoyer les liens d’accès'], risk: 'Permet de s’attribuer ou d’attribuer tous les droits : à réserver à la direction.' },
+  compta: { group: 'Gestion', can: ['Créer et suivre les factures, encaissements et dépenses', 'Gérer les comptes et les abonnements', 'Rattacher factures et dépenses à un projet'], risk: 'Accès aux chiffres financiers de l’entreprise.' },
+  recouvrement: { group: 'Gestion', can: ['Voir les impayés', 'Envoyer et suivre les relances clients'] },
+  rh: { group: 'Gestion', can: ['Voir et modifier les fiches employés (contrat, salaire, contact d’urgence)', 'Générer et payer les bulletins', 'Gérer les congés et absences'], risk: 'Accès aux salaires et données personnelles des employés.' },
+  infogerance: { group: 'Infogérance', can: ['Voir et traiter les tickets qui me sont assignés', 'Écrire les rapports d’intervention'] },
+  infogerance_admin: { group: 'Infogérance', can: ['Voir tous les tickets et les assigner', 'Gérer les entreprises clientes, leurs contacts et leurs liens de connexion'] },
+  taches: { group: 'Mon espace', can: ['Voir mes tâches du jour, importer des tâches', 'Écrire le rapport du soir', 'Utiliser l’Assistance IA et les projets'] },
+  taches_equipe: { group: 'Pilotage', can: ['Voir les tâches et rapports de toute l’équipe', 'Fixer objectifs, KPI et plan d’action', 'Gérer les membres, leurs postes et les projets de développement'] },
+}
+
 export type Access = { user_id: string; email: string; full_name: string | null; role: string | null; permissions: string[]; active: boolean; poste?: string | null; postes?: string[]; phone?: string | null }
 
 /** Profil de la personne connectée (une seule lecture par requête). */

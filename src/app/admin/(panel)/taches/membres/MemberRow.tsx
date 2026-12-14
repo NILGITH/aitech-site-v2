@@ -3,6 +3,7 @@ import { useActionState } from 'react'
 import { saveMember } from '@/app/tasks-actions'
 import type { FormState } from '@/app/actions'
 import { POSTES } from '@/lib/tasks'
+import SendLink from '@/components/admin/SendLink'
 
 const init: FormState = { ok: false, message: '' }
 export type M = { user_id: string; full_name: string | null; email: string | null; phone: string | null; own: string[]; poste: string | null; role: string | null; active: boolean }
@@ -40,6 +41,10 @@ export default function MemberRow({ m }: { m: M }) {
           {state.message && <span role="status" className={state.ok ? 'muted' : 'errtxt'}>{state.message}</span>}
         </div>
       </form>
+      <div className="mb-form" style={{ paddingTop: 12, marginTop: -4 }}>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Accès : envoie par e-mail un lien pour se connecter et choisir un nouveau mot de passe.</p>
+        <SendLink userId={m.user_id} />
+      </div>
     </details>
   )
 }

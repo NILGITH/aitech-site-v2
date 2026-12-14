@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Projets de développement' }
 const ST: Record<string, string> = { planifie: 'Planifié', en_cours: 'En cours', suspendu: 'Suspendu', termine: 'Terminé' }
 
-export default async function Projets() {
+export default async function Projets({ searchParams }: { searchParams: Promise<{ ok?: string }> }) {
+  const sp = await searchParams
   const a = (await getAccess())!
   const db = (await sessionClient())!
   const { data: ps } = await db.from('dev_projects').select('id, name, client, status, starts, ends, owner').eq('archived', false).order('created_at', { ascending: false })
@@ -20,6 +21,7 @@ export default async function Projets() {
   return (
     <div className="stack" style={{ gap: 20 }}>
       <div className="a-head"><div><h1 className="h2">Projets de développement</h1><p>Chaque projet reçoit son cahier des charges et sa liste de tâches avec les dates. Les tâches arrivent automatiquement dans la journée de chaque responsable. La direction voit tous les projets.</p></div></div>
+      {sp.ok && <p className="g-ok" role="status">{sp.ok}</p>}
       {canCreate && <NewProject />}
       <div className="a-card"><div className="scroll"><table className="a-table">
         <thead><tr><th>Projet</th><th>Client</th><th>État</th><th>Période</th><th>Avancement</th></tr></thead>

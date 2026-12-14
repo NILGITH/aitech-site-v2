@@ -93,3 +93,69 @@ export async function extractTasks(fileId: string): Promise<{ ok: boolean; messa
   if (!tasks.length) return { ok: false, message: 'Aucune tâche trouvée dans ce document.' }
   return { ok: true, message: `${tasks.length} tâches proposées (par ${r.provider}). Relisez-les, corrigez les dates, puis validez.`, tasks }
 }
+
+
+const uuid = (v: string) => (/^[0-9a-f-]{36}$/i.test(v) ? v : null)
+const back = (id: string, msg: string, err = false): never => redirect(`/equipe/projets/${id}?${err ? 'err' : 'ok'}=${encodeURIComponent(msg)}`)
+
+/** Modifie les informations du projet et ses rattachements (devis, client, budget). */
+export async function updateProject(f: FormData) {
+  const { db } = await ctx()
+  const id = str(f, 'id'), name = str(f, 'name')
+  if (name.length < 2) back(id, 'Donnez un nom au projet.', true)
+  const date = (k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(str(f, k)) ? str(f, k) : null)
+  const status = ['planifie', 'en_cours', 'suspendu', 'termine'].includes(str(f, 'status')) ? str(f, 'status') : 'en_cours'
+  const row: Record<string, unknown> = { name: name.slice(0, 120), client: str(f, 'client').slice(0, 120) || null, description: str(f, 'description').slice(0, 1500) || null, starts: date('starts'), ends: date('ends'), status }
+  if (f.has('links')) {
+    const budget = Number(str(f, 'budget').replace(/\s/g, '').replace(',', '.'))
+    row.budget = str(f, 'budget') && Number.isFinite(budget) && budget >= 0 ? budget : null
+    row.quote_id = uuid(str(f, 'quote_id')); row.infra_client_id = uuid(str(f, 'infra_client_id'))
+  }
+  const { data, error } = await db.from('dev_projects').update(row).eq('id', id).select('id')
+  if (error || !data?.length) back(id, "Modification refusée : seuls le créateur du projet et la direction peuvent le modifier.", true)
+  revalidatePath('/equipe/projets', 'layout')
+  back(id, 'Projet mis à jour.')
+}
+
+/** Supprime le projet ; les tâches sont conservées (détachées) ou supprimées avec lui. */
+export async function deleteProject(f: FormData) {
+  const { a, db } = await ctx()
+  const id = str(f, 'id')
+  const password = String(f.get('password') ?? '')
+  if (!password) back(id, 'Saisissez votre mot de passe pour confirmer la suppression.', true)
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!url || !anon) back(id, 'Vérification impossible pour le moment.', true)
+  const { createClient } = await import('@supabase/supabase-js')
+  const chk = await createClient(url!, anon!, { auth: { persistSession: false, autoRefreshToken: false } }).auth.signInWithPassword({ email: a.email, password })
+  if (chk.error) back(id, 'Mot de passe incorrect : rien n’a été supprimé.', true)
+  const { data: files } = await db.from('dev_project_files').select('path').eq('project_id', id)
+  const { error } = await db.rpc('project_remove', { p_project: id, p_keep_tasks: str(f, 'tasks') !== 'delete' })
+  if (error) back(id, 'Suppression refusée : seuls le créateur du projet et la direction peuvent le supprimer.', true)
+  if (files?.length) await db.storage.from('projets').remove(files.map((x) => x.path as string))
+  revalidatePath('/equipe/projets', 'layout'); revalidatePath('/equipe')
+  redirect('/equipe/projets?ok=' + encodeURIComponent('Projet supprimé.'))
+}
+
+/** Rattache (ou détache) des tâches existantes au projet. */
+export async function setProjectTasks(f: FormData) {
+  const { db } = await ctx()
+  const id = str(f, 'id'), attach = str(f, 'mode') !== 'detach'
+  const ids = f.getAll('task').map(String).filter((x) => uuid(x))
+  if (!ids.length) back(id, 'Cochez au moins une tâche.', true)
+  const { data, error } = await db.rpc('project_set_tasks', { p_project: id, p_ids: ids, p_attach: attach })
+  if (error) back(id, 'Action refusée pour ces tâches.', true)
+  revalidatePath(`/equipe/projets/${id}`); revalidatePath('/equipe')
+  back(id, `${data} tâche(s) ${attach ? 'rattachée(s) au projet' : 'détachée(s) du projet'}.`)
+}
+
+/** Rattache une facture ou une dépense de la comptabilité au projet (droit Comptabilité requis). */
+export async function linkAccounting(f: FormData) {
+  const { db } = await ctx()
+  const id = str(f, 'id'), kind = str(f, 'kind') === 'expense' ? 'expense' : 'invoice', on = str(f, 'on') !== 'off'
+  const target = uuid(str(f, 'target'))
+  if (!target) back(id, `Choisissez ${kind === 'expense' ? 'une dépense' : 'une facture'}.`, true)
+  const { error } = await db.rpc('project_link_accounting', { p_project: id, p_kind: kind, p_id: target, p_on: on })
+  if (error) back(id, 'Action refusée : le droit Comptabilité est nécessaire.', true)
+  revalidatePath(`/equipe/projets/${id}`)
+  back(id, on ? 'Élément comptable rattaché au projet.' : 'Élément comptable détaché du projet.')
+}

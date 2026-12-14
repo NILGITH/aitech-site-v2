@@ -219,9 +219,18 @@ export async function inviteMember(_: FormState & { link?: string }, f: FormData
     : { ok: true, message: `Invitation créée, mais ni l'e-mail ni WhatsApp n'ont pu partir (canal désactivé ?). Transmettez ce lien à ${email} :`, link }
 }
 
+async function needAny(perms: Perm[]) {
+  const a = await getAccess()
+  if (!a) redirect('/equipe/login')
+  if (!perms.some((p) => can(a, p))) redirect('/admin?refus=utilisateurs')
+  const db = await sessionClient()
+  if (!db) redirect('/equipe/login')
+  return { a, db }
+}
+
 /** Renvoie une invitation en attente ou expirée : nouveau lien de 7 jours, e-mail en priorité. */
 export async function resendInvite(_: FormState & { link?: string }, f: FormData): Promise<FormState & { link?: string }> {
-  const { db } = await need('taches_equipe')
+  const { db } = await needAny(['taches_equipe', 'utilisateurs'])
   const { data: inv } = await db.from('staff_invites').select('id, email, full_name, poste, postes, phone').eq('id', str(f, 'id')).is('accepted_at', null).maybeSingle()
   if (!inv) return { ok: false, message: 'Invitation introuvable (déjà acceptée ?).' }
   const token = randomBytes(24).toString('base64url')
@@ -232,6 +241,28 @@ export async function resendInvite(_: FormState & { link?: string }, f: FormData
   revalidatePath('/admin/taches/membres')
   const via = viaText(r)
   return via ? { ok: true, message: `Invitation renvoyée à ${inv.email} par ${via}.`, link: r.mail ? undefined : link } : { ok: true, message: `Nouveau lien créé, mais l'envoi a échoué. Transmettez-le à ${inv.email} :`, link }
+}
+
+/** Renvoie l'accès à un membre : invitation en attente (nouveau lien) ou, si le compte existe, lien de réinitialisation du mot de passe par e-mail. */
+export async function sendAccessLink(_: FormState & { link?: string }, f: FormData): Promise<FormState & { link?: string }> {
+  const { db } = await needAny(['taches_equipe', 'utilisateurs', 'rh'])
+  const uid = str(f, 'user_id'), mailIn = str(f, 'email').toLowerCase()
+  let email = ''
+  if (uid) {
+    const { data: ad } = await db.from('admins').select('email').eq('user_id', uid).maybeSingle()
+    email = (ad?.email ?? '').toLowerCase()
+    if (!email) { const { data: hr } = await db.from('hr_employees').select('email').eq('user_id', uid).maybeSingle(); email = (hr?.email ?? '').toLowerCase() }
+  } else email = mailIn
+  if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, message: "Aucune adresse e-mail n'est renseignée pour cette personne : complétez-la d'abord." }
+  const { data: inv } = await db.from('staff_invites').select('id').ilike('email', email).is('accepted_at', null).maybeSingle()
+  if (inv) return resendInvite(_, (() => { const g = new FormData(); g.set('id', inv.id); return g })())
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!url || !anon) return { ok: false, message: 'Envoi impossible pour le moment.' }
+  const { createClient } = await import('@supabase/supabase-js')
+  const c = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } })
+  const { error } = await c.auth.resetPasswordForEmail(email, { redirectTo: `${SITE_URL}/admin/auth/confirm?next=${encodeURIComponent('/admin/profil?reinit=1')}` })
+  if (error) return { ok: false, message: "Le lien n'a pas pu être envoyé (réessayez dans une minute)." }
+  return { ok: true, message: `Lien de connexion et de choix du mot de passe envoyé à ${email}.` }
 }
 
 export async function cancelMemberInvite(f: FormData) {

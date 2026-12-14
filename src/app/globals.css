@@ -1061,3 +1061,21 @@ details[open]>.a-row .a-row-edit{visibility:hidden}
 .chat-empty .avatar.big{width:44px;height:44px;font-size:15px}
 .chat-empty h2{font-size:1.4rem}
 .ideas{margin-top:8px}
+
+/* Profils et autorisations : détail des droits */
+.perm-groups{display:grid;gap:14px}
+.perm-group{border:1px solid var(--a-line);border-radius:12px;padding:12px 14px;background:#fff}
+.perm-group h4{margin:0 0 8px;font-size:14px;color:#1A3358}
+.perm-item{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--a-line-2)}
+.perm-item:first-of-type{border-top:0}
+.perm-item input{margin-top:4px;flex:none}
+.perm-item ul{margin:4px 0 0;padding-left:18px;color:#4B5565;font-size:13.5px}
+.perm-risk{display:block;margin-top:4px;color:#B42318;font-size:13px;font-style:normal}
+.me-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;align-items:start}
+.me-card{background:#fff;border:1px solid var(--a-line);border-radius:14px;padding:18px;display:grid;gap:12px}
+.me-card h2{margin:0;font-size:1.1rem}
+.me-rights{display:grid;gap:8px}
+.me-rights details{border:1px solid var(--a-line-2);border-radius:10px;padding:8px 12px}
+.me-rights summary{cursor:pointer;font-weight:600}
+.me-rights ul{margin:6px 0 0;padding-left:18px;color:#4B5565;font-size:13.5px}
+.me-off{color:#8A93A3}

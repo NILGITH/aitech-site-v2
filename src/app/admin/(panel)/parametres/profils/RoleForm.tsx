@@ -3,7 +3,7 @@ import { useActionState } from 'react'
 import { deleteRole, saveRole, type FormState } from '@/app/actions'
 
 type Role = { id: string; name: string; description: string | null; permissions: string[]; is_system: boolean }
-type Mod = { key: string; label: string }
+type Mod = { key: string; label: string; group: string; can: string[]; risk?: string }
 const init: FormState = { ok: false, message: '' }
 
 export function RoleForm({ role, modules, members }: { role?: Role; modules: Mod[]; members: number }) {
@@ -18,9 +18,19 @@ export function RoleForm({ role, modules, members }: { role?: Role; modules: Mod
         <input type="hidden" name="id" value={role?.id ?? ''} />
         <div className="field"><label htmlFor={`rn-${role?.id ?? 'n'}`}>Nom</label><input id={`rn-${role?.id ?? 'n'}`} name="name" defaultValue={role?.name ?? ''} required disabled={locked} /></div>
         <div className="field"><label htmlFor={`rd-${role?.id ?? 'n'}`}>Description</label><input id={`rd-${role?.id ?? 'n'}`} name="description" defaultValue={role?.description ?? ''} disabled={locked} /></div>
-        <div className="perms" role="group" aria-label="Modules autorisés">
-          {modules.map((m) => (
-            <label key={m.key}><input type="checkbox" name="perm" value={m.key} defaultChecked={all || role?.permissions.includes(m.key)} disabled={locked} /> {m.label}</label>
+        <div className="perm-groups" role="group" aria-label="Modules autorisés">
+          {Array.from(new Set(modules.map((m) => m.group))).map((g) => (
+            <div key={g} className="perm-group"><h4>{g}</h4>
+              {modules.filter((m) => m.group === g).map((m) => (
+                <label key={m.key} className="perm-item">
+                  <input type="checkbox" name="perm" value={m.key} defaultChecked={all || role?.permissions.includes(m.key)} disabled={locked} />
+                  <span><strong>{m.label}</strong>
+                    <ul>{m.can.map((c) => <li key={c}>{c}</li>)}</ul>
+                    {m.risk && <em className="perm-risk">Attention : {m.risk}</em>}
+                  </span>
+                </label>
+              ))}
+            </div>
           ))}
         </div>
         {role && <p className="muted" style={{ fontSize: 14 }}>{members} personne{members > 1 ? 's' : ''} avec ce profil{locked ? ' · profil protégé : accès complet' : ''}</p>}

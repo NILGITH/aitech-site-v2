@@ -435,6 +435,16 @@ export async function updateMyProfile(_: FormState, f: FormData): Promise<FormSt
   await db.from('admins').update({ full_name: full_name || null }).eq('user_id', me.user!.id)
   const password = String(f.get('password') ?? ''), confirm = String(f.get('confirm') ?? '')
   if (password) {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    const current = String(f.get('current') ?? '')
+    if (f.get('reinit') === '1') { /* arrivée par le lien de réinitialisation : l'ancien mot de passe est oublié */ }
+    else if (!current) return { ok: false, message: 'Saisissez votre mot de passe actuel pour en choisir un nouveau.' }
+    if (f.get('reinit') !== '1') {
+      if (!url || !anon || !me.user?.email) return { ok: false, message: 'Vérification impossible pour le moment.' }
+      const { createClient } = await import('@supabase/supabase-js')
+      const chk = await createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } }).auth.signInWithPassword({ email: me.user.email, password: current })
+      if (chk.error) return { ok: false, message: 'Mot de passe actuel incorrect : rien n’a été modifié.' }
+    }
     if (password.length < 10) return { ok: false, message: 'Le nouveau mot de passe doit faire au moins 10 caractères.' }
     if (password !== confirm) return { ok: false, message: 'Les deux mots de passe ne sont pas identiques.' }
     const { error } = await db.auth.updateUser({ password })

@@ -3,6 +3,7 @@ import { requirePerm, can } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
 import { POSTES } from '@/lib/tasks'
+import SendLink from '@/components/admin/SendLink'
 import PwField from '@/components/admin/PwField'
 import { decideLeave, deleteEmployee, deleteLeave, deletePayslip, generatePayslips, payPayslip, saveEmployee, saveLeave, savePayslip } from '@/app/gestion-actions'
 
@@ -83,7 +84,9 @@ export default async function RH({ searchParams }: { searchParams: Promise<{ tab
       </nav>
 
       {tab === 'employes' && <>
-        <details className="a-card g-box" open={!!edit}><summary>{edit ? `Fiche de ${edit.full_name}` : 'Nouvel employé (hors équipe de l’espace de travail)'}</summary>{field(edit)}</details>
+        <details className="a-card g-box" open={!!edit}><summary>{edit ? `Fiche de ${edit.full_name}` : 'Nouvel employé (hors équipe de l’espace de travail)'}</summary>{field(edit)}
+          {edit?.user_id && <div style={{ marginTop: 12, display: 'grid', gap: 6 }}><p className="a-sub" style={{ whiteSpace: 'normal' }}>Accès à l’espace de travail : envoie par e-mail un lien pour se connecter et choisir un mot de passe.</p><SendLink userId={edit.user_id} /></div>}
+        </details>
         <p className="a-sub" style={{ whiteSpace: 'normal' }}>Les membres de l’équipe apparaissent ici automatiquement avec leur nom, e-mail et téléphone. Cliquez sur une fiche pour compléter les informations RH (contrat, salaire, contact d’urgence…).</p>
         <div className="ent-grid">{employees.map((e) => {
           const poste = (postesByUser.get(e.user_id ?? '') ?? []).join(', ')
