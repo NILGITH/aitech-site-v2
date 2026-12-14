@@ -1,4 +1,5 @@
 import { deleteMyTask, setTaskStatus } from '@/app/tasks-actions'
+import AiDetailButton from '@/components/AiDetailButton'
 import { shortDate, STATUS, type Task } from '@/lib/tasks'
 
 /** Une tâche : case à cocher (Fait / à refaire) et détail repliable (comment faire, preuve, commentaire, état). */
@@ -27,6 +28,7 @@ export default function TaskRow({ t, late = false, today }: { t: Task; late?: bo
           </summary>
           {t.detail && <p className="tk-how" style={{ whiteSpace: 'pre-wrap' }}>{t.detail}</p>}
           {t.ticket_id && <p><a className="go-ticket" href={`/admin/infogerance/${t.ticket_id}`}>Ouvrir le ticket et répondre au client</a></p>}
+          {!done && <AiDetailButton id={t.id} />}
           <div className="tk-meta">
             {t.deliverable && <span><strong>Livrable :</strong> {t.deliverable}</span>}
             {t.tool && <span><strong>Outil :</strong> {t.tool}</span>}

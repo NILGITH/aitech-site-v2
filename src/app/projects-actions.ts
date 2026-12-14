@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { getAccess } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
-import { loadConfig } from '@/lib/notify'
+import { aiComplete, aiConfigured, parseJson, type AiDoc } from '@/lib/ai'
 import type { FormState } from '@/app/actions'
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
@@ -68,8 +68,7 @@ export async function addProjectTasks(projectId: string, tasks: ProjTask[]): Pro
 /** Demande à Claude de lister les tâches d'un cahier des charges (PDF ou Word). Rien n'est créé avant validation par le développeur. */
 export async function extractTasks(fileId: string): Promise<{ ok: boolean; message: string; tasks?: ProjTask[] }> {
   const { db } = await ctx()
-  const c = await loadConfig()
-  if (!c?.anthropicKey) return { ok: false, message: "L'assistant n'est pas activé : la direction doit saisir la clé API dans Paramètres > Assistant Claude." }
+  if (!(await aiConfigured()).length) return { ok: false, message: "L'IA n'est pas activée : la direction doit saisir au moins une clé dans Paramètres > Assistant IA." }
   const { data: f } = await db.from('dev_project_files').select('path, name, project_id').eq('id', fileId).single()
   if (!f) return { ok: false, message: 'Fichier introuvable.' }
   const { data: blob } = await db.storage.from('projets').download(f.path)
@@ -77,28 +76,20 @@ export async function extractTasks(fileId: string): Promise<{ ok: boolean; messa
   const buf = Buffer.from(await blob.arrayBuffer())
   if (buf.length > 12 * 1024 * 1024) return { ok: false, message: 'Fichier trop lourd pour l’analyse (12 Mo maximum).' }
   const lower = f.name.toLowerCase()
-  let doc: Record<string, unknown>
-  if (lower.endsWith('.pdf')) doc = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') } }
+  let doc: AiDoc
+  if (lower.endsWith('.pdf')) doc = { kind: 'pdf', base64: buf.toString('base64'), name: f.name }
   else if (lower.endsWith('.docx')) {
     const mammoth = await import('mammoth')
     const { value } = await mammoth.extractRawText({ buffer: buf })
-    doc = { type: 'text', text: value.slice(0, 120000) }
-  } else if (/\.(txt|md|csv)$/.test(lower)) doc = { type: 'text', text: buf.toString('utf8').slice(0, 120000) }
+    doc = { kind: 'text', text: value.slice(0, 120000) }
+  } else if (/\.(txt|md|csv)$/.test(lower)) doc = { kind: 'text', text: buf.toString('utf8').slice(0, 120000) }
   else return { ok: false, message: 'Format non pris en charge pour l’analyse : utilisez PDF, Word (.docx) ou texte.' }
   const prompt = `Voici le cahier des charges d'un projet de développement. Découpe-le en tâches de réalisation concrètes (une action par tâche, 5 à 60 tâches, ordre logique). Réponds UNIQUEMENT par un tableau JSON, sans texte autour : [{"title":"...","detail":"une phrase","starts":"AAAA-MM-JJ ou vide","due":"AAAA-MM-JJ ou vide"}]. Ne mets une date que si le document en donne une ; n'invente aucune date.`
-  try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST', headers: { 'x-api-key': c.anthropicKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: c.anthropic_model || 'claude-sonnet-5-5', max_tokens: 6000, messages: [{ role: 'user', content: [doc, { type: 'text', text: prompt }] }] }),
-    })
-    if (!r.ok) return { ok: false, message: r.status === 401 ? 'La clé API Anthropic est refusée : la direction doit la vérifier.' : `Claude n'a pas pu analyser le document (erreur ${r.status}).` }
-    const j = await r.json() as { content?: { type: string; text?: string }[] }
-    const text = (j.content ?? []).filter((x) => x.type === 'text').map((x) => x.text).join('')
-    const m = text.match(/\[[\s\S]*\]/)
-    const arr = m ? JSON.parse(m[0]) as ProjTask[] : []
-    const iso = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
-    const tasks = arr.filter((t) => t && typeof t.title === 'string' && t.title.trim()).slice(0, 80).map((t) => ({ title: t.title.trim(), detail: t.detail ?? '', starts: iso(t.starts), due: iso(t.due) }))
-    if (!tasks.length) return { ok: false, message: 'Aucune tâche trouvée dans ce document.' }
-    return { ok: true, message: `${tasks.length} tâches proposées. Relisez-les, corrigez les dates, puis validez.`, tasks }
-  } catch { return { ok: false, message: "L'analyse a échoué. Réessayez ou utilisez l'import Excel." } }
+  const r = await aiComplete({ doc, messages: [{ role: 'user', content: prompt }], maxTokens: 6000 })
+  if (!r.ok) return { ok: false, message: r.message }
+  const arr = parseJson<ProjTask[]>(r.text) ?? []
+  const iso = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
+  const tasks = arr.filter((t) => t && typeof t.title === 'string' && t.title.trim()).slice(0, 80).map((t) => ({ title: t.title.trim(), detail: t.detail ?? '', starts: iso(t.starts), due: iso(t.due) }))
+  if (!tasks.length) return { ok: false, message: 'Aucune tâche trouvée dans ce document.' }
+  return { ok: true, message: `${tasks.length} tâches proposées (par ${r.provider}). Relisez-les, corrigez les dates, puis validez.`, tasks }
 }

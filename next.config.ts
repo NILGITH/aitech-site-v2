@@ -16,6 +16,7 @@ const nextConfig: NextConfig = {
   // Modèle de cache classique : les pages publiques se régénèrent toutes les 60 s (export `revalidate`).
   cacheComponents: false,
   poweredByHeader: false,
+  serverExternalPackages: ["imapflow", "mailparser"],
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

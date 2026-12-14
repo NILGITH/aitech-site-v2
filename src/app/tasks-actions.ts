@@ -7,6 +7,7 @@ import { sessionClient } from '@/lib/supabase'
 import { can, getAccess, type Perm } from '@/lib/access'
 import { encrypt, encryptionReady } from '@/lib/payment'
 import { loadConfig, sendEmail, sendWhatsApp } from '@/lib/notify'
+import { aiComplete, aiConfigured } from '@/lib/ai'
 import { SITE_URL } from '@/lib/site'
 import { ACTION_STATUS, isPoste, POSTES, postesLabel, today, type Status } from '@/lib/tasks'
 import type { FormState } from '@/app/actions'
@@ -318,14 +319,24 @@ export async function emailReport(f: FormData) {
 export async function saveAssistantSettings(_: FormState, f: FormData): Promise<FormState> {
   const { db } = await need('parametres')
   if (!encryptionReady()) return { ok: false, message: "La clé de chiffrement PAYMENT_ENCRYPTION_KEY n'est pas configurée dans Vercel." }
-  const update: Record<string, unknown> = { anthropic_model: str(f, 'model').slice(0, 80) || null }
-  const key = str(f, 'key')
-  if (key) { if (!/^sk-ant-[\w-]{20,}$/.test(key)) return { ok: false, message: 'Cette clé ne ressemble pas à une clé API Anthropic (elle commence par sk-ant-).' }; update.anthropic_key_enc = encrypt(key) }
-  if (f.get('clear') === 'on') update.anthropic_key_enc = null
+  const update: Record<string, unknown> = {}
+  const model = str(f, 'model').slice(0, 80)
+  update.anthropic_model = model || null
+  const KEYS: { col: string; field: string; re: RegExp; name: string }[] = [
+    { col: 'anthropic_key_enc', field: 'key', re: /^sk-ant-[\w-]{20,}$/, name: 'Anthropic (sk-ant-…)' },
+    { col: 'gemini_key_enc', field: 'gemini', re: /^AIza[\w-]{20,}$/, name: 'Gemini (AIza…)' },
+    { col: 'deepseek_key_enc', field: 'deepseek', re: /^sk-[\w-]{20,}$/, name: 'DeepSeek (sk-…)' },
+    { col: 'openai_key_enc', field: 'openai', re: /^sk-[\w-]{20,}$/, name: 'OpenAI (sk-…)' },
+  ]
+  for (const k of KEYS) {
+    const v = str(f, k.field)
+    if (v) { if (!k.re.test(v)) return { ok: false, message: `Cette clé ne ressemble pas à une clé ${k.name}.` }; update[k.col] = encrypt(v) }
+    if (f.get(`clear_${k.field}`) === 'on') update[k.col] = null
+  }
   const { error } = await db.from('notification_settings').update(update).eq('id', 1)
-  if (error) return { ok: false, message: "L'enregistrement a échoué. Réessayez." }
+  if (error) return { ok: false, message: "L'enregistrement a échoué. Si les nouvelles clés (Gemini, DeepSeek, ChatGPT) viennent d'être ajoutées, la migration 0034 doit d'abord être appliquée à la base." }
   revalidatePath('/admin/parametres/assistant')
-  return { ok: true, message: 'Réglages de l’assistant enregistrés.' }
+  return { ok: true, message: 'Réglages enregistrés.' }
 }
 
 export type Turn = { role: 'user' | 'assistant'; content: string }
@@ -334,8 +345,7 @@ export async function askClaude(history: Turn[], question: string): Promise<{ ok
   const { a, db } = await need('taches')
   const q = question.trim().slice(0, 4000)
   if (!q) return { ok: false, answer: 'Écrivez votre question.' }
-  const c = await loadConfig()
-  if (!c?.anthropicKey) return { ok: false, answer: "L'assistant n'est pas encore activé : la direction doit saisir la clé API dans Paramètres > Assistant Claude." }
+  if (!(await aiConfigured()).length) return { ok: false, answer: "L'assistant n'est pas encore activé : la direction doit saisir au moins une clé IA dans Paramètres > Assistant IA." }
   const { data: allowed } = await db.rpc('ai_hit', { p_limit: 40 })
   if (!allowed) return { ok: false, answer: 'Limite de 40 questions par jour atteinte. Réessayez demain.' }
   const day = today()
@@ -348,14 +358,6 @@ Tâches du jour : ${(tasks ?? []).map((t) => `${t.title} [${t.status}]`).join(' 
 Code : mets toujours le code dans des blocs \`\`\`langage (l'interface ajoute un bouton Copier). Images : tu ne peux pas créer de photos, mais tu peux dessiner des visuels vectoriels (logo, schéma, affiche, illustration, infographie) : réponds alors avec UN bloc \`\`\`svg complet (<svg viewBox=...> sans script), que l'interface affiche comme image téléchargeable en PNG ou SVG. Pages ou maquettes web : un bloc \`\`\`html autonome (CSS intégré), affiché en aperçu.
 Ne demande jamais de mots de passe ni de clés, et ne demande pas de données personnelles de clients. Si une information manque, dis-le au lieu de l'inventer.`
   const msgs = [...history.slice(-10).map((t) => ({ role: t.role, content: t.content.slice(0, 4000) })), { role: 'user' as const, content: q }]
-  try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST', headers: { 'x-api-key': c.anthropicKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: c.anthropic_model || 'claude-sonnet-5-5', max_tokens: 6000, system, messages: msgs }),
-    })
-    if (!r.ok) return { ok: false, answer: r.status === 401 ? 'La clé API Anthropic est refusée : la direction doit la vérifier.' : `Claude n'a pas pu répondre (erreur ${r.status}). Réessayez.` }
-    const j = await r.json() as { content?: { type: string; text?: string }[] }
-    const text = (j.content ?? []).filter((x) => x.type === 'text').map((x) => x.text).join('\n').trim()
-    return { ok: !!text, answer: text || 'Réponse vide.' }
-  } catch { return { ok: false, answer: "Le service Claude est injoignable pour le moment." } }
+  const r = await aiComplete({ system, messages: msgs, maxTokens: 6000 })
+  return { ok: r.ok, answer: r.ok ? r.text : r.message }
 }

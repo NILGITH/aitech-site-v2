@@ -27,9 +27,10 @@ export default async function Layout({ children }: { children: React.ReactNode }
           <a href="/equipe#rapport">Rapport du soir</a>
           <a href="/equipe#chiffres">Mes chiffres</a>
         </NavGroup>
-        <NavGroup title="Communication et outils" color="#5AA9FF" hrefs={['/equipe/reseaux', '/equipe/rapports', '/equipe/assistant', '/equipe/projets']} exclusive>
+        <NavGroup title="Communication et outils" color="#5AA9FF" hrefs={['/equipe/reseaux', '/equipe/rapports', '/equipe/assistant', '/equipe/projets', '/equipe/importer']} exclusive>
           <NavLink href="/equipe/reseaux">Réseaux sociaux</NavLink>
           <NavLink href="/equipe/rapports">Rapports</NavLink>
+          <NavLink href="/equipe/importer">Importer des tâches</NavLink>
           <NavLink href="/equipe/projets">Projets de développement</NavLink>
           <NavLink href="/equipe/assistant">Assistant Claude</NavLink>
         </NavGroup>

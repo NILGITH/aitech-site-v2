@@ -46,6 +46,7 @@ const GROUPS: Group[] = [
     { href: '/equipe', label: 'Mon espace', perm: 'taches', primary: true },
     { href: '/equipe/reseaux', label: 'Réseaux sociaux', perm: 'taches' },
     { href: '/equipe/rapports', label: 'Rapports', perm: 'taches' },
+    { href: '/equipe/importer', label: 'Importer des tâches', perm: 'taches' },
     { href: '/equipe/projets', label: 'Projets de développement', perm: 'taches' },
     { href: '/equipe/assistant', label: 'Assistant Claude', perm: 'taches' },
   ] },
@@ -71,7 +72,7 @@ const GROUPS: Group[] = [
     { href: '/admin/parametres/echeances', label: 'Paiement en plusieurs fois', perm: 'parametres' },
     { href: '/admin/parametres/notifications', label: 'Notifications', perm: 'parametres' },
     { href: '/admin/parametres/cachet', label: 'Cachet des documents', perm: 'parametres' },
-    { href: '/admin/parametres/assistant', label: 'Assistant Claude (clé)', perm: 'parametres' },
+    { href: '/admin/parametres/assistant', label: 'Assistant IA (clés)', perm: 'parametres' },
     { href: '/admin/parametres/cles', label: 'Clés et sécurité', perm: 'parametres' },
   ] },
 ]

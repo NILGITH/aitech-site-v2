@@ -1,0 +1,17 @@
+'use client'
+import { useActionState } from 'react'
+import { aiDetailTask } from '@/app/import-actions'
+import type { FormState } from '@/app/actions'
+
+const init: FormState = { ok: false, message: '' }
+/** Demande à l'IA d'écrire les actions à faire de la tâche. */
+export default function AiDetailButton({ id }: { id: string }) {
+  const [res, action, pending] = useActionState(aiDetailTask, init)
+  return (
+    <form action={action} style={{ margin: '6px 0' }}>
+      <input type="hidden" name="id" value={id} />
+      <button className="btn small dark" type="submit" disabled={pending}>{pending ? 'L’IA écrit les actions…' : 'Détailler avec l’IA'}</button>
+      {res.message && <span role="status" className={res.ok ? 'notice' : 'notice err'} style={{ marginLeft: 8 }}>{res.message}</span>}
+    </form>
+  )
+}
