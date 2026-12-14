@@ -1055,3 +1055,9 @@ details[open]>.a-row .a-row-edit{visibility:hidden}
 .mb-form .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;padding-top:14px}
 .mb-postes{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px}
 .mb-postes label{display:flex;gap:6px;align-items:center;font-size:13px}
+.chat .chat-form textarea{min-height:0;height:26px;padding:7px 0;border:0;box-shadow:none;border-radius:0}
+.chat-flow{padding-top:48px}
+.chat-empty{margin:0 auto;padding:0}
+.chat-empty .avatar.big{width:44px;height:44px;font-size:15px}
+.chat-empty h2{font-size:1.4rem}
+.ideas{margin-top:8px}
