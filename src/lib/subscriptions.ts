@@ -13,7 +13,7 @@ type Due = { id: string; name: string; category: string; provider: string | null
 
 const when = (d: number) => d > 1 ? `dans ${d} jours` : d === 1 ? 'demain' : d === 0 ? 'aujourd’hui' : d === -1 ? 'hier (en retard)' : `il y a ${-d} jours (en retard)`
 
-/** Rappels quotidiens des abonnements : avant l'échéance (30, 15, 7, 3 jours et le jour même) puis tant qu'elle n'est pas réglée. Chaque rappel n'est envoyé qu'une fois. */
+/** Rappels quotidiens des abonnements : dès 7 jours avant l'échéance puis toutes les 48 h (J-7, J-5, J-3, J-1, J, J+2…) tant qu'elle n'est pas réglée. Chaque rappel n'est envoyé qu'une fois. */
 export async function runSubscriptionCron() {
   const token = accessToken(), db = publicClient(), c = await loadConfig()
   if (!token || !db || !c) return { sent: 0, reason: 'configuration incomplète' }

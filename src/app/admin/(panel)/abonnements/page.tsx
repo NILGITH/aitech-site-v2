@@ -31,7 +31,6 @@ function Form({ s, people, back }: { s?: Sub; people: Person[]; back: string }) 
       <label>Prochaine échéance<input type="date" name="next_due" required defaultValue={s?.next_due ?? ''} /></label>
       <label>Moyen de paiement<input name="payment_method" maxLength={80} defaultValue={s?.payment_method ?? ''} placeholder="Carte Visa, Mobile Money…" /></label>
       <label>Responsable du paiement<select name="owner_id" defaultValue={s?.owner_id ?? ''}><option value="">Aucun (direction et administration)</option>{people.map((p) => <option key={p.user_id} value={p.user_id}>{p.full_name || p.email}</option>)}</select></label>
-      <label>Rappels (jours avant l’échéance)<input name="remind_days" defaultValue={(s?.remind_days ?? [30, 15, 7, 3, 0]).join(', ')} /></label>
       <label className="wide">Notes<input name="notes" maxLength={1000} defaultValue={s?.notes ?? ''} placeholder="Ex. coupure si non payé sous 5 jours, contact support…" /></label>
       <label style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><input type="checkbox" name="auto_renew" defaultChecked={s?.auto_renew} style={{ width: 'auto', minHeight: 0 }} /> Renouvellement automatique</label>
       <button className="btn small" type="submit">{s ? 'Enregistrer les modifications' : 'Ajouter l’abonnement'}</button>
@@ -64,7 +63,7 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
   const chip = (s: Sub) => { const d = left(s.next_due); return d < 0 ? <span className="g-late">En retard de {-d} j</span> : d === 0 ? <span className="g-late">Aujourd’hui</span> : d <= 7 ? <span className="g-late" style={{ background: '#FFF4E0', color: '#8A5300' }}>Dans {d} j</span> : d <= 30 ? <span className="a-sub">Dans {d} jours</span> : null }
   return (
     <div className="stack">
-      <div className="a-head"><div><h1 className="h2">Abonnements</h1><p>Internet, messagerie, noms de domaine, serveurs, licences… Chaque échéance est suivie : des rappels partent par e-mail et WhatsApp (30, 15, 7 et 3 jours avant, le jour même, puis tant que ce n’est pas payé) et une tâche « Payer l’abonnement » arrive chez l’administration 7 jours avant.</p></div>
+      <div className="a-head"><div><h1 className="h2">Abonnements</h1><p>Internet, messagerie, noms de domaine, serveurs, licences… Chaque échéance est suivie : des rappels partent par e-mail et WhatsApp une semaine avant l’échéance, puis toutes les 48 h (le jour même et après) jusqu’au paiement et une tâche « Payer l’abonnement » arrive chez l’administration 7 jours avant.</p></div>
         <div className="qe-bar"><Link className="btn small ghost" href="/admin/compta">Comptabilité</Link></div></div>
       {ok && <p className="g-ok" role="status">{ok}</p>}
       {err && <p className="g-err" role="alert">{err}</p>}
@@ -120,7 +119,7 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
                       {s.status === 'actif' && <form action={setSubscriptionStatus}><input type="hidden" name="id" value={s.id} /><input type="hidden" name="back" value={back} /><input type="hidden" name="status" value="suspendu" /><button className="btn small ghost" type="submit">Suspendre les rappels</button></form>}
                       {s.status !== 'resilie' && <form action={setSubscriptionStatus}><input type="hidden" name="id" value={s.id} /><input type="hidden" name="back" value={back} /><input type="hidden" name="status" value="resilie" /><button className="btn small ghost" type="submit">Marquer comme résilié</button></form>}
                     </div>
-                    <p className="a-sub">Rappels : {s.remind_days.join(', ')} jours avant · responsable : {owner ? owner.full_name || owner.email : 'direction et administration'}{s.payment_method ? ` · moyen : ${s.payment_method}` : ''}{s.notes ? ` · ${s.notes}` : ''}</p>
+                    <p className="a-sub">Rappels : 7 jours avant puis toutes les 48 h · responsable : {owner ? owner.full_name || owner.email : 'direction et administration'}{s.payment_method ? ` · moyen : ${s.payment_method}` : ''}{s.notes ? ` · ${s.notes}` : ''}</p>
                     {mine.length > 0 && <ul className="g-hist">{mine.map((p) => <li key={p.id}>{day(p.paid_on)} · {amountText(p.amount, s.currency)} · {p.method || 'mode non précisé'}{p.reference ? ` · réf. ${p.reference}` : ''}</li>)}</ul>}
                     <details className="g-sec danger"><summary>Supprimer</summary><form action={deleteSubscription} className="g-mini"><input type="hidden" name="id" value={s.id} /><input type="hidden" name="back" value={back} /><PwField /><button className="btn small ghost" type="submit">Supprimer définitivement</button></form></details>
                   </div>

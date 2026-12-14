@@ -34,10 +34,10 @@ export default async function Members() {
         </section>
       )}
       <h2 className="h3" style={{ margin: 0 }}>Membres</h2>
-      <div className="a-card scroll"><table className="table"><tbody>
+      <div className="mb-grid">
         {all.map((m) => <MemberRow key={m.user_id} m={m} />)}
-        {all.length === 0 && <tr><td className="a-empty">Aucun membre.</td></tr>}
-      </tbody></table></div>
+      </div>
+      {all.length === 0 && <p className="a-empty">Aucun membre.</p>}
     </div>
   )
 }

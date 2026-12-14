@@ -27,32 +27,41 @@ export default function Chat({ ideas, conversationId, initial }: { ideas: string
       if (r.ok) router.refresh()
     })
   }
+  const grow = (el: HTMLTextAreaElement) => { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 200)}px` }
   return (
     <div className="chat">
       <div className="chat-flow" aria-live="polite">
-        {turns.length === 0 && (
-          <div className="chat-empty">
-            <h2 className="h3">Que puis-je faire pour vous ?</h2>
-            <p className="muted">Quelques idées pour commencer :</p>
-            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>{ideas.map((i) => <button key={i} type="button" className="btn small" onClick={() => send(i)} disabled={pending}>{i}</button>)}</div>
-          </div>
-        )}
-        {turns.map((t, i) => t.role === 'user'
-          ? <div key={i} className="chat-row me"><div className="bubble me" style={{ whiteSpace: 'pre-wrap' }}>{t.content}</div></div>
-          : <div key={i} className="chat-row"><span className="avatar" aria-hidden="true">IA</span>
-              <div className={`bubble ai${t.error ? ' err' : ''}`}>
-                <Rich content={t.content} />
-                {!t.error && <div className="bubble-foot"><CopyAll text={t.content} />{t.provider && <small className="muted">réponse de {t.provider}</small>}</div>}
-              </div></div>)}
-        {pending && <div className="chat-row"><span className="avatar" aria-hidden="true">IA</span><div className="bubble ai"><span className="dots" aria-label="L’IA réfléchit"><i /><i /><i /></span></div></div>}
-        <div ref={end} />
+        <div className="chat-col">
+          {turns.length === 0 && (
+            <div className="chat-empty">
+              <span className="avatar big" aria-hidden="true">IA</span>
+              <h2>Comment puis-je vous aider aujourd’hui ?</h2>
+              <p className="muted">Choisissez une idée ou écrivez votre demande ci-dessous.</p>
+              <div className="ideas">{ideas.map((i) => <button key={i} type="button" className="idea" onClick={() => send(i)} disabled={pending}>{i}</button>)}</div>
+            </div>
+          )}
+          {turns.map((t, i) => t.role === 'user'
+            ? <div key={i} className="chat-row me"><div className="bubble me" style={{ whiteSpace: 'pre-wrap' }}>{t.content}</div></div>
+            : <div key={i} className="chat-row"><span className="avatar" aria-hidden="true">IA</span>
+                <div className={`bubble ai${t.error ? ' err' : ''}`}>
+                  <Rich content={t.content} />
+                  {!t.error && <div className="bubble-foot"><CopyAll text={t.content} />{t.provider && <small className="muted">réponse de {t.provider}</small>}</div>}
+                </div></div>)}
+          {pending && <div className="chat-row"><span className="avatar" aria-hidden="true">IA</span><div className="bubble ai"><span className="dots" aria-label="L’IA réfléchit"><i /><i /><i /></span></div></div>}
+          <div ref={end} />
+        </div>
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); send(text) }} className="chat-form">
-        <label htmlFor="q" className="sr-only">Votre question</label>
-        <textarea id="q" rows={2} value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} placeholder="Écrivez votre question… (Entrée pour envoyer, Maj + Entrée pour aller à la ligne)"
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text) } }} />
-        <button className="btn" type="submit" disabled={pending || !text.trim()}>Envoyer</button>
-      </form>
+      <div className="chat-dock">
+        <form onSubmit={(e) => { e.preventDefault(); send(text) }} className="chat-form">
+          <label htmlFor="q" className="sr-only">Votre question</label>
+          <textarea id="q" rows={1} value={text} onChange={(e) => { setText(e.target.value); grow(e.target) }} maxLength={4000} placeholder="Posez votre question à l’assistant…"
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text) } }} />
+          <button className="send" type="submit" disabled={pending || !text.trim()} aria-label="Envoyer">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+          </button>
+        </form>
+        <p className="chat-note">Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Relisez toujours avant d’envoyer, ne collez ni mot de passe ni données de clients. 40 questions par jour.</p>
+      </div>
     </div>
   )
 }

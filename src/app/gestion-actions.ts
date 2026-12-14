@@ -176,7 +176,9 @@ export async function saveEmployee(f: FormData) {
   const id = str(f, 'id'), name = str(f, 'full_name')
   if (id) await pwd(a, f, `/admin/rh?edit=${id}`)
   if (!name) done(f, '/admin/rh', 'Indiquez le nom.')
-  const row = { full_name: name, job: str(f, 'job') || null, email: str(f, 'email') || null, phone: str(f, 'phone') || null, hired_on: date(f, 'hired_on'), salary: num(f, 'salary'), status: ['actif', 'absent', 'sorti'].includes(str(f, 'status')) ? str(f, 'status') : 'actif' }
+  const row = { full_name: name, job: str(f, 'job') || null, email: str(f, 'email') || null, phone: str(f, 'phone') || null, hired_on: date(f, 'hired_on'), salary: num(f, 'salary'), status: ['actif', 'absent', 'sorti'].includes(str(f, 'status')) ? str(f, 'status') : 'actif',
+    department: str(f, 'department').slice(0, 80) || null, contract_type: ['cdi', 'cdd', 'stage', 'prestataire', 'autre'].includes(str(f, 'contract_type')) ? str(f, 'contract_type') : null, contract_end: date(f, 'contract_end'),
+    birth_date: date(f, 'birth_date'), address: str(f, 'address').slice(0, 250) || null, emergency_name: str(f, 'emergency_name').slice(0, 120) || null, emergency_phone: str(f, 'emergency_phone').slice(0, 40) || null, cnps_number: str(f, 'cnps_number').slice(0, 40) || null, notes: str(f, 'notes').slice(0, 2000) || null }
   if (id) await db.from('hr_employees').update(row).eq('id', id); else await db.from('hr_employees').insert(row)
   done(f, '/admin/rh', id ? 'Employé mis à jour.' : 'Employé ajouté.')
 }

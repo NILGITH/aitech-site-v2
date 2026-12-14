@@ -3,6 +3,7 @@ import { isPoste } from '@/lib/tasks'
 import { aiConfigured, PROVIDERS } from '@/lib/ai'
 import { sessionClient } from '@/lib/supabase'
 import Chat from './Chat'
+import Shell from './Shell'
 import DeleteChat from './DeleteChat'
 import type { Turn } from '@/app/tasks-actions'
 
@@ -33,13 +34,17 @@ export default async function Assistant({ searchParams }: { searchParams: Promis
   const active = await aiConfigured()
   const ideas = Array.from(new Set(postes.flatMap((p) => IDEAS[p] ?? []))).slice(0, 6)
   if (ideas.length === 0) ideas.push('Aide-moi à rédiger mon rapport du soir', 'Rédige un e-mail professionnel de relance')
+  const names = PROVIDERS.filter((p) => active.includes(p.id)).map((p) => p.label)
   return (
-    <div className="stack" style={{ gap: 20 }}>
-      <div className="a-head"><div><h1 className="h2">Assistance IA</h1><p>Posez vos questions de travail : rédaction, préparation de rendez-vous, procédures, rapports. L’assistant connaît votre poste et vos tâches du jour. Il peut aussi écrire du code, dessiner des images et des pages web.</p>
-        <p className="muted">{active.length ? `IA actives, dans l’ordre d’utilisation : ${PROVIDERS.filter((p) => active.includes(p.id)).map((p) => p.label).join(', puis ')}. Si l’une atteint son quota, la suivante répond automatiquement.` : 'Aucune IA n’est encore activée : la direction doit saisir une clé dans Paramètres › Assistance IA.'}</p></div></div>
-      <details className="a-card" style={{ padding: 12 }}><summary><strong>Bien l’utiliser</strong></summary>
-        <ul><li>Donnez le contexte : client, secteur, objectif, délai.</li><li>Demandez un format : message WhatsApp de 5 lignes, tableau, liste d’étapes.</li><li>Relisez toujours avant d’envoyer : vérifiez les chiffres, les noms et les prix.</li><li>Ne collez jamais de mot de passe, de clé ni de données personnelles de clients.</li><li>Limite : 40 questions par jour et par personne.</li></ul></details>
-      <div className="chat-layout">
+    <div className="ai-page">
+      <header className="ai-head">
+        <div><h1 className="h2">Assistance IA</h1>
+          <p>Rédaction, préparation de rendez-vous, procédures, rapports, code et pages web. L’assistant connaît votre poste et vos tâches du jour.</p></div>
+        <div className="ai-chips" aria-label="État des IA">
+          {names.length ? names.map((n, k) => <span key={n} className="ai-chip on" title={k === 0 ? 'IA utilisée en premier' : 'Prend le relais si la précédente atteint son quota'}>{k + 1}. {n}</span>) : <span className="ai-chip">Aucune IA activée : saisissez une clé dans Paramètres › Assistance IA</span>}
+        </div>
+      </header>
+      <Shell hist={
         <div className="chat-hist" role="navigation" aria-label="Historique des discussions">
           <a className="btn small" href="/equipe/assistant">+ Nouvelle discussion</a>
           {list.length === 0 ? <p className="muted">Vos discussions seront conservées ici.</p> : (
@@ -48,9 +53,9 @@ export default async function Assistant({ searchParams }: { searchParams: Promis
                 <a href={`/equipe/assistant?c=${x.id}`}><span>{x.title}</span><small>{new Date(x.updated_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Africa/Abidjan' })}</small></a>
                 <DeleteChat id={x.id} current={x.id === current} />
               </li>))}</ul>)}
-        </div>
+        </div>}>
         <Chat key={current ?? 'new'} ideas={ideas} conversationId={current} initial={initial} />
-      </div>
+      </Shell>
     </div>
   )
 }
