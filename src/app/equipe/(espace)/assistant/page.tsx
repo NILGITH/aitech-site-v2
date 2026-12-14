@@ -1,7 +1,10 @@
 import { getAccess } from '@/lib/access'
 import { isPoste } from '@/lib/tasks'
 import { aiConfigured, PROVIDERS } from '@/lib/ai'
+import { sessionClient } from '@/lib/supabase'
 import Chat from './Chat'
+import DeleteChat from './DeleteChat'
+import type { Turn } from '@/app/tasks-actions'
 
 export const metadata = { title: 'Assistance IA' }
 const IDEAS: Record<string, string[]> = {
@@ -16,8 +19,16 @@ const IDEAS: Record<string, string[]> = {
   admin: ['Rédige un échéancier de relances J+7, J+15, J+30', 'Propose un modèle de tableau de bord financier mensuel'],
   cyber: ['Prépare un diagnostic cybersécurité flash en 10 questions', 'Résume les obligations d’une PME envers l’ARTCI en langage simple'],
 }
-export default async function Assistant() {
+export const dynamic = 'force-dynamic'
+export default async function Assistant({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
+  const { c } = await searchParams
   const a = (await getAccess())!
+  const db = (await sessionClient())!
+  const { data: convs } = await db.from('ai_conversations').select('id, title, updated_at').order('updated_at', { ascending: false }).limit(60)
+  const list = (convs ?? []) as { id: string; title: string; updated_at: string }[]
+  const current = c && list.some((x) => x.id === c) ? c : null
+  let initial: Turn[] = []
+  if (current) { const { data: m } = await db.from('ai_messages').select('role, content, provider').eq('conversation_id', current).order('created_at'); initial = ((m ?? []) as { role: 'user' | 'assistant'; content: string; provider: string | null }[]).map((x) => ({ role: x.role, content: x.content, provider: x.provider ?? undefined })) }
   const postes = (a.postes?.length ? a.postes : a.poste ? [a.poste] : []).filter(isPoste)
   const active = await aiConfigured()
   const ideas = Array.from(new Set(postes.flatMap((p) => IDEAS[p] ?? []))).slice(0, 6)
@@ -28,7 +39,18 @@ export default async function Assistant() {
         <p className="muted">{active.length ? `IA actives, dans l’ordre d’utilisation : ${PROVIDERS.filter((p) => active.includes(p.id)).map((p) => p.label).join(', puis ')}. Si l’une atteint son quota, la suivante répond automatiquement.` : 'Aucune IA n’est encore activée : la direction doit saisir une clé dans Paramètres › Assistance IA.'}</p></div></div>
       <details className="a-card" style={{ padding: 12 }}><summary><strong>Bien l’utiliser</strong></summary>
         <ul><li>Donnez le contexte : client, secteur, objectif, délai.</li><li>Demandez un format : message WhatsApp de 5 lignes, tableau, liste d’étapes.</li><li>Relisez toujours avant d’envoyer : vérifiez les chiffres, les noms et les prix.</li><li>Ne collez jamais de mot de passe, de clé ni de données personnelles de clients.</li><li>Limite : 40 questions par jour et par personne.</li></ul></details>
-      <Chat ideas={ideas} />
+      <div className="chat-layout">
+        <aside className="chat-hist" aria-label="Historique des discussions">
+          <a className="btn small" href="/equipe/assistant">+ Nouvelle discussion</a>
+          {list.length === 0 ? <p className="muted">Vos discussions seront conservées ici.</p> : (
+            <ul>{list.map((x) => (
+              <li key={x.id} className={x.id === current ? 'on' : ''}>
+                <a href={`/equipe/assistant?c=${x.id}`}><span>{x.title}</span><small>{new Date(x.updated_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Africa/Abidjan' })}</small></a>
+                <DeleteChat id={x.id} current={x.id === current} />
+              </li>))}</ul>)}
+        </aside>
+        <Chat key={current ?? 'new'} ideas={ideas} conversationId={current} initial={initial} />
+      </div>
     </div>
   )
 }

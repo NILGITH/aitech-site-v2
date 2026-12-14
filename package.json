@@ -19,7 +19,9 @@
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "read-excel-file": "^9.3.26"
+    "react-markdown": "^10.1.0",
+    "read-excel-file": "^9.3.26",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@types/mailparser": "^3.9.0",

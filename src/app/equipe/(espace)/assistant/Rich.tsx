@@ -1,5 +1,7 @@
 'use client'
 import { useState } from 'react'
+import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 
 type Part = { kind: 'text' | 'code'; lang: string; body: string }
 function split(src: string): Part[] {
@@ -44,9 +46,9 @@ function Html({ code }: { code: string }) {
     {view ? <iframe title="Aperçu" sandbox="allow-scripts" srcDoc={code} style={{ width: '100%', height: 360, border: '1px solid #e1e7f0', borderRadius: 8, background: '#fff' }} /> : <Code lang="html" body={code} />}</div>)
 }
 
-/** Réponse de l’IA : texte, blocs de code avec bouton Copier, images SVG et pages HTML avec aperçu. */
+/** Réponse de l’IA : texte mis en forme (Markdown), blocs de code avec bouton Copier, images SVG et pages HTML avec aperçu. */
 export default function Rich({ content }: { content: string }) {
-  return <>{split(content).map((p, i) => p.kind === 'text' ? <span key={i} style={{ whiteSpace: 'pre-wrap' }}>{p.body}</span>
+  return <>{split(content).map((p, i) => p.kind === 'text' ? <div key={i} className="md"><Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>, table: ({ children }) => <div className="scroll"><table>{children}</table></div> }}>{p.body}</Markdown></div>
     : p.lang === 'svg' && /<svg[\s>]/i.test(p.body) && /<\/svg>/i.test(p.body) ? <Svg key={i} code={p.body} />
     : p.lang === 'html' && /<\/(html|body|div|svg)>/i.test(p.body) ? <Html key={i} code={p.body} />
     : <Code key={i} lang={p.lang} body={p.body} />)}</>
