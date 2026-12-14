@@ -48,7 +48,7 @@ const GROUPS: Group[] = [
     { href: '/equipe/rapports', label: 'Rapports', perm: 'taches' },
     { href: '/equipe/importer', label: 'Importer des tâches', perm: 'taches' },
     { href: '/equipe/projets', label: 'Projets de développement', perm: 'taches' },
-    { href: '/equipe/assistant', label: 'Assistant Claude', perm: 'taches' },
+    { href: '/equipe/assistant', label: 'Assistance IA', perm: 'taches' },
   ] },
   { title: 'Pilotage de l’équipe', color: '#FFB84D', items: [
     { href: '/admin/taches', label: 'Suivi de l’équipe', perm: 'taches_equipe', primary: true },
@@ -72,7 +72,7 @@ const GROUPS: Group[] = [
     { href: '/admin/parametres/echeances', label: 'Paiement en plusieurs fois', perm: 'parametres' },
     { href: '/admin/parametres/notifications', label: 'Notifications', perm: 'parametres' },
     { href: '/admin/parametres/cachet', label: 'Cachet des documents', perm: 'parametres' },
-    { href: '/admin/parametres/assistant', label: 'Assistant IA (clés)', perm: 'parametres' },
+    { href: '/admin/parametres/assistant', label: 'Assistance IA (clés)', perm: 'parametres' },
     { href: '/admin/parametres/cles', label: 'Clés et sécurité', perm: 'parametres' },
   ] },
 ]

@@ -7,7 +7,7 @@ import { sessionClient } from '@/lib/supabase'
 import { can, getAccess, type Perm } from '@/lib/access'
 import { encrypt, encryptionReady } from '@/lib/payment'
 import { loadConfig, sendEmail, sendWhatsApp } from '@/lib/notify'
-import { aiComplete, aiConfigured } from '@/lib/ai'
+import { aiComplete, aiConfigured, PROVIDERS } from '@/lib/ai'
 import { SITE_URL } from '@/lib/site'
 import { ACTION_STATUS, isPoste, POSTES, postesLabel, today, type Status } from '@/lib/tasks'
 import type { FormState } from '@/app/actions'
@@ -314,7 +314,7 @@ export async function emailReport(f: FormData) {
   revalidatePath('/equipe/rapports')
 }
 
-// ---------- Assistant Claude intégré
+// ---------- Assistance IA intégrée
 /** Réglages de l'assistant : la clé API Anthropic est saisie par la direction, chiffrée en base, jamais renvoyée au navigateur. */
 export async function saveAssistantSettings(_: FormState, f: FormData): Promise<FormState> {
   const { db } = await need('parametres')
@@ -339,13 +339,13 @@ export async function saveAssistantSettings(_: FormState, f: FormData): Promise<
   return { ok: true, message: 'Réglages enregistrés.' }
 }
 
-export type Turn = { role: 'user' | 'assistant'; content: string }
-/** Pose une question à Claude avec le contexte de la personne (postes, tâches du jour). 40 questions par jour et par personne. */
-export async function askClaude(history: Turn[], question: string): Promise<{ ok: boolean; answer: string }> {
+export type Turn = { role: 'user' | 'assistant'; content: string; provider?: string }
+/** Pose une question à l'IA (Claude, puis Gemini, DeepSeek, ChatGPT en relais) avec le contexte de la personne. 40 questions par jour et par personne. */
+export async function askAssistant(history: Turn[], question: string): Promise<{ ok: boolean; answer: string; provider?: string }> {
   const { a, db } = await need('taches')
   const q = question.trim().slice(0, 4000)
   if (!q) return { ok: false, answer: 'Écrivez votre question.' }
-  if (!(await aiConfigured()).length) return { ok: false, answer: "L'assistant n'est pas encore activé : la direction doit saisir au moins une clé IA dans Paramètres > Assistant IA." }
+  if (!(await aiConfigured()).length) return { ok: false, answer: "L'assistant n'est pas encore activé : la direction doit saisir au moins une clé IA dans Paramètres › Assistance IA." }
   const { data: allowed } = await db.rpc('ai_hit', { p_limit: 40 })
   if (!allowed) return { ok: false, answer: 'Limite de 40 questions par jour atteinte. Réessayez demain.' }
   const day = today()
@@ -359,5 +359,6 @@ Code : mets toujours le code dans des blocs \`\`\`langage (l'interface ajoute un
 Ne demande jamais de mots de passe ni de clés, et ne demande pas de données personnelles de clients. Si une information manque, dis-le au lieu de l'inventer.`
   const msgs = [...history.slice(-10).map((t) => ({ role: t.role, content: t.content.slice(0, 4000) })), { role: 'user' as const, content: q }]
   const r = await aiComplete({ system, messages: msgs, maxTokens: 6000 })
-  return { ok: r.ok, answer: r.ok ? r.text : r.message }
+  const label = PROVIDERS.find((x) => x.id === r.provider)?.label
+  return { ok: r.ok, answer: r.ok ? r.text : r.message, provider: label }
 }

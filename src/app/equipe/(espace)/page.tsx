@@ -7,13 +7,16 @@ import TaskRow from '@/components/TaskRow'
 import Trend, { type TrendPoint } from '@/components/Trend'
 import ReportForm from './ReportForm'
 import AddTask from './AddTask'
+import Hub from './Hub'
+import { msConfigured } from '@/lib/ms'
 
 type Prio = { phase: number; label: string | null; priority: string; tasks: string | null; expected: string | null }
 type Ind = { freq: string; label: string; target: string | null }
 type Ritual = { id: string; title: string; when_text: string | null; who: string | null; agenda: string | null; days: string | null }
 type Goal = { id: string; label: string; v0: number; v30: number; v90: number; v200: number; v2027: number; actual: number }
 
-export default async function Space() {
+export default async function Space({ searchParams }: { searchParams: Promise<{ ms?: string }> }) {
+  const { ms } = await searchParams
   const a = (await getAccess())!
   const db = (await sessionClient())!
   const day = today()
@@ -30,6 +33,7 @@ export default async function Space() {
     db.from('task_instances').select('day, status, optional').eq('user_id', a.user_id).gte('day', from).lt('day', day),
     db.from('task_reports').select('*').eq('user_id', a.user_id).gte('day', from).lt('day', day).order('day', { ascending: false }),
   ])
+  const { data: mailAcc } = await db.from('mail_accounts').select('email, host, provider, last_sync').maybeSingle()
   const sc = dayScore(d.tasks, d.report, d.metrics, phase)
   const dow = isoDow(day)
   const todayRituals = ((rituals ?? []) as Ritual[]).filter((r) => r.days?.split(',').map(Number).includes(dow))
@@ -130,6 +134,12 @@ export default async function Space() {
           <ul className="tk-list">{d.tasks.map((t: Task) => <TaskRow key={t.id} t={t} today={day} />)}</ul>
         )}
         <AddTask />
+      </section>
+
+      <section className="tk-sec" id="importer" aria-label="Importer ou générer des tâches">
+        <h2 className="h3">Importer ou générer des tâches</h2>
+        <p className="muted">Depuis un fichier Excel, un document ou un e-mail analysé par l’IA, ou votre boîte Outlook. Rien n’est créé sans votre validation.</p>
+        <Hub account={mailAcc ?? null} msReady={msConfigured()} msStatus={ms} />
       </section>
 
       {poste && dow <= 5 && (

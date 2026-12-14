@@ -65,10 +65,10 @@ export async function addProjectTasks(projectId: string, tasks: ProjTask[]): Pro
   return { ok: true, message: `${data} tâche(s) créée(s) et ajoutée(s) aux journées des responsables.` }
 }
 
-/** Demande à Claude de lister les tâches d'un cahier des charges (PDF ou Word). Rien n'est créé avant validation par le développeur. */
+/** Demande à l’IA de lister les tâches d'un cahier des charges (PDF ou Word). Rien n'est créé avant validation par le développeur. */
 export async function extractTasks(fileId: string): Promise<{ ok: boolean; message: string; tasks?: ProjTask[] }> {
   const { db } = await ctx()
-  if (!(await aiConfigured()).length) return { ok: false, message: "L'IA n'est pas activée : la direction doit saisir au moins une clé dans Paramètres > Assistant IA." }
+  if (!(await aiConfigured()).length) return { ok: false, message: "L'IA n'est pas activée : la direction doit saisir au moins une clé dans Paramètres › Assistance IA." }
   const { data: f } = await db.from('dev_project_files').select('path, name, project_id').eq('id', fileId).single()
   if (!f) return { ok: false, message: 'Fichier introuvable.' }
   const { data: blob } = await db.storage.from('projets').download(f.path)

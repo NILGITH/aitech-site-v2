@@ -17,15 +17,15 @@ function Svg({ code }: { code: string }) {
       const w = img.naturalWidth || 1200, h = img.naturalHeight || 800, k = Math.min(3, 2400 / Math.max(w, h))
       const c = document.createElement('canvas'); c.width = w * k; c.height = h * k
       const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height)
-      c.toBlob((b) => b && save('image-claude.png', b))
+      c.toBlob((b) => b && save('image-ia.png', b))
     }; img.src = url
   }
   return (<div>
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img src={url} alt="Image générée par Claude" style={{ maxWidth: '100%', background: '#fff', border: '1px solid #e1e7f0', borderRadius: 8 }} />
+    <img src={url} alt="Image générée par l’IA" style={{ maxWidth: '100%', background: '#fff', border: '1px solid #e1e7f0', borderRadius: 8 }} />
     <div className="row" style={{ gap: 8, marginTop: 6 }}>
       <button type="button" className="btn small" onClick={png}>Télécharger en PNG</button>
-      <button type="button" className="btn small dark" onClick={() => save('image-claude.svg', new Blob([code], { type: 'image/svg+xml' }))}>Télécharger en SVG</button>
+      <button type="button" className="btn small dark" onClick={() => save('image-ia.svg', new Blob([code], { type: 'image/svg+xml' }))}>Télécharger en SVG</button>
     </div></div>)
 }
 function Code({ lang, body }: { lang: string; body: string }) {
@@ -40,11 +40,11 @@ function Html({ code }: { code: string }) {
   const [view, setView] = useState(true)
   return (<div>
     <div className="row" style={{ gap: 8, marginBottom: 6 }}><button type="button" className="btn small" onClick={() => setView(true)}>Aperçu</button><button type="button" className="btn small dark" onClick={() => setView(false)}>Code</button>
-      <button type="button" className="btn small dark" onClick={() => save('page-claude.html', new Blob([code], { type: 'text/html' }))}>Télécharger</button></div>
+      <button type="button" className="btn small dark" onClick={() => save('page-ia.html', new Blob([code], { type: 'text/html' }))}>Télécharger</button></div>
     {view ? <iframe title="Aperçu" sandbox="allow-scripts" srcDoc={code} style={{ width: '100%', height: 360, border: '1px solid #e1e7f0', borderRadius: 8, background: '#fff' }} /> : <Code lang="html" body={code} />}</div>)
 }
 
-/** Réponse de Claude : texte, blocs de code avec bouton Copier, images SVG et pages HTML avec aperçu. */
+/** Réponse de l’IA : texte, blocs de code avec bouton Copier, images SVG et pages HTML avec aperçu. */
 export default function Rich({ content }: { content: string }) {
   return <>{split(content).map((p, i) => p.kind === 'text' ? <span key={i} style={{ whiteSpace: 'pre-wrap' }}>{p.body}</span>
     : p.lang === 'svg' && /<svg[\s>]/i.test(p.body) && /<\/svg>/i.test(p.body) ? <Svg key={i} code={p.body} />

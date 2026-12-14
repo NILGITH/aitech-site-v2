@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   poweredByHeader: false,
   serverExternalPackages: ["imapflow", "mailparser"],
+  // Dépôt de documents (cahier des charges, e-mail .eml) analysés par l'IA : 4 Mo, la limite de Vercel pour une requête est de 4,5 Mo.
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

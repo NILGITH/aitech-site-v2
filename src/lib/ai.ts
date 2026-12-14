@@ -4,7 +4,7 @@ import { loadConfig } from './notify'
 /**
  * Routeur IA : Claude d'abord, puis Gemini, DeepSeek et ChatGPT.
  * Quand un fournisseur n'a plus de quota, refuse la clé ou tombe en panne, le suivant prend le relais automatiquement.
- * Les clés viennent de Paramètres > Assistant IA (chiffrées en base) ou des variables d'environnement Vercel
+ * Les clés viennent de Paramètres › Assistance IA (chiffrées en base) ou des variables d'environnement Vercel
  * ANTHROPIC_API_KEY, GEMINI_API_KEY, DEEPSEEK_API_KEY, OPENAI_API_KEY.
  */
 export type Provider = 'claude' | 'gemini' | 'deepseek' | 'openai'
@@ -73,7 +73,7 @@ export async function aiComplete(req: AiReq): Promise<AiRes> {
     } catch (e) { tried.push({ provider: id, reason: e instanceof Skip ? e.message : 'injoignable' }) }
   }
   const any = PROVIDERS.some((p) => k[p.id])
-  return { ok: false, text: '', tried, message: any ? "Aucune IA n'a pu répondre (quota atteint ou service indisponible sur toutes les clés). Réessayez plus tard." : "Aucune IA n'est activée : la direction doit saisir au moins une clé dans Paramètres › Assistant IA." }
+  return { ok: false, text: '', tried, message: any ? "Aucune IA n'a pu répondre (quota atteint ou service indisponible sur toutes les clés). Réessayez plus tard." : "Aucune IA n'est activée : la direction doit saisir au moins une clé dans Paramètres › Assistance IA." }
 }
 
 /** Extrait le premier tableau ou objet JSON d'une réponse. */

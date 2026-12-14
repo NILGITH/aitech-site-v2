@@ -77,7 +77,7 @@ export default function Tools({ projectId, files, people, boss }: { projectId: s
   }
 
   async function analyse(id: string) {
-    setBusy(true); setMsg({ text: 'Claude lit le cahier des charges… (jusqu’à une minute)' })
+    setBusy(true); setMsg({ text: 'L’IA lit le cahier des charges… (jusqu’à une minute)' })
     const r = await extractTasks(id); setBusy(false)
     setMsg({ text: r.message, err: !r.ok }); if (r.tasks) setDraft(r.tasks)
   }
@@ -95,7 +95,7 @@ export default function Tools({ projectId, files, people, boss }: { projectId: s
         <ul>{files.map((f) => (
           <li key={f.id}>{f.name} <small>({f.kind})</small>{' '}
             <button type="button" className="btn small dark" onClick={() => open(f.id)}>Ouvrir</button>{' '}
-            {f.kind === 'cahier' && <button type="button" className="btn small" disabled={busy} onClick={() => analyse(f.id)}>Extraire les tâches avec Claude</button>}</li>))}
+            {f.kind === 'cahier' && <button type="button" className="btn small" disabled={busy} onClick={() => analyse(f.id)}>Extraire les tâches avec l’IA</button>}</li>))}
           {!files.length && <li>Aucun fichier. Déposez le cahier des charges (PDF ou Word).</li>}</ul>
         <div className="field"><label htmlFor="up1">Ajouter le cahier des charges (PDF ou Word)</label><input id="up1" type="file" accept=".pdf,.docx,.doc,.txt,.md" disabled={busy} onChange={(e) => upload(e, 'cahier')} /></div>
       </div>

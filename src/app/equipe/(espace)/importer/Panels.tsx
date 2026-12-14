@@ -1,7 +1,7 @@
 'use client'
 import { useActionState, useState } from 'react'
 import { readSheet } from 'read-excel-file/browser'
-import { connectMail, disconnectMail, importMyTasks, readMail, type Proposal, type Row } from '@/app/import-actions'
+import { aiTasksFromInput, connectMail, disconnectMail, importMyTasks, readMail, type Proposal, type Row } from '@/app/import-actions'
 import type { FormState } from '@/app/actions'
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim()
@@ -66,6 +66,39 @@ export function ImportFile() {
   )
 }
 
+export function AiDocPanel() {
+  const [text, setText] = useState(''); const [file, setFile] = useState<File | null>(null)
+  const [items, setItems] = useState<Proposal[]>([]); const [sel, setSel] = useState<Record<string, boolean>>({})
+  const [msg, setMsg] = useState<{ t: string; err?: boolean }>({ t: '' }); const [busy, setBusy] = useState(false)
+  async function run() {
+    if (file && file.size > 3.8 * 1024 * 1024) return setMsg({ t: 'Fichier trop lourd (3,8 Mo maximum).', err: true })
+    setBusy(true); setMsg({ t: 'L’IA lit le contenu… (jusqu’à une minute)' })
+    const fd = new FormData(); fd.set('text', text); if (file) fd.set('file', file)
+    const r = await aiTasksFromInput(fd); setBusy(false); setMsg({ t: r.message, err: !r.ok })
+    const it = r.items ?? []; setItems(it); setSel(Object.fromEntries(it.map((x) => [x.uid, true])))
+  }
+  const upd = (i: number, k: 'title' | 'due', v: string) => setItems((d) => d.map((t, j) => (j === i ? { ...t, [k]: v } : t)))
+  async function add() {
+    setBusy(true); const r = await importMyTasks(items.filter((x) => sel[x.uid]).map((x) => ({ title: x.title, detail: x.detail, due: x.due })))
+    setBusy(false); setMsg({ t: r.message, err: !r.ok }); if (r.ok) { setItems([]); setText(''); setFile(null) }
+  }
+  return (
+    <section className="a-card" style={{ padding: 14 }}>
+      <h2 className="h3">Générer des tâches avec l’IA à partir d’un document ou d’un e-mail</h2>
+      <p className="muted">Aucune configuration : collez le texte d’un e-mail Outlook, d’un compte rendu ou d’un cahier des charges, ou déposez un document (PDF, Word, e-mail .eml, texte). L’IA propose des tâches ; rien n’est créé sans votre validation et le contenu n’est pas conservé.</p>
+      <div className="field"><label htmlFor="ai-text">Texte à analyser</label><textarea id="ai-text" rows={6} value={text} onChange={(e) => setText(e.target.value)} maxLength={60000} placeholder="Collez ici un e-mail, un compte rendu de réunion, une demande client…" disabled={busy} /></div>
+      <div className="field"><label htmlFor="ai-file">ou un document (PDF, .docx, .eml, .txt — 3,8 Mo maximum)</label><input id="ai-file" type="file" accept=".pdf,.docx,.eml,.txt,.md,.html,.csv" disabled={busy} onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
+      <button type="button" className="btn" disabled={busy || (!file && text.trim().length < 15)} onClick={run}>Générer les tâches avec l’IA</button>
+      {msg.t && <p role="status" className={`notice${msg.err ? ' err' : ''}`}>{msg.t}</p>}
+      {items.length > 0 && (<><div className="scroll"><table className="a-table"><thead><tr><th /><th>Tâche proposée</th><th>Échéance</th></tr></thead><tbody>
+        {items.map((x, i) => (<tr key={x.uid}><td><input type="checkbox" checked={!!sel[x.uid]} onChange={(e) => setSel((s) => ({ ...s, [x.uid]: e.target.checked }))} aria-label="Retenir" /></td>
+          <td><input value={x.title} onChange={(e) => upd(i, 'title', e.target.value)} style={{ width: '100%', minWidth: 240 }} aria-label="Tâche" /><br /><small>{x.detail}</small></td>
+          <td><input type="date" value={x.due} onChange={(e) => upd(i, 'due', e.target.value)} aria-label="Échéance" /></td></tr>))}
+      </tbody></table></div><button type="button" className="btn" disabled={busy} onClick={add} style={{ marginTop: 10 }}>Ajouter les tâches cochées à ma journée</button></>)}
+    </section>
+  )
+}
+
 const init: FormState = { ok: false, message: '' }
 export function MailPanel({ account, msReady, msStatus }: { account: { email: string; host: string; provider: string; last_sync: string | null } | null; msReady: boolean; msStatus?: string }) {
   const [res, action, pending] = useActionState(connectMail, init)
@@ -83,7 +116,7 @@ export function MailPanel({ account, msReady, msStatus }: { account: { email: st
       {account ? (
         <>
           <p>Boîte connectée : <strong>{account.email}</strong> ({account.provider === 'microsoft' ? 'Microsoft 365' : account.host}){account.last_sync ? ` · dernière lecture ${new Date(account.last_sync).toLocaleString('fr-FR', { timeZone: 'Africa/Abidjan' })}` : ''}</p>
-          <p className="muted">Claude lit vos e-mails des 7 derniers jours, ne garde que ceux qui demandent une action et vous propose des tâches. Rien n’est créé sans votre validation. Vos e-mails ne sont pas conservés.</p>
+          <p className="muted">L’IA lit vos e-mails des 7 derniers jours, ne garde que ceux qui demandent une action et vous propose des tâches. Rien n’est créé sans votre validation. Vos e-mails ne sont pas conservés.</p>
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="btn" disabled={busy} onClick={read}>Lire mes e-mails et proposer des tâches</button>
             <form action={disconnectMail}><button className="btn small dark" type="submit">Déconnecter la boîte</button></form>
@@ -99,7 +132,7 @@ export function MailPanel({ account, msReady, msStatus }: { account: { email: st
       ) : (
         <div className="stack" style={{ gap: 12 }}>
           {msStatus && <p role="status" className={`notice${msStatus === 'ok' ? '' : ' err'}`}>{({ ok: 'Compte Microsoft connecté.', refuse: 'Connexion Microsoft refusée ou expirée. Réessayez.', echec: 'La connexion Microsoft a échoué. Réessayez ou prévenez la direction.', 'non-configure': 'La connexion Microsoft n’est pas encore configurée par la direction.' } as Record<string, string>)[msStatus] ?? ''}</p>}
-          <p><a className={`btn${msReady ? '' : ' small dark'}`} href="/api/ms/connect" aria-disabled={!msReady}>Se connecter avec mon compte Microsoft (Outlook / Microsoft 365)</a>{!msReady && <span className="muted"> · à activer par la direction (voir Paramètres › Assistant IA)</span>}</p>
+          <p><a className={`btn${msReady ? '' : ' small dark'}`} href="/api/ms/connect" aria-disabled={!msReady}>Se connecter avec mon compte Microsoft (Outlook / Microsoft 365)</a>{!msReady && <span className="muted"> · à activer par la direction (voir Paramètres › Assistance IA)</span>}</p>
           <details><summary>Autre messagerie (Gmail, etc.) : connexion IMAP</summary>
         <form action={action} className="tk-form" style={{ border: 0, maxWidth: 560 }}>
           <p>Connectez votre boîte par IMAP avec un <strong>mot de passe d’application</strong> (Gmail : Compte Google › Sécurité › Mots de passe d’application ; Outlook/Microsoft 365 : mot de passe d’application ou IMAP activé). Il est chiffré et jamais affiché.</p>

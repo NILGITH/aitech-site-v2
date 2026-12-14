@@ -24,6 +24,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         <NavGroup title="Ma journée" color="#4ADE80" hrefs={[]} exclusive>
           <a href="/equipe#tableau">Tableau de bord</a>
           <a href="/equipe#taches">Mes tâches</a>
+          <a href="/equipe#importer">Importer des tâches</a>
           <a href="/equipe#rapport">Rapport du soir</a>
           <a href="/equipe#chiffres">Mes chiffres</a>
         </NavGroup>
@@ -32,7 +33,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
           <NavLink href="/equipe/rapports">Rapports</NavLink>
           <NavLink href="/equipe/importer">Importer des tâches</NavLink>
           <NavLink href="/equipe/projets">Projets de développement</NavLink>
-          <NavLink href="/equipe/assistant">Assistant Claude</NavLink>
+          <NavLink href="/equipe/assistant">Assistance IA</NavLink>
         </NavGroup>
         <NavGroup title="Repères" color="#FFB84D" hrefs={[]} exclusive>
           <a href="/equipe#phase">Priorités de la phase</a>
