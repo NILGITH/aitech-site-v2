@@ -35,6 +35,8 @@ const GROUPS: Group[] = [
   { title: 'Infogérance', color: '#5EEAD4', open: true, items: [
     { href: '/admin/infogerance', label: 'Tickets clients', perm: 'infogerance', primary: true },
     { href: '/admin/infogerance/clients', label: 'Clients et liens d’accès', perm: 'infogerance_admin' },
+    { href: '/admin/infogerance/suivi', label: 'Suivi récurrent', perm: 'infogerance' },
+    { href: '/admin/infogerance/options', label: 'Options et sous-options', perm: 'infogerance_admin' },
     { href: '/admin/infogerance/rapports', label: 'Rapports', perm: 'infogerance' },
   ] },
   { title: 'Catalogue', color: '#B58CFF', items: [

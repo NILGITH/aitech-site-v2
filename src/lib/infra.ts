@@ -22,6 +22,7 @@ export const KIND_HINT: Record<string, string> = {
 export const PRIORITIES: Record<string, string> = { basse: 'Basse', normale: 'Normale', haute: 'Haute', urgente: 'Urgente' }
 export const STATUS: Record<string, string> = { ouvert: 'Ouvert', assigne: 'Assigné', en_cours: 'En cours', en_attente: 'En attente du client', resolu: 'Résolu', cloture: 'Clôturé' }
 export const STATUS_TONE: Record<string, string> = { ouvert: 'warn', assigne: 'info', en_cours: 'info', en_attente: 'warn', resolu: 'ok', cloture: 'ok' }
+export const FREQ: Record<string, string> = { hebdo: 'Chaque semaine', mensuel: 'Chaque mois', trimestriel: 'Chaque trimestre', semestriel: 'Chaque semestre', annuel: 'Chaque année' }
 export const RESERVED_SLUGS = ['ticket', 'admin', 'api', 'connexion']
 
 export const COOKIE = 'infra_session'
