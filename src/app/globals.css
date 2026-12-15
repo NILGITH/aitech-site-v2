@@ -1189,10 +1189,10 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
 .pcard:hover .price{transform:scale(1.04);transform-origin:left}
 
 /* Bouton panier flottant */
-.cart-fab{position:fixed;right:20px;bottom:20px;z-index:60;display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 22px;border-radius:999px;background:var(--azure-ink);color:#fff;font:700 16px Urbanist,sans-serif;text-decoration:none;box-shadow:0 12px 34px rgba(11,37,69,.4);animation:fabbump .5s ease;transition:transform .2s ease}
+.cart-fab{position:fixed;left:20px;bottom:20px;z-index:60;display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 22px;border-radius:999px;background:var(--azure-ink);color:#fff;font:700 16px Urbanist,sans-serif;text-decoration:none;box-shadow:0 12px 34px rgba(11,37,69,.4);animation:fabbump .5s ease;transition:transform .2s ease}
 .cart-fab:hover{transform:translateY(-3px)}
 .cart-fab.has{background:var(--azure);color:var(--azure-ink)}
-.cart-count{position:absolute;top:-8px;right:-4px;min-width:26px;height:26px;border-radius:50%;background:var(--coral);color:#fff;font-size:14px;display:grid;place-items:center}
+.cart-count{position:absolute;top:-8px;right:-6px;min-width:26px;height:26px;border-radius:50%;background:var(--coral);color:#fff;font-size:14px;display:grid;place-items:center}
 @keyframes fabbump{0%{transform:scale(.9)}50%{transform:scale(1.12)}100%{transform:scale(1)}}
 
 /* Page panier */
