@@ -243,3 +243,19 @@ export async function deleteClient(f: FormData) {
   revalidatePath('/assistance', 'layout')
   return done('/admin/infogerance/clients', `Entreprise « ${c.name} » supprimée définitivement.`)
 }
+
+export async function ticketToTask(f: FormData) {
+  const { admin } = await requireInfra()
+  const id = clean(f.get('id'), 40), to = `/admin/infogerance/${id}`
+  const { db, t } = await load(id)
+  if (!t) return done('/admin/infogerance', 'Ticket introuvable.', true)
+  const day = clean(f.get('day'), 10), due = clean(f.get('due'), 10)
+  const ok = (v: string) => !v || /^\d{4}-\d{2}-\d{2}$/.test(v)
+  if (!ok(day) || !ok(due)) return done(to, 'Date invalide.', true)
+  const who = admin ? clean(f.get('who'), 40) : ''
+  const { data, error } = await db.rpc('infra_ticket_task', { p_ticket: id, p_user: /^[0-9a-f-]{36}$/i.test(who) ? who : null, p_day: day || null, p_due: due || null })
+  const msg: Record<string, string> = { clos: 'Ce ticket est déjà résolu ou clôturé.', personne: 'Cette personne n’a pas d’espace de travail.', date: 'Date trop lointaine.', ticket: 'Ticket introuvable.' }
+  if (error || !['ok', 'maj'].includes(String(data))) return done(to, msg[String(data)] ?? 'Conversion impossible.', true)
+  revalidatePath('/equipe')
+  return done(to, data === 'maj' ? 'La tâche existait déjà : ses dates sont mises à jour.' : 'Ticket converti en tâche. Elle apparaît dans l’agenda de « Mon espace ».')
+}

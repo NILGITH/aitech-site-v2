@@ -4,7 +4,7 @@ import { sessionClient } from '@/lib/supabase'
 import { KINDS, PRIORITIES, STATUS, STATUS_TONE, dt, duration, stLabel, ticketPath, getKinds } from '@/lib/infra'
 import { ChatLog, Composer, type ChatEvent } from '@/components/infra/Chat'
 import { requireInfra, TICKET_COLS, type AdminEvent, type AdminTicket, type Tech } from '@/lib/infra-admin'
-import { assignTicket, changeStatus, replyTicket } from '@/app/infra-admin-actions'
+import { assignTicket, changeStatus, replyTicket, ticketToTask } from '@/app/infra-admin-actions'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Ticket' }
@@ -59,6 +59,14 @@ export default async function Ticket({ params, searchParams }: { params: Promise
               <button className="btn small" type="submit">Assigner et prévenir</button>
             </form>
           )}
+          <form action={ticketToTask} className="a-card g-box g-form" style={{ gridTemplateColumns: '1fr' }}>
+            <input type="hidden" name="id" value={id} />
+            <strong>Convertir en tâche</strong>
+            {admin && <label>Pour<select name="who" defaultValue=""><option value="">Moi</option>{list.map((x) => <option key={x.user_id} value={x.user_id}>{x.full_name}</option>)}</select></label>}
+            <label>Jour de réalisation<input type="date" name="day" /></label>
+            <label>Échéance<input type="date" name="due" /></label>
+            <button className="btn small" type="submit">Créer la tâche</button>
+          </form>
           <form action={changeStatus} className="a-card g-box g-form" style={{ gridTemplateColumns: '1fr' }}>
             <input type="hidden" name="id" value={id} />
             <strong>Changer le statut</strong>
