@@ -1162,3 +1162,74 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
 @keyframes popfade{from{opacity:0}to{opacity:1}}
 @keyframes poppop{from{opacity:0;transform:scale(.85) translateY(12px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.popup-back,.popup{animation:none}}
+
+/* Boutique : vitrine animée */
+.shop-bar{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center;justify-content:space-between}
+.shop-chips{display:flex;flex-wrap:wrap;gap:10px}
+.shop-chips .chip{min-height:44px;transition:transform .2s ease,background .2s ease}
+.shop-chips .chip:hover{transform:translateY(-2px)}
+.shop-tools{display:flex;flex-wrap:wrap;gap:10px}
+.shop-tools input,.shop-tools select{min-height:44px;border:2px solid var(--line);border-radius:999px;padding:0 18px;font:600 16px Urbanist,sans-serif;background:#fff;color:var(--ink)}
+.shop-tools input:focus,.shop-tools select:focus{outline:3px solid var(--azure);outline-offset:1px;border-color:var(--azure)}
+.pcard{opacity:0;transform:translateY(24px) scale(.97);animation:cardin .6s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(var(--i,0) * 70ms);transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s ease}
+.pcard:hover{transform:translateY(-8px);box-shadow:0 22px 50px rgba(11,37,69,.18)}
+@keyframes cardin{to{opacity:1;transform:none}}
+.pcard .product-media{aspect-ratio:4/3}
+.pcard .product-img{position:absolute;inset:0;height:100%;aspect-ratio:auto}
+.pcard .product-img.alt{opacity:0;transition:opacity .45s ease}
+.pcard:hover .product-img.alt{opacity:1}
+.pcard:hover .product-img{transform:scale(1.06)}
+.peek{position:absolute;left:0;right:0;bottom:0;padding:12px 16px;background:linear-gradient(transparent,rgba(11,37,69,.85));color:#fff;font-weight:700;transform:translateY(100%);transition:transform .35s ease}
+.pcard:hover .peek,.pcard .product-media:focus-visible .peek{transform:none}
+.promo-badge{animation:badgepulse 2.4s ease-in-out infinite}
+@keyframes badgepulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+.btn.added{background:#1f9d55;color:#fff;animation:added .5s ease}
+@keyframes added{0%{transform:scale(.92)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
+.price{transition:transform .3s ease}
+.pcard:hover .price{transform:scale(1.04);transform-origin:left}
+
+/* Bouton panier flottant */
+.cart-fab{position:fixed;right:20px;bottom:20px;z-index:60;display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 22px;border-radius:999px;background:var(--azure-ink);color:#fff;font:700 16px Urbanist,sans-serif;text-decoration:none;box-shadow:0 12px 34px rgba(11,37,69,.4);animation:fabbump .5s ease;transition:transform .2s ease}
+.cart-fab:hover{transform:translateY(-3px)}
+.cart-fab.has{background:var(--azure);color:var(--azure-ink)}
+.cart-count{position:absolute;top:-8px;right:-4px;min-width:26px;height:26px;border-radius:50%;background:var(--coral);color:#fff;font-size:14px;display:grid;place-items:center}
+@keyframes fabbump{0%{transform:scale(.9)}50%{transform:scale(1.12)}100%{transform:scale(1)}}
+
+/* Page panier */
+.cart-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:32px;align-items:start}
+.cart-steps{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}
+.cart-steps li{padding:8px 16px;border-radius:999px;background:#fff;border:2px solid var(--line);font-weight:700;font-size:15px;color:var(--muted)}
+.cart-steps li.on{background:var(--azure-ink);color:#fff;border-color:var(--azure-ink)}
+.cart-lines{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+.cart-line{display:grid;grid-template-columns:96px 1fr auto auto auto;gap:16px;align-items:center;background:#fff;border-radius:18px;padding:14px;animation:cardin .45s ease both;animation-delay:calc(var(--i,0) * 60ms);opacity:0}
+.cart-line img{width:96px;height:80px;object-fit:cover;border-radius:12px;display:block}
+.cart-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cart-unit{font-weight:700}.cart-unit small{font-weight:500;color:var(--muted)}
+.cart-qty{display:flex;align-items:center;gap:10px;background:var(--paper);border-radius:999px;padding:4px}
+.cart-qty button{width:40px;height:40px;border-radius:50%;border:0;background:#fff;font-size:20px;cursor:pointer;transition:transform .15s ease}
+.cart-qty button:active{transform:scale(.88)}
+.cart-qty span{min-width:22px;text-align:center;font-weight:800}
+.cart-del{border:0;background:transparent;font-size:18px;cursor:pointer;color:var(--muted);width:40px;height:40px;border-radius:50%}
+.cart-del:hover{background:#ffe4e1;color:#C8102E}
+.cart-side{position:sticky;top:96px;background:#fff;border-radius:22px;padding:26px;display:flex;flex-direction:column;gap:14px;box-shadow:0 10px 36px rgba(11,37,69,.08)}
+.cart-totals{margin:0;display:flex;flex-direction:column;gap:6px}
+.cart-totals div{display:flex;justify-content:space-between}
+.cart-totals dt{color:var(--muted)}.cart-totals dd{margin:0;font-weight:700}
+.cart-totals .save dd{color:#C8102E}
+.cart-totals .grand{border-top:2px solid var(--line);padding-top:10px;font-size:22px}
+.cart-totals .grand dt{color:var(--ink);font-weight:800}
+.cart-cta{display:flex;flex-direction:column;gap:10px}
+.cart-cta .btn{width:100%}
+.cart-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:56px 16px}
+.cart-empty-ico{font-size:64px;animation:fabbump 1.6s ease-in-out infinite}
+.cart-skel{height:240px;border-radius:22px;background:linear-gradient(90deg,#e9eaec,#f6f6f7,#e9eaec);background-size:200% 100%;animation:skel 1.2s linear infinite}
+@keyframes skel{to{background-position:-200% 0}}
+@media (max-width:900px){
+  .cart-layout{grid-template-columns:1fr}
+  .cart-side{position:static}
+  .cart-line{grid-template-columns:72px 1fr auto;grid-template-areas:"img info del" "img qty sum"}
+  .cart-line > a:first-child{grid-area:img}
+  .cart-line img{width:72px;height:64px}
+  .cart-info{grid-area:info}.cart-qty{grid-area:qty;justify-self:start}.cart-sum{grid-area:sum;justify-self:end}.cart-del{grid-area:del}
+}
+@media (prefers-reduced-motion:reduce){.pcard,.cart-line{animation:none;opacity:1;transform:none}.promo-badge,.cart-fab,.btn.added,.cart-empty-ico{animation:none}}

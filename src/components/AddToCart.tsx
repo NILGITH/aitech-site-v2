@@ -19,9 +19,9 @@ export default function AddToCart({ slug, name }: { slug: string; name: string }
       </div>
       <div className="prod-actions">
         <button type="button" className="btn" onClick={() => setAdded(put())}>Ajouter au panier</button>
-        <button type="button" className="btn ghost" onClick={() => { put(); router.push('/boutique#panier') }}>Commander ou demander un devis</button>
+        <button type="button" className="btn ghost" onClick={() => { put(); router.push('/boutique/panier') }}>Commander ou demander un devis</button>
       </div>
-      {added > 0 && <p role="status" className="notice">{name} : {added} au panier. <Link href="/boutique#panier" className="link">Voir le panier</Link></p>}
+      {added > 0 && <p role="status" className="notice">{name} : {added} au panier. <Link href="/boutique/panier" className="link">Voir le panier</Link></p>}
     </div>
   )
 }

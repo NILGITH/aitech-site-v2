@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import Site from '@/components/Site'
 import ProductGallery from '@/components/ProductGallery'
 import AddToCart from '@/components/AddToCart'
+import CartButton from '@/components/CartButton'
 import { getProducts } from '@/lib/data'
 import { discountOf, formatXof, priceOf } from '@/lib/format'
 
@@ -62,6 +63,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
           </div>
         </section>
       )}
+      <CartButton items={all.map((x) => ({ slug: x.slug, price_xof: x.price_xof, discount_percent: x.discount_percent, discount_ends: x.discount_ends }))} />
     </Site>
   )
 }
