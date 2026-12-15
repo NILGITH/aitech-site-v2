@@ -25,8 +25,8 @@ export default function ShopGrid({ products }: { products: Product[] }) {
     return l
   }, [products, cat, q, sort])
 
-  const add = (slug: string) => {
-    const c = readCart(); c[slug] = Math.min(20, (c[slug] ?? 0) + 1); writeCart(c)
+  const add = (slug: string, name: string) => {
+    const c = readCart(); c[slug] = Math.min(20, (c[slug] ?? 0) + 1); writeCart(c, name)
     setFlash(slug); setTimeout(() => setFlash((f) => (f === slug ? '' : f)), 1400)
   }
   const promos = products.filter((p) => discountOf(p) > 0).length
@@ -60,22 +60,20 @@ export default function ShopGrid({ products }: { products: Product[] }) {
                 <Link href={`/boutique/${p.slug}`} className="product-media" aria-label={`Voir les détails : ${p.name}`}>
                   <img className="product-img" {...photo(p.image_url || '/images/tech.jpg', '(max-width: 760px) 90vw, 30vw')} alt={p.name} loading="lazy" decoding="async" />
                   {img2 && <img className="product-img alt" src={img2} alt="" loading="lazy" decoding="async" />}
-                  {d > 0 && <span className="promo-badge">−{d} %</span>}
+                  {d > 0 && <span className="promo-badge"><b>−{d} %</b>{p.discount_label && <span>{p.discount_label}</span>}</span>}
                   {n > 1 && <span className="photos-badge">{n} photos</span>}
                   <span className="peek">Voir les détails →</span>
                 </Link>
                 <div className="product-body">
                   <span className="tag">{p.category}</span>
-                  <h2 className="h3">{p.name}</h2>
+                  <h2 className="h3"><Link href={`/boutique/${p.slug}`} className="plink">{p.name}</Link></h2>
                   <p className="muted">{p.summary || p.description}</p>
-                  {d > 0 && p.discount_label && <span className="promo-note">{p.discount_label}</span>}
                   <p className="price-line">
                     {d > 0 && <span className="price-old">{formatXof(p.price_xof)}</span>}
                     <span className="price">{new Intl.NumberFormat('fr-FR').format(priceOf(p))} <small>FCFA</small></span>
                   </p>
-                  <div className="prod-actions">
-                    <Link href={`/boutique/${p.slug}`} className="btn small ghost">Voir les détails</Link>
-                    <button type="button" className={`btn small${flash === p.slug ? ' added' : ''}`} onClick={() => add(p.slug)}>{flash === p.slug ? '✓ Ajouté' : 'Ajouter au panier'}</button>
+                  <div className="prod-actions one">
+                    <button type="button" className={`btn small${flash === p.slug ? ' added' : ''}`} onClick={() => add(p.slug, p.name)}>{flash === p.slug ? '✓ Ajouté' : 'Ajouter au panier'}</button>
                   </div>
                 </div>
               </article>

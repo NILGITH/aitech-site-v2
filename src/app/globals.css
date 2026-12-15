@@ -1233,3 +1233,26 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
   .cart-info{grid-area:info}.cart-qty{grid-area:qty;justify-self:start}.cart-sum{grid-area:sum;justify-self:end}.cart-del{grid-area:del}
 }
 @media (prefers-reduced-motion:reduce){.pcard,.cart-line{animation:none;opacity:1;transform:none}.promo-badge,.cart-fab,.btn.added,.cart-empty-ico{animation:none}}
+
+/* Invitation vers le panier : icône dans le header + bandeau après ajout */
+.cart-fab{display:none}
+.nav-cart{position:relative;display:inline-flex;align-items:center;justify-content:center;width:50px;height:50px;border-radius:50%;background:var(--paper);color:var(--azure-ink);text-decoration:none;transition:transform .2s ease,background .2s ease;animation:fabbump .5s ease}
+.nav-cart:hover{transform:translateY(-2px);background:#E3EEFC}
+.nav-cart.has{background:var(--azure);}
+.nav-cart b{position:absolute;top:-5px;right:-5px;min-width:24px;height:24px;border-radius:50%;background:var(--coral);color:#fff;font-size:13px;display:grid;place-items:center}
+.cart-toast{position:fixed;left:50%;top:104px;transform:translateX(-50%);z-index:80;display:flex;align-items:center;gap:14px;max-width:calc(100vw - 24px);padding:12px 14px 12px 16px;border-radius:20px;background:var(--azure-ink);color:#fff;box-shadow:0 18px 50px rgba(11,37,69,.45);animation:toastdrop .45s cubic-bezier(.2,1.2,.4,1)}
+.cart-toast-ico{width:36px;height:36px;border-radius:50%;background:#1f9d55;display:grid;place-items:center;font-weight:800;flex:none}
+.cart-toast-text{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.cart-toast-text small{color:#BFD4EE;font-size:14px}
+.cart-toast .btn{flex:none}
+.cart-toast-x{border:0;background:transparent;color:#BFD4EE;font-size:16px;cursor:pointer;width:32px;height:32px;border-radius:50%}
+@keyframes toastdrop{from{opacity:0;transform:translate(-50%,-30px)}to{opacity:1;transform:translate(-50%,0)}}
+@media (max-width:640px){.cart-toast{top:auto;bottom:90px;flex-wrap:wrap;justify-content:center;width:calc(100vw - 24px)}}
+
+/* Carte produit : un seul lien « Voir les détails » au survol, remise + libellé ensemble */
+.promo-badge{display:flex;flex-direction:column;align-items:flex-start;gap:0;line-height:1.15;max-width:calc(100% - 24px);border-radius:16px;padding:8px 14px}
+.promo-badge b{font-size:18px;font-weight:800}
+.promo-badge span{font-size:13px;font-weight:600;opacity:.95}
+.plink{text-decoration:none}.plink:hover{text-decoration:underline}
+.prod-actions.one .btn{width:100%}
+@media (hover:none){.peek{transform:none}}

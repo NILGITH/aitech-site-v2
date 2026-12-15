@@ -9,7 +9,7 @@ export default function AddToCart({ slug, name }: { slug: string; name: string }
   const router = useRouter()
   const [qty, setQty] = useState(1)
   const [added, setAdded] = useState(0)
-  const put = () => { const c = readCart(); c[slug] = Math.min(20, (c[slug] ?? 0) + qty); writeCart(c); return c[slug] }
+  const put = () => { const c = readCart(); c[slug] = Math.min(20, (c[slug] ?? 0) + qty); writeCart(c, name); return c[slug] }
   return (
     <div className="stack" style={{ gap: 14 }}>
       <div className="row" style={{ gap: 10, alignItems: 'center' }}>

@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import Site from '@/components/Site'
 import ProductGallery from '@/components/ProductGallery'
 import AddToCart from '@/components/AddToCart'
-import CartButton from '@/components/CartButton'
+import CartToast from '@/components/CartToast'
 import { getProducts } from '@/lib/data'
 import { discountOf, formatXof, priceOf } from '@/lib/format'
 
@@ -27,13 +27,13 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
     <Site>
       <section className="section white">
         <div className="wrap grid2" style={{ alignItems: 'start' }}>
-          <ProductGallery images={images} name={p.name} badge={d > 0 ? `−${d} %` : undefined} />
+          <ProductGallery images={images} name={p.name} badge={d > 0 ? `−${d} %` : undefined} label={p.discount_label} />
           <div className="stack">
             <Link href="/boutique" className="link">← Toute la boutique</Link>
             <span className="tag">{p.category}</span>
             <h1 className="h1-training">{p.name}</h1>
             {p.summary && <p className="lead">{p.summary}</p>}
-            {d > 0 && p.discount_label && <span className="promo-note">{p.discount_label}{p.discount_ends ? ` · jusqu’au ${new Date(p.discount_ends + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}</span>}
+            {d > 0 && p.discount_ends && <span className="promo-note">{`Offre valable jusqu’au ${new Date(p.discount_ends + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`}</span>}
             <p className="price-line">
               {d > 0 && <span className="price-old">{formatXof(p.price_xof)}</span>}
               <span className="price">{new Intl.NumberFormat('fr-FR').format(priceOf(p))} <small>FCFA</small></span>
@@ -63,7 +63,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
           </div>
         </section>
       )}
-      <CartButton items={all.map((x) => ({ slug: x.slug, price_xof: x.price_xof, discount_percent: x.discount_percent, discount_ends: x.discount_ends }))} />
+      <CartToast />
     </Site>
   )
 }

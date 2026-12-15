@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
+import HeaderCart from './HeaderCart'
 
 type Item = { label: string; href: string; children?: { label: string; href: string; hint: string }[] }
 
@@ -61,6 +62,7 @@ export default function Header() {
         </nav>
         <Link href="/assistance" className="btn small ghost nav-assist">Assistance</Link>
         <Link href="/contact" className="btn small nav-cta">Demander un devis</Link>
+        <HeaderCart />
       </header>
     </div>
   )
