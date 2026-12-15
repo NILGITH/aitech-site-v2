@@ -2,7 +2,7 @@
 import { useActionState, useState } from 'react'
 import Link from 'next/link'
 import SpamGuard from './SpamGuard'
-import PayButton from './PayButton'
+import SuccessPopup from './SuccessPopup'
 import { enrollTraining, type FormState } from '@/app/actions'
 import type { Training } from '@/lib/data'
 import { formatXof } from '@/lib/format'
@@ -61,8 +61,7 @@ export function EnrollForm({ slug, title, paid = false, online = false }: { slug
       <div className="field"><label htmlFor="e-company">Entreprise</label><input id="e-company" name="company" autoComplete="organization" /></div>
       <div className="field"><label htmlFor="e-msg">Précisions (disponibilités, nombre de participants)</label><textarea id="e-msg" name="message" rows={3} /></div>
       <SpamGuard />
-      {state.message && <p role="status" className={state.ok ? 'notice' : 'notice err'}>{state.message}</p>}
-      {state.pay && <PayButton pay={state.pay} />}
+      {state.ok ? <SuccessPopup message={state.message} pay={state.pay} /> : state.message && <p role="status" className="notice err">{state.message}</p>}
       {!state.ok && paid && online && <p className="paynote">Paiement en ligne sécurisé par Kkiapay : Mobile Money ou carte bancaire, juste après validation.</p>}
       {!state.ok && <button className="btn" type="submit" disabled={pending} style={{ alignSelf: 'flex-start' }}>{pending ? 'Envoi…' : online && paid ? "S'inscrire et payer" : "Valider l'inscription"}</button>}
     </form>

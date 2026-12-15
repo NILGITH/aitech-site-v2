@@ -2,7 +2,7 @@
 import { useActionState, useState } from 'react'
 import Link from 'next/link'
 import SpamGuard from './SpamGuard'
-import PayButton from './PayButton'
+import SuccessPopup from './SuccessPopup'
 import { registerEvent, type FormState } from '@/app/actions'
 import type { EventItem } from '@/lib/data'
 import { eventDay, eventTime, isPast, priceLabel } from '@/lib/events'
@@ -90,8 +90,7 @@ export function RegisterForm({ e, online = false }: { e: EventItem; online?: boo
       </div>
       <div className="field"><label htmlFor="r-msg">Message (facultatif)</label><textarea id="r-msg" name="message" rows={3} /></div>
       <SpamGuard />
-      {state.message && <p role="status" className={state.ok ? 'notice' : 'notice err'}>{state.message}</p>}
-      {state.pay && <PayButton pay={state.pay} />}
+      {state.ok ? <SuccessPopup message={state.message} pay={state.pay} /> : state.message && <p role="status" className="notice err">{state.message}</p>}
       {!state.ok && e.price_xof > 0 && online && <p className="paynote">Paiement en ligne sécurisé par Kkiapay : Mobile Money ou carte bancaire, juste après validation.</p>}
       {!state.ok && <button className="btn" type="submit" disabled={pending} style={{ alignSelf: 'flex-start' }}>{pending ? 'Envoi…' : online && e.price_xof > 0 ? 'Réserver et payer' : 'Réserver ma place'}</button>}
     </form>

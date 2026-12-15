@@ -1,8 +1,7 @@
 'use client'
 import SpamGuard from './SpamGuard'
-import PayButton from './PayButton'
+import SuccessPopup from './SuccessPopup'
 import { useActionState, useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { createOrder, submitCartQuote, submitQuote, type FormState } from '@/app/actions'
 import Link from 'next/link'
 import { readCart, writeCart } from './cart'
@@ -13,20 +12,14 @@ import { photo } from '@/lib/alt'
 const init: FormState = { ok: false, message: '' }
 function Notice({ state }: { state: FormState }) {
   if (!state.message) return null
-  return <><p role="status" className={state.ok ? 'notice' : 'notice err'}>{state.message}</p>{state.pay && <PayButton pay={state.pay} />}</>
+  if (state.ok) return <SuccessPopup message={state.message} pay={state.pay} />
+  return <p role="status" className="notice err">{state.message}</p>
 }
 
 export type QuoteService = { slug: string; title: string; features: string[] }
 
 export function QuoteForm({ challenge, services = [], preset }: { challenge?: string; services?: QuoteService[]; preset?: string }) {
   const [state, action, pending] = useActionState(submitQuote, init)
-  const router = useRouter()
-  // Demande enregistrée : le message reste 5 secondes, puis retour à l'accueil.
-  useEffect(() => {
-    if (!state.ok) return
-    const t = setTimeout(() => router.push('/'), 5000)
-    return () => clearTimeout(t)
-  }, [state.ok, router])
   const [type, setType] = useState<'entreprise' | 'particulier'>('entreprise')
   const [service, setService] = useState(services.some((x) => x.slug === preset) ? preset! : '')
   const current = services.find((x) => x.slug === service)
