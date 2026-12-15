@@ -50,7 +50,6 @@ export async function setTaskStatus(f: FormData) {
   revalidatePath('/equipe'); revalidatePath('/admin/taches', 'layout')
 }
 
-/** Ajoute une tâche personnelle pour aujourd'hui. */
 /** Jour de planification : la date choisie (jamais dans le passé, ni un week-end), sinon aujourd'hui. */
 function planDay(v: string) {
   let d = /^\d{4}-\d{2}-\d{2}$/.test(v) && v > today() ? v : today()
@@ -67,6 +66,16 @@ export async function addMyTask(_: FormState, f: FormData): Promise<FormState> {
   if (error) return { ok: false, message: "La tâche n'a pas pu être ajoutée." }
   revalidatePath('/equipe')
   return { ok: true, message: str(f, 'date') > today() ? 'Tâche planifiée dans votre agenda.' : 'Tâche ajoutée à votre journée.' }
+}
+
+/** Replanifie une tâche : nouveau jour de réalisation et nouvelle échéance. */
+export async function rescheduleTask(f: FormData) {
+  const { db } = await need('taches')
+  const ok = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null)
+  const day = ok(str(f, 'day'))
+  if (!day) return
+  await db.rpc('task_reschedule', { p_id: str(f, 'id'), p_day: day, p_due: ok(str(f, 'due')) })
+  revalidatePath('/equipe'); revalidatePath('/admin/taches', 'layout')
 }
 
 export async function deleteMyTask(f: FormData) {

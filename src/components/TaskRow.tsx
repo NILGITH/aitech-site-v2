@@ -1,4 +1,4 @@
-import { deleteMyTask, setTaskStatus } from '@/app/tasks-actions'
+import { deleteMyTask, rescheduleTask, setTaskStatus } from '@/app/tasks-actions'
 import AiDetailButton from '@/components/AiDetailButton'
 import { shortDate, STATUS, type Task } from '@/lib/tasks'
 
@@ -44,6 +44,14 @@ export default function TaskRow({ t, late = false, today }: { t: Task; late?: bo
             <button name="status" value="bloque" className="stop" type="submit">Bloquée</button>
             <button name="status" value="a_faire" type="submit">À faire</button>
           </form>
+          {!done && t.freq !== 'quotidien' && (
+            <form action={rescheduleTask} className="tk-act">
+              <input type="hidden" name="id" value={t.id} />
+              <div className="field"><label htmlFor={`d-${t.id}`}>Jour de réalisation</label><input id={`d-${t.id}`} name="day" type="date" required min={today} defaultValue={t.day >= today ? t.day : today} /></div>
+              <div className="field"><label htmlFor={`e-${t.id}`}>Échéance</label><input id={`e-${t.id}`} name="due" type="date" min={today} defaultValue={t.due ?? ''} /></div>
+              <button type="submit">Replanifier</button>
+            </form>
+          )}
           {t.source === 'manuelle' && (
             <form action={deleteMyTask}><input type="hidden" name="id" value={t.id} /><button className="linkbtn danger" type="submit">Supprimer cette tâche</button></form>
           )}
