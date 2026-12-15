@@ -8,6 +8,7 @@ import Trend, { type TrendPoint } from '@/components/Trend'
 import ReportForm from './ReportForm'
 import AddTask from './AddTask'
 import Hub from './Hub'
+import Agenda from './Agenda'
 import { msConfigured } from '@/lib/ms'
 
 type Prio = { phase: number; label: string | null; priority: string; tasks: string | null; expected: string | null }
@@ -33,7 +34,14 @@ export default async function Space({ searchParams }: { searchParams: Promise<{ 
     db.from('task_instances').select('day, status, optional').eq('user_id', a.user_id).gte('day', from).lt('day', day),
     db.from('task_reports').select('*').eq('user_id', a.user_id).gte('day', from).lt('day', day).order('day', { ascending: false }),
   ])
+  const horizon = addDays(day, 62)
+  const { data: ahead } = await db.from('task_instances').select('*').eq('user_id', a.user_id).gt('day', day).lte('day', horizon).order('day').order('time_slot', { nullsFirst: false }).order('created_at')
   const { data: mailAcc } = await db.from('mail_accounts').select('email, host, provider, last_sync').maybeSingle()
+  const byDay = new Map<string, Task[]>()
+  for (const t of [...d.tasks, ...((ahead ?? []) as Task[])]) byDay.set(t.day, [...(byDay.get(t.day) ?? []), t])
+  const agDays = Array.from(byDay, ([date, ts]) => ({ date, count: ts.length, done: ts.filter((t) => t.status === 'fait').length })).sort((x, y) => x.date.localeCompare(y.date))
+  const panels: Record<string, React.ReactNode> = {}
+  for (const [date, ts] of byDay) panels[date] = <ul className="tk-list">{ts.map((t) => <TaskRow key={t.id} t={t} today={day} />)}</ul>
   const sc = dayScore(d.tasks, d.report, d.metrics, phase)
   const dow = isoDow(day)
   const todayRituals = ((rituals ?? []) as Ritual[]).filter((r) => r.days?.split(',').map(Number).includes(dow))
@@ -123,16 +131,16 @@ export default async function Space({ searchParams }: { searchParams: Promise<{ 
 
       {(dgTasks.length > 0 || lateOther.length > 0) && (
         <section className="tk-sec" aria-label="À rattraper">
-          <h2 className="h3">À rattraper ({dgTasks.length + lateOther.length})</h2>
-          <ul className="tk-list">{[...dgTasks, ...lateOther].map((t) => <TaskRow key={t.id} t={t} late today={day} />)}</ul>
+          <details className="a-late">
+            <summary className="h3" style={{ cursor: 'pointer' }}>À rattraper ({dgTasks.length + lateOther.length}) <span className="muted" style={{ fontSize: 13, fontWeight: 500 }}>— afficher</span></summary>
+            <ul className="tk-list" style={{ marginTop: 10 }}>{[...dgTasks, ...lateOther].map((t) => <TaskRow key={t.id} t={t} late today={day} />)}</ul>
+          </details>
         </section>
       )}
 
       <section className="tk-sec" id="taches">
-        <h2 className="h3">Mes tâches du jour</h2>
-        {d.tasks.length === 0 ? <p className="a-empty a-card">{dow > 5 ? 'Pas de tâche prévue aujourd’hui : bon week-end.' : poste ? 'Aucune tâche prévue aujourd’hui.' : 'Aucune tâche pour le moment.'}</p> : (
-          <ul className="tk-list">{d.tasks.map((t: Task) => <TaskRow key={t.id} t={t} today={day} />)}</ul>
-        )}
+        <h2 className="h3">Mon agenda</h2>
+        <Agenda today={day} days={agDays} panels={panels} />
         <AddTask />
       </section>
 

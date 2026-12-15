@@ -51,14 +51,22 @@ export async function setTaskStatus(f: FormData) {
 }
 
 /** Ajoute une tâche personnelle pour aujourd'hui. */
+/** Jour de planification : la date choisie (jamais dans le passé, ni un week-end), sinon aujourd'hui. */
+function planDay(v: string) {
+  let d = /^\d{4}-\d{2}-\d{2}$/.test(v) && v > today() ? v : today()
+  const w = new Date(`${d}T12:00:00Z`).getUTCDay()
+  if (w === 6 || w === 0) d = new Date(new Date(`${d}T12:00:00Z`).getTime() + (w === 6 ? 2 : 1) * 864e5).toISOString().slice(0, 10)
+  return d
+}
+
 export async function addMyTask(_: FormState, f: FormData): Promise<FormState> {
   const { a, db } = await need('taches')
   const title = str(f, 'title')
   if (title.length < 3) return { ok: false, message: 'Décrivez la tâche en quelques mots.' }
-  const { error } = await db.from('task_instances').insert({ user_id: a.user_id, day: today(), source: 'manuelle', freq: 'ponctuelle', title: title.slice(0, 200), detail: str(f, 'detail').slice(0, 1000) || null, created_by: a.user_id })
+  const { error } = await db.from('task_instances').insert({ user_id: a.user_id, day: planDay(str(f, 'date')), due: /^\d{4}-\d{2}-\d{2}$/.test(str(f, 'due')) ? str(f, 'due') : null, source: 'manuelle', freq: 'ponctuelle', title: title.slice(0, 200), detail: str(f, 'detail').slice(0, 1000) || null, created_by: a.user_id })
   if (error) return { ok: false, message: "La tâche n'a pas pu être ajoutée." }
   revalidatePath('/equipe')
-  return { ok: true, message: 'Tâche ajoutée à votre journée.' }
+  return { ok: true, message: str(f, 'date') > today() ? 'Tâche planifiée dans votre agenda.' : 'Tâche ajoutée à votre journée.' }
 }
 
 export async function deleteMyTask(f: FormData) {

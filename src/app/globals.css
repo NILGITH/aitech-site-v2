@@ -1079,3 +1079,29 @@ details[open]>.a-row .a-row-edit{visibility:hidden}
 .me-rights summary{cursor:pointer;font-weight:600}
 .me-rights ul{margin:6px 0 0;padding-left:18px;color:#4B5565;font-size:13.5px}
 .me-off{color:#8A93A3}
+
+/* Agenda des tâches */
+.ag{display:flex;flex-direction:column;gap:12px}
+.ag-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ag-nav{display:flex;align-items:center;gap:10px}
+.ag-nav strong{font-size:14px;text-transform:capitalize;min-width:150px;text-align:center}
+.ag-nav button,.ag-today{border:1px solid var(--a-line);background:#fff;border-radius:10px;min-width:36px;height:36px;padding:0 12px;font:inherit;font-weight:600;cursor:pointer}
+.ag-nav button:disabled,.ag-today:disabled{opacity:.4;cursor:default}
+.ag-week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.ag-day{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 2px 12px;border:1px solid var(--a-line);border-radius:12px;background:#fff;font:inherit;cursor:pointer;color:inherit}
+.ag-day .ag-dn{font-size:11px;text-transform:uppercase;color:#6b7788;letter-spacing:.04em}
+.ag-day b{font-size:20px;line-height:1.2}
+.ag-day small{font-size:11px;color:#6b7788}
+.ag-day.we{background:#f6f8fb}
+.ag-day.past{opacity:.55}
+.ag-day.now{border-color:#318CF7}
+.ag-day.on{background:#0B2545;border-color:#0B2545;color:#fff;opacity:1}
+.ag-day.on .ag-dn,.ag-day.on small{color:#c9d6ea}
+.ag-day i{font-style:normal;position:absolute;right:5px;top:5px;min-width:18px;height:18px;border-radius:9px;font-size:11px;font-weight:700;display:grid;place-items:center;color:#16a34a}
+.ag-day i.has{background:#318CF7;color:#fff}
+.ag-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:4px}
+.ag-head h3{margin:0;font-size:17px}
+.ag-next{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.ag-next button{display:flex;justify-content:space-between;border:1px solid var(--a-line);background:#fff;border-radius:10px;padding:9px 12px;font:inherit;cursor:pointer;text-align:left}
+.ag-next em{font-style:normal;color:#6b7788}
+@media (max-width:560px){.ag-day b{font-size:16px}.ag-day small{display:none}.ag-nav strong{min-width:0;font-size:13px}}

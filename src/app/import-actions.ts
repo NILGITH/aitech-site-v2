@@ -45,7 +45,7 @@ export async function importMyTasks(rows: Row[], source: 'import' | 'mail' = 'im
   }
   const iso = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
   const recs = list.map((r) => ({
-    user_id: a.user_id, day: workday(iso(r.starts) && iso(r.starts) > today() ? iso(r.starts) : today()), source: 'manuelle', freq: 'ponctuelle',
+    user_id: a.user_id, day: workday([iso(r.starts), iso(r.due)].find((x) => x && x > today()) || today()), source: 'manuelle', freq: 'ponctuelle',
     title: r.title.trim().slice(0, 200), detail: (r.detail ?? '').slice(0, 1000) || null, due: iso(r.due) || iso(r.starts) || null, created_by: a.user_id,
     ...(source === 'mail' ? { ref_type: 'mail', ref_key: `mail:${a.user_id}:${r.ref}` } : {}),
   }))
