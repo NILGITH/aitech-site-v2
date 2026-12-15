@@ -1,8 +1,8 @@
 import Link from 'next/link'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, KIND_HINT, PRIORITIES } from '@/lib/infra'
+import { getKinds, KINDS, PRIORITIES } from '@/lib/infra'
 import { requireInfra } from '@/lib/infra-admin'
-import { deleteOption, deleteSub, saveOption, saveSub } from '@/app/infra-options-actions'
+import { deleteKind, deleteOption, deleteSub, saveKind, saveOption, saveSub } from '@/app/infra-options-actions'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Options d’assistance' }
@@ -13,6 +13,8 @@ type Sub = { id: string; option_id: string; label: string; description: string |
 export default async function Options({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   const { admin } = await requireInfra()
   const { ok, err } = await searchParams
+  const kinds = await getKinds()
+  const ICONS: [string, string][] = [['assistance', 'Aide'], ['maintenance', 'Outils'], ['incident', 'Alerte'], ['information', 'Information'], ['videosurveillance', 'Caméra']]
   const db = (await sessionClient())!
   const [{ data: o }, { data: s }, { data: r }] = await Promise.all([
     db.from('infra_options').select('*').order('position').order('label'),
@@ -30,11 +32,38 @@ export default async function Options({ searchParams }: { searchParams: Promise<
       {err && <p className="g-err" role="alert">{err}</p>}
       {!admin && <p className="notice">Consultation seule : la gestion est réservée au responsable infogérance.</p>}
       {admin && (
+        <details id="types" className="a-card a-add">
+          <summary className="a-row"><span className="a-add-ico" aria-hidden="true">+</span><span className="a-row-main"><strong>Types de demande</strong><small className="muted"> — ajouter, renommer ou masquer les grandes familles ({kinds.length})</small></span></summary>
+          <div style={{ padding: '0 16px 16px' }} className="stack">
+            {kinds.map((k) => (
+              <details key={k.slug} className="a-card" style={{ padding: '8px 14px' }}>
+                <summary style={{ cursor: 'pointer' }}><strong>{k.label}</strong> {!k.active && <span className="tk-tag late">Masqué</span>} {k.builtin && <span className="muted">· d’origine</span>}</summary>
+                <form action={saveKind} className="g-form" style={{ marginTop: 10 }}>
+                  <input type="hidden" name="slug" value={k.slug} />
+                  <label>Nom affiché au client<input name="label" defaultValue={k.label} required maxLength={80} /></label>
+                  <label>Courte description<input name="hint" defaultValue={k.hint ?? ''} maxLength={200} /></label>
+                  <label>Icône<select name="icon" defaultValue={k.icon}>{ICONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+                  <label style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><input type="checkbox" name="active" defaultChecked={k.active} style={{ width: 'auto', minHeight: 0 }} /> Visible pour les clients</label>
+                  <button className="btn small" type="submit">Enregistrer</button>
+                </form>
+                {!k.builtin && <form action={deleteKind}><input type="hidden" name="slug" value={k.slug} /><button className="linkbtn danger" type="submit">Supprimer ce type</button></form>}
+              </details>
+            ))}
+            <form action={saveKind} className="g-form">
+              <label>Nouveau type *<input name="label" required maxLength={80} placeholder="Ex. Téléphonie, Sécurité informatique" /></label>
+              <label>Courte description<input name="hint" maxLength={200} placeholder="Ce que le client y trouve" /></label>
+              <label>Icône<select name="icon" defaultValue="assistance">{ICONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+              <button className="btn small" type="submit">Ajouter le type</button>
+            </form>
+          </div>
+        </details>
+      )}
+      {admin && (
         <details id="nouvelle" className="a-card a-add">
           <summary className="a-row"><span className="a-add-ico" aria-hidden="true">+</span><span className="a-row-main"><strong>Ajouter une option</strong><small className="muted"> — avec ses sous-options si vous le souhaitez</small></span></summary>
           <form action={saveOption} className="g-form" style={{ padding: '0 16px 16px' }}>
             <input type="hidden" name="active" value="on" />
-            <label>Type de demande *<select name="kind" required defaultValue="assistance">{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+            <label>Type de demande *<select name="kind" required defaultValue="assistance">{kinds.map((k) => <option key={k.slug} value={k.slug}>{k.label}</option>)}</select></label>
             <label>Libellé affiché au client *<input name="label" required maxLength={120} placeholder="Ex. Imprimantes et scanners" /></label>
             <label>Description<input name="description" maxLength={300} /></label>
             <label>Aide à la saisie<input name="hint" maxLength={300} /></label>
@@ -44,11 +73,12 @@ export default async function Options({ searchParams }: { searchParams: Promise<
           </form>
         </details>
       )}
-      {Object.entries(KINDS).map(([kind, label]) => {
+      {kinds.map((kd) => {
+        const kind = kd.slug, label = kd.label
         const list = opts.filter((x) => x.kind === kind)
         return (
           <section key={kind} className="a-card" style={{ padding: 16 }}>
-            <h2 className="h3" style={{ margin: 0 }}>{label} <span className="muted" style={{ fontSize: 13, fontWeight: 500 }}>· {KIND_HINT[kind]}</span></h2>
+            <h2 className="h3" style={{ margin: 0 }}>{label} <span className="muted" style={{ fontSize: 13, fontWeight: 500 }}>· {kd.hint}</span>{!kd.active && <span className="tk-tag late" style={{ marginLeft: 8 }}>Type masqué</span>}</h2>
             {list.length === 0 && <p className="muted">Aucune option : le client décrit sa demande librement.</p>}
             <div className="stack" style={{ gap: 8, marginTop: 10 }}>
               {list.map((x) => {
@@ -64,7 +94,7 @@ export default async function Options({ searchParams }: { searchParams: Promise<
                     {admin && (
                       <form action={saveOption} className="g-form" style={{ marginTop: 12 }}>
                         <input type="hidden" name="id" value={x.id} />
-                        <label>Type<select name="kind" defaultValue={x.kind}>{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+                        <label>Type<select name="kind" defaultValue={x.kind}>{kinds.map((k) => <option key={k.slug} value={k.slug}>{k.label}</option>)}</select></label>
                         <label>Libellé affiché au client<input name="label" defaultValue={x.label} required maxLength={120} /></label>
                         <label>Description<input name="description" defaultValue={x.description ?? ''} maxLength={300} /></label>
                         <label>Aide à la saisie<input name="hint" defaultValue={x.hint ?? ''} maxLength={300} /></label>

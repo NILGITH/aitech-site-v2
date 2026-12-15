@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { randomInt } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, STATUS, tell, ticketPath } from '@/lib/infra'
+import { KINDS, PRIORITIES, STATUS, getKinds, tell, ticketPath } from '@/lib/infra'
 import { requireInfra, TICKET_COLS, type AdminTicket, type Tech } from '@/lib/infra-admin'
 import { SITE_URL } from '@/lib/site'
 
@@ -118,6 +118,7 @@ export async function createStaffTicket(f: FormData) {
   const kind = clean(f.get('kind'), 30), priority = clean(f.get('priority'), 12) || 'normale'
   const subject = clean(f.get('subject'), 200), description = clean(f.get('description'), 5000)
   const clientId = clean(f.get('client_id'), 40) || null
+  await getKinds()
   const name = clean(f.get('name'), 120), phone = clean(f.get('phone'), 40), email = clean(f.get('email'), 160)
   if (!KINDS[kind] || !PRIORITIES[priority] || subject.length < 3 || description.length < 3 || !name) return done('/admin/infogerance', 'Renseignez le type, le sujet, la description et le nom du demandeur.', true)
   const { data: number } = await db.rpc('infra_next_number')

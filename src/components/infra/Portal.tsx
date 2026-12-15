@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { CSSProperties } from 'react'
-import { KINDS, KIND_HINT, STATUS, ticketPath, STATUS_TONE, dt, getSession, rpc, sessionToken, type Brand, type Opt, type Session, type TicketRow } from '@/lib/infra'
+import { getKinds, STATUS, ticketPath, STATUS_TONE, dt, getSession, rpc, sessionToken, type Brand, type Opt, type Session, type TicketRow } from '@/lib/infra'
 import { logout } from '@/app/infra-actions'
 import { OtpForm, TicketForm } from './Forms'
 import InstallApp from '@/components/InstallApp'
@@ -67,6 +67,7 @@ export async function Portal({ slug }: { slug: string }) {
   const t = await sessionToken()
   const list = (await rpc<TicketRow[]>('infra_ticket_list', { p_session: t })) ?? []
   const options = (await rpc<Opt[]>('infra_options_list', {})) ?? []
+  const kinds = (await getKinds()).filter((k) => k.active)
   const active = list.filter((x) => x.status !== 'cloture' && x.status !== 'resolu')
   const past = list.filter((x) => x.status === 'cloture' || x.status === 'resolu')
   const item = (x: TicketRow) => (
@@ -94,7 +95,7 @@ export async function Portal({ slug }: { slug: string }) {
         </div>
       </section>
       <div className="pt-grid">
-        <TicketForm kinds={KINDS} hints={KIND_HINT} options={options} askName={!session.name} />
+        <TicketForm kinds={Object.fromEntries(kinds.map((k) => [k.slug, k.label]))} hints={Object.fromEntries(kinds.map((k) => [k.slug, k.hint ?? '']))} icons={Object.fromEntries(kinds.map((k) => [k.slug, k.icon]))} options={options} askName={!session.name} />
         <div className="pt-col">
           <div className="pt-card">
             <h2>Demandes en cours</h2>

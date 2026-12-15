@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, STATUS, STATUS_TONE, dt, duration, stLabel, ticketPath } from '@/lib/infra'
+import { KINDS, PRIORITIES, STATUS, STATUS_TONE, dt, duration, stLabel, ticketPath, getKinds } from '@/lib/infra'
 import { ChatLog, Composer, type ChatEvent } from '@/components/infra/Chat'
 import { requireInfra, TICKET_COLS, type AdminEvent, type AdminTicket, type Tech } from '@/lib/infra-admin'
 import { assignTicket, changeStatus, replyTicket } from '@/app/infra-admin-actions'
@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Ticket' }
 
 export default async function Ticket({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; err?: string }> }) {
+  await getKinds()
   const { admin } = await requireInfra()
   const [{ id }, { ok, err }] = await Promise.all([params, searchParams])
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()

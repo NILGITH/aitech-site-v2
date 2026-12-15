@@ -2,7 +2,7 @@
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { sessionClient } from '@/lib/supabase'
-import { FREQ, KINDS, PRIORITIES } from '@/lib/infra'
+import { FREQ, KINDS, PRIORITIES, getKinds } from '@/lib/infra'
 import { requireInfra } from '@/lib/infra-admin'
 
 const clean = (v: FormDataEntryValue | null, max = 300) => String(v ?? '').trim().slice(0, max)
@@ -21,6 +21,7 @@ const OPT = '/admin/infogerance/options'
 export async function saveOption(f: FormData) {
   const db = await ctx(OPT)
   const id = clean(f.get('id'), 40), kind = clean(f.get('kind'), 30), label = clean(f.get('label'), 120)
+  await getKinds()
   if (!KINDS[kind] || label.length < 2) return done(OPT, 'Choisissez un type et un libellé (2 caractères au moins).', true)
   const row = { kind, label, description: clean(f.get('description'), 300) || null, hint: clean(f.get('hint'), 300) || null, position: Number(clean(f.get('position'), 6)) || 0, active: f.get('active') === 'on' }
   if (id && UUID.test(id)) {
@@ -94,4 +95,36 @@ export async function runRecurrence(f: FormData) {
   if (error) return done(SUI, 'Le ticket n’a pas pu être créé.', true)
   if (data) redirect(`/admin/infogerance/${data}?ok=${encodeURIComponent('Ticket de suivi créé. Vous pouvez l’assigner.')}`)
   return done(SUI, 'Cette échéance a déjà un ticket : la prochaine date a été avancée.')
+}
+
+export async function saveKind(f: FormData) {
+  const db = await ctx(OPT)
+  const slug = clean(f.get('slug'), 40), label = clean(f.get('label'), 80), icon = clean(f.get('icon'), 30) || 'assistance'
+  if (label.length < 2 || !['assistance', 'maintenance', 'incident', 'information', 'videosurveillance'].includes(icon)) return done(OPT, 'Indiquez un nom de type (2 caractères au moins).', true)
+  const row = { label, icon, hint: clean(f.get('hint'), 200) || null, position: Number(clean(f.get('position'), 6)) || 0, active: f.get('active') === 'on' }
+  if (slug) {
+    const { error } = await db.from('infra_kinds').update(row).eq('slug', slug)
+    return done(OPT, error ? 'Enregistrement impossible.' : 'Type de demande mis à jour.', !!error)
+  }
+  const base = label.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 22) || 'type'
+  const { data: ex } = await db.from('infra_kinds').select('slug').like('slug', `${base}%`)
+  const taken = new Set((ex ?? []).map((x) => x.slug as string))
+  let key = base
+  for (let i = 2; taken.has(key); i++) key = `${base}_${i}`
+  const { error } = await db.from('infra_kinds').insert({ slug: key, builtin: false, ...row, active: true })
+  return done(OPT, error ? 'Création impossible.' : 'Type de demande ajouté. Ajoutez maintenant ses options.', !!error)
+}
+export async function deleteKind(f: FormData) {
+  const db = await ctx(OPT)
+  const slug = clean(f.get('slug'), 40)
+  const { data: k } = await db.from('infra_kinds').select('builtin').eq('slug', slug).maybeSingle()
+  if (!k) return done(OPT, 'Type introuvable.', true)
+  if (k.builtin) return done(OPT, 'Un type d’origine ne se supprime pas : masquez-le.', true)
+  const [{ count: a }, { count: b }] = await Promise.all([
+    db.from('infra_tickets').select('id', { count: 'exact', head: true }).eq('kind', slug),
+    db.from('infra_options').select('id', { count: 'exact', head: true }).eq('kind', slug),
+  ])
+  if ((a ?? 0) > 0 || (b ?? 0) > 0) return done(OPT, 'Ce type est utilisé par des tickets ou des options : masquez-le plutôt que de le supprimer.', true)
+  const { error } = await db.from('infra_kinds').delete().eq('slug', slug)
+  return done(OPT, error ? 'Suppression impossible.' : 'Type supprimé.', !!error)
 }

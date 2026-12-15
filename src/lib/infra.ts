@@ -22,6 +22,15 @@ export const KIND_HINT: Record<string, string> = {
 export const PRIORITIES: Record<string, string> = { basse: 'Basse', normale: 'Normale', haute: 'Haute', urgente: 'Urgente' }
 export const STATUS: Record<string, string> = { ouvert: 'Ouvert', assigne: 'Assigné', en_cours: 'En cours', en_attente: 'En attente du client', resolu: 'Résolu', cloture: 'Clôturé' }
 export const STATUS_TONE: Record<string, string> = { ouvert: 'warn', assigne: 'info', en_cours: 'info', en_attente: 'warn', resolu: 'ok', cloture: 'ok' }
+export type Kind = { slug: string; label: string; hint: string | null; icon: string; active: boolean; builtin: boolean }
+/** Types de demande (base de données) ; les types d'origine servent de secours. Met aussi à jour KINDS pour ticketPath et les libellés. */
+export async function getKinds(): Promise<Kind[]> {
+  const r = await rpc<Kind[]>('infra_kinds_list', {})
+  const list: Kind[] = r?.length ? r : Object.entries(KINDS).map(([slug, label]) => ({ slug, label, hint: KIND_HINT[slug] ?? null, icon: slug, active: true, builtin: true }))
+  for (const k of Object.keys(KINDS)) delete KINDS[k]
+  for (const k of list) { KINDS[k.slug] = k.label; if (k.hint) KIND_HINT[k.slug] = k.hint }
+  return list
+}
 export const FREQ: Record<string, string> = { hebdo: 'Chaque semaine', mensuel: 'Chaque mois', trimestriel: 'Chaque trimestre', semestriel: 'Chaque semestre', annuel: 'Chaque année' }
 export const RESERVED_SLUGS = ['ticket', 'admin', 'api', 'connexion']
 

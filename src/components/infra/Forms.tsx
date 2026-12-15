@@ -53,7 +53,7 @@ function Ico({ k }: { k: string }) {
 }
 
 /** Demande en étapes : chaque choix ouvre automatiquement l'étape suivante. */
-export function TicketForm({ kinds, hints, options, askName }: { kinds: Record<string, string>; hints: Record<string, string>; options: Opt[]; askName: boolean }) {
+export function TicketForm({ kinds, hints, icons = {}, options, askName }: { kinds: Record<string, string>; hints: Record<string, string>; icons?: Record<string, string>; options: Opt[]; askName: boolean }) {
   const [s, action, pending] = useActionState(createTicket, NONE)
   const [step, setStep] = useState<Step>('type')
   const [dir, setDir] = useState<1 | -1>(1)
@@ -101,7 +101,7 @@ export function TicketForm({ kinds, hints, options, askName }: { kinds: Record<s
             <div className="pw-grid">
               {Object.entries(kinds).map(([k, l], i) => (
                 <button type="button" key={k} style={{ ['--i' as string]: i }} className={`pw-card${kind === k ? ' sel' : ''}${picked === `k-${k}` ? ' pick' : ''}`} onClick={() => pickKind(k)}>
-                  <span className="pw-ico"><Ico k={k} /></span><b>{l}</b><small>{hints[k]}</small>
+                  <span className="pw-ico"><Ico k={icons[k] ?? k} /></span><b>{l}</b><small>{hints[k]}</small>
                 </button>
               ))}
             </div>
@@ -113,7 +113,7 @@ export function TicketForm({ kinds, hints, options, askName }: { kinds: Record<s
             <div className="pw-list">
               {opts.map((o, i) => (
                 <button type="button" key={o.id} style={{ ['--i' as string]: i }} className={`pw-row${optId === o.id ? ' sel' : ''}${picked === `o-${o.id}` ? ' pick' : ''}`} onClick={() => pickOpt(o)}>
-                  <span className="pw-ico sm"><Ico k={kind} /></span><span><b>{o.label}</b>{o.description && <small>{o.description}</small>}</span><i aria-hidden="true">›</i>
+                  <span className="pw-ico sm"><Ico k={icons[kind] ?? kind} /></span><span><b>{o.label}</b>{o.description && <small>{o.description}</small>}</span><i aria-hidden="true">›</i>
                 </button>
               ))}
             </div>

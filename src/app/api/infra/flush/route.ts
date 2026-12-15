@@ -1,4 +1,4 @@
-import { rpc, tell, PRIORITIES, KINDS } from '@/lib/infra'
+import { rpc, tell, PRIORITIES, KINDS, getKinds } from '@/lib/infra'
 import { SITE_URL } from '@/lib/site'
 
 export const dynamic = 'force-dynamic'
@@ -7,6 +7,7 @@ type Item = { ticket_id: string; number: string; subject: string; kind: string; 
 
 /** Envoie les notifications d'assignation automatique en attente (appelé par la base chaque minute). Sans effet s'il n'y a rien à envoyer. */
 async function flush() {
+  await getKinds()
   const items = (await rpc<Item[]>('infra_outbox_take', {})) ?? []
   for (const i of items) {
     tell(i.tech, `Ticket ${i.number} confié à l’équipe maintenance`, `Ticket à traiter : ${i.number}`,

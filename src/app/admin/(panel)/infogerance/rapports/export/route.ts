@@ -1,6 +1,6 @@
 import { getAccess, can } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, stLabel } from '@/lib/infra'
+import { KINDS, PRIORITIES, stLabel, getKinds } from '@/lib/infra'
 import { TICKET_COLS, type AdminTicket, type Tech } from '@/lib/infra-admin'
 
 export const dynamic = 'force-dynamic'
@@ -12,6 +12,7 @@ const cell = (v: unknown) => {
 }
 
 export async function GET(req: Request) {
+  await getKinds()
   const a = await getAccess()
   if (!a || !(can(a, 'infogerance') || can(a, 'infogerance_admin'))) return new Response('Non autorisé', { status: 401 })
   const u = new URL(req.url)

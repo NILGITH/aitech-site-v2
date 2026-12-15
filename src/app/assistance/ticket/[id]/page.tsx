@@ -3,12 +3,13 @@ import { notFound, redirect } from 'next/navigation'
 import { Shell } from '@/components/infra/Portal'
 import { ChatLog, Composer, type ChatEvent } from '@/components/infra/Chat'
 import { addComment } from '@/app/infra-actions'
-import { KINDS, PRIORITIES, STATUS, STATUS_TONE, dt, getSession, rpc, sessionToken, type TicketFull, ticketPath } from '@/lib/infra'
+import { KINDS, PRIORITIES, STATUS, STATUS_TONE, dt, getSession, rpc, sessionToken, type TicketFull, ticketPath, getKinds } from '@/lib/infra'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Ma demande', robots: { index: false, follow: false } }
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string }> }) {
+  await getKinds()
   const [{ id }, { ok }] = await Promise.all([params, searchParams])
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
   const session = await getSession()

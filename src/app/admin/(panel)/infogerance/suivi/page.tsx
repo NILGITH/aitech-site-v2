@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { sessionClient } from '@/lib/supabase'
-import { FREQ, KINDS, PRIORITIES, STATUS, STATUS_TONE } from '@/lib/infra'
+import { FREQ, KINDS, PRIORITIES, STATUS, STATUS_TONE, getKinds } from '@/lib/infra'
 import { requireInfra, type Tech } from '@/lib/infra-admin'
 import { deleteRecurrence, runRecurrence, saveRecurrence, toggleRecurrence } from '@/app/infra-options-actions'
 import { today } from '@/lib/tasks'
@@ -14,6 +14,7 @@ const fr = (d: string | null) => (d ? d.split('-').reverse().join('/') : '—')
 const diff = (d: string, t: string) => Math.round((new Date(`${d}T12:00:00Z`).getTime() - new Date(`${t}T12:00:00Z`).getTime()) / 86400000)
 
 export default async function Suivi({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; opt?: string; sub?: string; client?: string }> }) {
+  await getKinds()
   const { admin } = await requireInfra()
   const { ok, err, opt, sub, client } = await searchParams
   const db = (await sessionClient())!

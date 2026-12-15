@@ -2,7 +2,7 @@
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
-import { COOKIE, KINDS, ticketPath, SESSION_HOURS, getSession, rpc, sessionToken, tell, type Brand } from '@/lib/infra'
+import { COOKIE, KINDS, getKinds, ticketPath, SESSION_HOURS, getSession, rpc, sessionToken, tell, type Brand } from '@/lib/infra'
 import { loadConfig, notify, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { SITE_URL } from '@/lib/site'
 
@@ -88,6 +88,7 @@ export async function createTicket(_: TicketState, f: FormData): Promise<TicketS
   const s = await getSession()
   if (!t || !s) return { message: 'Votre session a expiré. Reconnectez-vous.' }
   const kind = clean(f.get('kind'), 30)
+  await getKinds()
   if (!KINDS[kind]) return { message: 'Choisissez le type de demande.' }
   const uuid = (v: FormDataEntryValue | null) => { const x = clean(v, 40); return /^[0-9a-f-]{36}$/i.test(x) ? x : null }
   const r = await rpc<{ ok: boolean; error?: string; id?: string; number?: string; client?: string; name?: string; option?: string | null; suboption?: string | null }>('infra_ticket_create_v2', {

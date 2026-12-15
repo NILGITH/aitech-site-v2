@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, dt, duration, stLabel, ticketPath } from '@/lib/infra'
+import { KINDS, PRIORITIES, dt, duration, stLabel, ticketPath, getKinds } from '@/lib/infra'
 import { requireInfra, TICKET_COLS, type AdminEvent, type AdminTicket, type Tech } from '@/lib/infra-admin'
 import PrintButton from '@/components/PrintButton'
 
@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Rapport de la demande' }
 
 export default async function Rapport({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ interne?: string }> }) {
+  await getKinds()
   await requireInfra()
   const [{ id }, { interne }] = await Promise.all([params, searchParams])
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()

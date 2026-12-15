@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, STATUS_TONE, dt, stLabel, ticketPath } from '@/lib/infra'
+import { KINDS, PRIORITIES, STATUS_TONE, dt, stLabel, ticketPath, getKinds } from '@/lib/infra'
 import { requireInfra, TICKET_COLS, type AdminTicket, type Tech } from '@/lib/infra-admin'
 import { createStaffTicket } from '@/app/infra-admin-actions'
 
@@ -11,6 +11,7 @@ type Row = AdminTicket & { infra_clients: { name: string } | null }
 const VIEWS: [string, string][] = [['actifs', 'À traiter'], ['assigner', 'À assigner'], ['resolu', 'Résolus'], ['cloture', 'Clôturés'], ['archive', 'Archivés'], ['tous', 'Tous']]
 
 export default async function Tickets({ searchParams }: { searchParams: Promise<{ vue?: string; tech?: string; client?: string; q?: string; ok?: string; err?: string }> }) {
+  const kinds = (await getKinds()).filter((k) => k.active)
   const { admin, a } = await requireInfra()
   const { vue = 'actifs', tech, client, q, ok, err } = await searchParams
   const db = (await sessionClient())!
@@ -81,7 +82,7 @@ export default async function Tickets({ searchParams }: { searchParams: Promise<
             <label>Demandeur *<input name="name" required /></label>
             <label>Téléphone<input name="phone" type="tel" /></label>
             <label>E-mail<input name="email" type="email" /></label>
-            <label>Type<select name="kind" defaultValue="assistance">{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+            <label>Type<select name="kind" defaultValue="assistance">{kinds.map((k) => <option key={k.slug} value={k.slug}>{k.label}</option>)}</select></label>
             <label>Priorité<select name="priority" defaultValue="normale">{Object.entries(PRIORITIES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
             <label className="wide">Sujet *<input name="subject" required /></label>
             <label className="wide">Description *<textarea name="description" rows={3} required /></label>

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, STATUS_TONE, dt, stLabel, ticketPath } from '@/lib/infra'
+import { KINDS, STATUS_TONE, dt, stLabel, ticketPath, getKinds } from '@/lib/infra'
 import { requireInfra } from '@/lib/infra-admin'
 import LinkPanel from '@/components/infra/LinkPanel'
 import ImageField from '@/components/ImageField'
@@ -15,6 +15,7 @@ type Contact = { id: string; name: string; phone: string | null; email: string |
 type T = { id: string; number: string; kind: string; subject: string; status: string; archived_at: string | null; created_at: string; requester_name: string }
 
 export default async function Entreprise({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ok?: string; err?: string }> }) {
+  await getKinds()
   await requireInfra()
   const [{ id }, { tab = 'tickets', ok, err }] = await Promise.all([params, searchParams])
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()

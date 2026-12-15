@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { sessionClient } from '@/lib/supabase'
-import { KINDS, PRIORITIES, d10, duration, stLabel } from '@/lib/infra'
+import { KINDS, PRIORITIES, d10, duration, stLabel, getKinds } from '@/lib/infra'
 import { requireInfra, TICKET_COLS, type AdminTicket, type Tech } from '@/lib/infra-admin'
 import PrintButton from '@/components/PrintButton'
 
@@ -18,6 +18,7 @@ function tally<T>(rows: T[], key: (r: T) => string) {
 }
 
 export default async function Rapports({ searchParams }: { searchParams: Promise<{ du?: string; au?: string; client?: string; tech?: string }> }) {
+  await getKinds()
   const { admin } = await requireInfra()
   const now = new Date()
   const sp = await searchParams
