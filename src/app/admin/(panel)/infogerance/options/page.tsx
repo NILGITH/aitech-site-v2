@@ -29,6 +29,21 @@ export default async function Options({ searchParams }: { searchParams: Promise<
       {ok && <p className="g-ok" role="status">{ok}</p>}
       {err && <p className="g-err" role="alert">{err}</p>}
       {!admin && <p className="notice">Consultation seule : la gestion est réservée au responsable infogérance.</p>}
+      {admin && (
+        <details id="nouvelle" className="a-card a-add">
+          <summary className="a-row"><span className="a-add-ico" aria-hidden="true">+</span><span className="a-row-main"><strong>Ajouter une option</strong><small className="muted"> — avec ses sous-options si vous le souhaitez</small></span></summary>
+          <form action={saveOption} className="g-form" style={{ padding: '0 16px 16px' }}>
+            <input type="hidden" name="active" value="on" />
+            <label>Type de demande *<select name="kind" required defaultValue="assistance">{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+            <label>Libellé affiché au client *<input name="label" required maxLength={120} placeholder="Ex. Imprimantes et scanners" /></label>
+            <label>Description<input name="description" maxLength={300} /></label>
+            <label>Aide à la saisie<input name="hint" maxLength={300} /></label>
+            <label>Ordre<input name="position" type="number" defaultValue={opts.length + 1} /></label>
+            <label className="wide">Sous-options (une par ligne, facultatif)<textarea name="subs" rows={4} placeholder={'Imprimante ne répond plus\nBourrage papier\nInstallation d’une nouvelle imprimante'} /></label>
+            <button className="btn small" type="submit">Ajouter l’option</button>
+          </form>
+        </details>
+      )}
       {Object.entries(KINDS).map(([kind, label]) => {
         const list = opts.filter((x) => x.kind === kind)
         return (
@@ -114,15 +129,16 @@ export default async function Options({ searchParams }: { searchParams: Promise<
               })}
             </div>
             {admin && (
-              <details style={{ marginTop: 10 }}>
-                <summary style={{ cursor: 'pointer', fontWeight: 600 }}>+ Ajouter une option « {label} »</summary>
-                <form action={saveOption} className="g-form" style={{ marginTop: 10 }}>
+              <details className="a-card a-add" style={{ marginTop: 10 }}>
+                <summary className="a-row"><span className="a-add-ico" aria-hidden="true">+</span><span className="a-row-main"><strong>Ajouter une option « {label} »</strong></span></summary>
+                <form action={saveOption} className="g-form" style={{ padding: '0 16px 16px' }}>
                   <input type="hidden" name="kind" value={kind} />
                   <input type="hidden" name="active" value="on" />
                   <label>Libellé affiché au client *<input name="label" required maxLength={120} /></label>
                   <label>Description<input name="description" maxLength={300} /></label>
                   <label>Aide à la saisie<input name="hint" maxLength={300} /></label>
                   <label>Ordre<input name="position" type="number" defaultValue={list.length + 1} /></label>
+                  <label className="wide">Sous-options (une par ligne, facultatif)<textarea name="subs" rows={3} /></label>
                   <button className="btn small" type="submit">Ajouter</button>
                 </form>
               </details>

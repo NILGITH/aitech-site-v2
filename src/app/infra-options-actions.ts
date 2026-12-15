@@ -23,9 +23,15 @@ export async function saveOption(f: FormData) {
   const id = clean(f.get('id'), 40), kind = clean(f.get('kind'), 30), label = clean(f.get('label'), 120)
   if (!KINDS[kind] || label.length < 2) return done(OPT, 'Choisissez un type et un libellé (2 caractères au moins).', true)
   const row = { kind, label, description: clean(f.get('description'), 300) || null, hint: clean(f.get('hint'), 300) || null, position: Number(clean(f.get('position'), 6)) || 0, active: f.get('active') === 'on' }
-  const { error } = id && UUID.test(id) ? await db.from('infra_options').update(row).eq('id', id) : await db.from('infra_options').insert(row)
-  if (error) return done(OPT, 'Enregistrement impossible.', true)
-  return done(OPT, id ? 'Option mise à jour.' : 'Option ajoutée.')
+  if (id && UUID.test(id)) {
+    const { error } = await db.from('infra_options').update(row).eq('id', id)
+    return done(OPT, error ? 'Enregistrement impossible.' : 'Option mise à jour.', !!error)
+  }
+  const { data, error } = await db.from('infra_options').insert(row).select('id').single()
+  if (error || !data) return done(OPT, 'Enregistrement impossible.', true)
+  const lines = clean(f.get('subs'), 4000).split('\n').map((x) => x.trim().slice(0, 120)).filter((x) => x.length >= 2).slice(0, 30)
+  if (lines.length) await db.from('infra_suboptions').insert(lines.map((label, i) => ({ option_id: data.id, label, priority: 'normale', position: i + 1, active: true })))
+  return done(OPT, lines.length ? `Option ajoutée avec ${lines.length} sous-option${lines.length > 1 ? 's' : ''}.` : 'Option ajoutée. Ajoutez maintenant ses sous-options.')
 }
 export async function deleteOption(f: FormData) {
   const db = await ctx(OPT)
