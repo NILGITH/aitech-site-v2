@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { deleteRow, saveRow } from '@/app/actions'
 import { sessionClient } from '@/lib/supabase'
 import ImageField from '@/components/ImageField'
+import GalleryField from '@/components/GalleryField'
 import { TABLES, type Field, type TableDef } from '@/lib/tables'
 import { POSTES } from '@/lib/tasks'
 import Link from 'next/link'
@@ -15,6 +16,7 @@ function Input({ field, row, uid, table, refs }: { field: Field; row?: Row; uid:
   const id = `${uid}-${field.name}`
   const v = row?.[field.name]
   if (field.type === 'image') return <ImageField id={id} name={field.name} label={field.label} value={v == null ? '' : String(v)} folder={table} />
+  if (field.type === 'gallery') return <GalleryField id={id} name={field.name} label={field.label} value={Array.isArray(v) ? (v as string[]) : []} folder={table} />
   if (field.type === 'ref') {
     return (
       <div className="field">
@@ -61,7 +63,7 @@ function Input({ field, row, uid, table, refs }: { field: Field; row?: Row; uid:
 
 function RowForm({ table, def, row, refs }: { table: string; def: TableDef; row?: Row; refs: Refs }) {
   const uid = row ? String(row[def.key]) : 'new'
-  const wide = (f: Field) => ['textarea', 'image', 'list', 'json'].includes(f.type)
+  const wide = (f: Field) => ['textarea', 'image', 'gallery', 'list', 'json'].includes(f.type)
   return (
     <div className="a-edit">
       <form action={saveRow} id={`f-${uid}`} className="a-grid">

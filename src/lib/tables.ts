@@ -1,4 +1,4 @@
-export type Field = { name: string; label: string; type: 'text' | 'textarea' | 'number' | 'bool' | 'list' | 'select' | 'json' | 'image' | 'ref' | 'datetime' | 'date'; required?: boolean; options?: string[]; ref?: { table: string; label: string } }
+export type Field = { name: string; label: string; type: 'text' | 'textarea' | 'number' | 'bool' | 'list' | 'select' | 'json' | 'image' | 'gallery' | 'ref' | 'datetime' | 'date'; required?: boolean; options?: string[]; ref?: { table: string; label: string } }
 export type TableDef = { label: string; key: string; order: string; title: string; fields: Field[] }
 
 const pos: Field = { name: 'position', label: 'Ordre', type: 'number' }
@@ -85,9 +85,14 @@ export const TABLES: Record<string, TableDef> = {
     { name: 'name', label: 'Nom', type: 'text', required: true },
     { name: 'slug', label: 'Identifiant (sans espace)', type: 'text', required: true },
     { name: 'category', label: 'Catégorie', type: 'text', required: true },
-    { name: 'description', label: 'Description', type: 'textarea', required: true },
-    { name: 'price_xof', label: 'Prix (FCFA)', type: 'number', required: true },
-    { name: 'image_url', label: 'Image', type: 'image' },
+    { name: 'summary', label: 'Petite description (affichée sur la carte du produit)', type: 'text' },
+    { name: 'description', label: 'Description détaillée (page « Voir les détails »)', type: 'textarea', required: true },
+    { name: 'price_xof', label: 'Prix normal (FCFA)', type: 'number', required: true },
+    { name: 'discount_percent', label: 'Remise (% — 0 pour aucune)', type: 'number' },
+    { name: 'discount_label', label: 'Libellé de la remise (ex. Offre de fin d’année)', type: 'text' },
+    { name: 'discount_ends', label: 'La remise s’arrête le (facultatif)', type: 'date' },
+    { name: 'image_url', label: 'Image principale', type: 'image' },
+    { name: 'gallery', label: 'Autres images du produit', type: 'gallery' },
     { name: 'installments_allowed', label: 'Paiement en plusieurs fois autorisé', type: 'bool' }, pos,
     { name: 'active', label: 'En vente', type: 'bool' }] },
   site_settings: { label: 'Coordonnées', key: 'key', order: 'key', title: 'key', fields: [

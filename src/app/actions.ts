@@ -130,6 +130,43 @@ export async function createOrder(_: FormState, f: FormData): Promise<FormState>
   return { ok: true, message: `Commande ${reference} enregistrée. Nous vous contactons pour le règlement.` }
 }
 
+/** Panier → demande de devis : les produits et quantités sont relus dans la base, le client n'envoie que son panier. */
+export async function submitCartQuote(_: FormState, f: FormData): Promise<FormState> {
+  const blocked = spam(f)
+  if (blocked) return blocked
+  const name = str(f, 'name'), email = str(f, 'email'), phone = str(f, 'phone'), company = str(f, 'company').slice(0, 160), note = str(f, 'note').slice(0, 1000)
+  let cart: Record<string, number> = {}
+  try { cart = JSON.parse(str(f, 'cart') || '{}') } catch { /* panier illisible */ }
+  const slugs = Object.keys(cart).filter((s) => cart[s] > 0).slice(0, 40)
+  if (slugs.length === 0) return { ok: false, message: 'Votre panier est vide.' }
+  if (!name || !email || !phone) return { ok: false, message: 'Merci de renseigner votre nom, votre e-mail et votre téléphone.' }
+  if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, message: "L'adresse e-mail ne semble pas valide." }
+  const db = publicClient()
+  if (!db) return { ok: false, message: NOT_READY }
+  const { data: prods } = await db.from('products').select('slug, name, price_xof, discount_percent, discount_ends').in('slug', slugs).eq('active', true)
+  if (!prods || prods.length === 0) return { ok: false, message: 'Ces produits ne sont plus disponibles.' }
+  const { priceOf } = await import('@/lib/format')
+  let total = 0
+  const lines = prods.map((p) => {
+    const q = Math.min(20, Math.max(1, Math.floor(cart[p.slug])))
+    const unit = priceOf(p)
+    total += unit * q
+    return `${q} × ${p.name} — ${fcfa(unit)} l'unité`
+  })
+  const message = [`Demande de devis depuis le panier de la boutique :`, ...lines, `Total indicatif : ${fcfa(total)}`, note ? `Précisions du client : ${note}` : ''].filter(Boolean).join('\n')
+  const { error } = await db.from('quote_requests').insert({
+    name, email, phone, message, company: company || null, subject: 'Devis boutique', client_type: company ? 'entreprise' : 'particulier',
+  })
+  if (error?.message?.includes('rate_limit')) return { ok: false, message: LIMIT }
+  if (error) return { ok: false, message: "L'envoi a échoué. Réessayez dans un instant ou appelez-nous." }
+  notify({
+    event: 'quote_created',
+    client: { name, email, subject: 'Votre demande de devis a bien été reçue', title: 'Merci pour votre demande', lines: ['Nous avons bien reçu votre demande de devis et revenons vers vous sous 24 h ouvrées.', ...lines, `Total indicatif : ${fcfa(total)}`] },
+    admin: { subject: `Demande de devis (panier boutique) : ${company || name}`, lines: [`${name}${company ? ` (${company})` : ' (particulier)'} · ${email} · ${phone}`, ...lines, `Total indicatif : ${fcfa(total)}`, note].filter(Boolean) },
+  })
+  return { ok: true, message: 'Votre demande de devis est enregistrée. Nous vous répondons sous 24 h ouvrées.' }
+}
+
 // ---------- Backoffice
 async function requireAdmin(perm?: Perm) {
   const db = await sessionClient()
@@ -605,9 +642,10 @@ export async function saveRow(f: FormData) {
   for (const field of def.fields) {
     const raw = str(f, field.name)
     if (field.type === 'bool') row[field.name] = f.get(field.name) === 'on'
+    else if (field.type === 'number' && field.name === 'discount_percent') row[field.name] = Math.min(90, Math.max(0, Math.round(Number(raw) || 0)))
     else if (field.type === 'number') row[field.name] = raw === '' && !field.required ? null : Number(raw)
     else if (field.type === 'datetime') row[field.name] = raw ? `${raw}:00+00:00` : null
-    else if (field.type === 'list') row[field.name] = raw.split('\n').map((s) => s.trim()).filter(Boolean)
+    else if (field.type === 'list' || field.type === 'gallery') row[field.name] = raw.split('\n').map((s) => s.trim()).filter(Boolean)
     else if (field.type === 'json') { try { row[field.name] = JSON.parse(raw) } catch { return } }
     else if (field.type === 'ref' && raw === '') return
     else row[field.name] = raw === '' && !field.required ? null : raw
