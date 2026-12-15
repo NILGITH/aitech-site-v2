@@ -1,4 +1,5 @@
 import { deleteMyTask, rescheduleTask, setTaskStatus } from '@/app/tasks-actions'
+import ActForm from '@/components/ActForm'
 import AiDetailButton from '@/components/AiDetailButton'
 import { shortDate, STATUS, type Task } from '@/lib/tasks'
 
@@ -7,13 +8,13 @@ export default function TaskRow({ t, late = false, today }: { t: Task; late?: bo
   const done = t.status === 'fait'
   return (
     <li className={`tk-task ${t.status}`}>
-      <form action={setTaskStatus}>
+      <ActForm action={setTaskStatus} message={done ? 'Remise à faire' : 'Tâche terminée'}>
         <input type="hidden" name="id" value={t.id} />
         <input type="hidden" name="status" value={done ? 'a_faire' : 'fait'} />
         <input type="hidden" name="proof" value={t.proof ?? ''} />
         <input type="hidden" name="comment" value={t.comment ?? ''} />
         <button className="tk-check" type="submit" aria-label={done ? `Remettre « ${t.title} » à faire` : `Marquer « ${t.title} » comme faite`}>{done ? '✓' : ''}</button>
-      </form>
+      </ActForm>
       <div>
         <details>
           <summary>
@@ -35,7 +36,7 @@ export default function TaskRow({ t, late = false, today }: { t: Task; late?: bo
             {t.due && t.source === 'dg' && <span><strong>Échéance :</strong> {shortDate(t.due)}</span>}
             {t.done_at && <span><strong>Terminée :</strong> {new Date(t.done_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Abidjan' })}</span>}
           </div>
-          <form action={setTaskStatus} className="tk-act">
+          <ActForm action={setTaskStatus} className="tk-act" messages={{ fait: 'Tâche terminée', en_cours: 'Marquée « En cours »', bloque: 'Marquée « Bloquée »', a_faire: 'Remise à faire' }}>
             <input type="hidden" name="id" value={t.id} />
             <div className="field"><label htmlFor={`p-${t.id}`}>Preuve (lien, nom du fichier, numéro de ticket)</label><input id={`p-${t.id}`} name="proof" defaultValue={t.proof ?? ''} maxLength={1000} /></div>
             <div className="field"><label htmlFor={`c-${t.id}`}>Commentaire</label><input id={`c-${t.id}`} name="comment" defaultValue={t.comment ?? ''} maxLength={1000} /></div>
@@ -43,17 +44,17 @@ export default function TaskRow({ t, late = false, today }: { t: Task; late?: bo
             <button name="status" value="en_cours" type="submit">En cours</button>
             <button name="status" value="bloque" className="stop" type="submit">Bloquée</button>
             <button name="status" value="a_faire" type="submit">À faire</button>
-          </form>
+          </ActForm>
           {!done && t.freq !== 'quotidien' && (
-            <form action={rescheduleTask} className="tk-act">
+            <ActForm action={rescheduleTask} className="tk-act" message="Tâche replanifiée au {date}">
               <input type="hidden" name="id" value={t.id} />
               <div className="field"><label htmlFor={`d-${t.id}`}>Jour de réalisation</label><input id={`d-${t.id}`} name="day" type="date" required min={today} defaultValue={t.day >= today ? t.day : today} /></div>
               <div className="field"><label htmlFor={`e-${t.id}`}>Échéance</label><input id={`e-${t.id}`} name="due" type="date" min={today} defaultValue={t.due ?? ''} /></div>
               <button type="submit">Replanifier</button>
-            </form>
+            </ActForm>
           )}
           {t.source === 'manuelle' && (
-            <form action={deleteMyTask}><input type="hidden" name="id" value={t.id} /><button className="linkbtn danger" type="submit">Supprimer cette tâche</button></form>
+            <ActForm action={deleteMyTask} message="Tâche supprimée"><input type="hidden" name="id" value={t.id} /><button className="linkbtn danger" type="submit">Supprimer cette tâche</button></ActForm>
           )}
         </details>
       </div>

@@ -43,11 +43,13 @@ export async function teamSignOut() {
 }
 
 /** Change l'état d'une tâche : Fait, En cours, Bloqué ou à refaire, avec preuve et commentaire facultatifs. */
-export async function setTaskStatus(f: FormData) {
+export async function setTaskStatus(f: FormData): Promise<{ ok: boolean; message: string }> {
   const { db } = await need('taches')
   const status = str(f, 'status') as Status
-  await db.rpc('task_set_status', { p_id: str(f, 'id'), p_status: status, p_proof: str(f, 'proof'), p_comment: str(f, 'comment') })
+  const { error } = await db.rpc('task_set_status', { p_id: str(f, 'id'), p_status: status, p_proof: str(f, 'proof'), p_comment: str(f, 'comment') })
+  if (error) return { ok: false, message: "L'état n'a pas pu être enregistré. Réessayez." }
   revalidatePath('/equipe'); revalidatePath('/admin/taches', 'layout')
+  return { ok: true, message: '' }
 }
 
 /** Jour de planification : la date choisie (jamais dans le passé, ni un week-end), sinon aujourd'hui. */
@@ -69,19 +71,23 @@ export async function addMyTask(_: FormState, f: FormData): Promise<FormState> {
 }
 
 /** Replanifie une tâche : nouveau jour de réalisation et nouvelle échéance. */
-export async function rescheduleTask(f: FormData) {
+export async function rescheduleTask(f: FormData): Promise<{ ok: boolean; message: string }> {
   const { db } = await need('taches')
   const ok = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null)
   const day = ok(str(f, 'day'))
-  if (!day) return
-  await db.rpc('task_reschedule', { p_id: str(f, 'id'), p_day: day, p_due: ok(str(f, 'due')) })
+  if (!day) return { ok: false, message: 'Choisissez un jour de réalisation.' }
+  const { error } = await db.rpc('task_reschedule', { p_id: str(f, 'id'), p_day: day, p_due: ok(str(f, 'due')) })
+  if (error) return { ok: false, message: /date/.test(error.message) ? 'La date ne peut pas être dans le passé.' : /recurrente/.test(error.message) ? 'Une tâche récurrente ne peut pas être replanifiée.' : "La tâche n'a pas pu être replanifiée." }
   revalidatePath('/equipe'); revalidatePath('/admin/taches', 'layout')
+  return { ok: true, message: day }
 }
 
-export async function deleteMyTask(f: FormData) {
+export async function deleteMyTask(f: FormData): Promise<{ ok: boolean; message: string }> {
   const { db } = await need('taches')
-  await db.from('task_instances').delete().eq('id', str(f, 'id')).eq('source', 'manuelle')
+  const { error } = await db.from('task_instances').delete().eq('id', str(f, 'id')).eq('source', 'manuelle')
+  if (error) return { ok: false, message: "La tâche n'a pas pu être supprimée." }
   revalidatePath('/equipe')
+  return { ok: true, message: '' }
 }
 
 /** Rapport du soir : chiffres du jour, bilan, blocages, plan du lendemain et opportunité commerciale. */

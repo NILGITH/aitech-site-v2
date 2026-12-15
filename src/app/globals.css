@@ -1105,3 +1105,19 @@ details[open]>.a-row .a-row-edit{visibility:hidden}
 .ag-next button{display:flex;justify-content:space-between;border:1px solid var(--a-line);background:#fff;border-radius:10px;padding:9px 12px;font:inherit;cursor:pointer;text-align:left}
 .ag-next em{font-style:normal;color:#6b7788}
 @media (max-width:560px){.ag-day b{font-size:16px}.ag-day small{display:none}.ag-nav strong{min-width:0;font-size:13px}}
+
+/* Retour visuel des actions */
+.act-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:9999;display:flex;align-items:center;gap:10px;padding:12px 18px;border-radius:14px;background:#0B2545;color:#fff;font-weight:600;box-shadow:0 12px 32px rgba(11,37,69,.3);animation:act-in .32s cubic-bezier(.2,.9,.3,1.2)}
+.act-toast i{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#22c55e;color:#fff;font-size:14px;animation:act-pop .45s .1s both}
+.act-toast.err{background:#7a1020}.act-toast.err i{background:#fff;color:#7a1020}
+.act-toast.out{opacity:0;transform:translate(-50%,10px);transition:.4s}
+@keyframes act-in{from{opacity:0;transform:translate(-50%,24px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+@keyframes act-pop{0%{transform:scale(0)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
+form.is-pending button{opacity:.55;pointer-events:none;position:relative}
+form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:dashed}
+@keyframes act-spin{to{transform:rotate(360deg)}}
+.tk-task.flash{animation:act-flash 1.3s ease}
+@keyframes act-flash{0%{background:#dcfce7;box-shadow:inset 4px 0 0 #22c55e}100%{background:transparent;box-shadow:inset 4px 0 0 transparent}}
+.tk-task.shake{animation:act-shake .5s}
+@keyframes act-shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+@media (prefers-reduced-motion:reduce){.act-toast,.act-toast i,.tk-task.flash,.tk-task.shake,form.is-pending .tk-check{animation:none}}
