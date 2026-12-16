@@ -5,7 +5,9 @@ import { sessionClient } from '@/lib/supabase'
 import { can, getAccess } from '@/lib/access'
 import { loadConfig, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { SITE_URL } from '@/lib/site'
-import { DEFAULT_SECTIONS, type QItem, type QuoteKind, type Section } from '@/lib/quotes'
+import { guessModel, kindOf, sectionsFor, type QItem, type QuoteKind, type QuoteModel, type Section } from '@/lib/quotes'
+
+const MODELS: QuoteModel[] = ['materiel', 'projet', 'service', 'proforma']
 import type { FormState } from '@/app/actions'
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
@@ -41,7 +43,7 @@ async function insertQuote(db: NonNullable<Awaited<ReturnType<typeof sessionClie
     const { data, error } = await db.from('quotes').insert({ ...row, kind, number }).select('id').single()
     if (error?.code === '23505') continue
     if (error || !data) return null
-    if (items.length) await db.from('quote_items').insert(items.map((i, k) => ({ quote_id: data.id, position: k, qty: i.qty ?? 1, designation: i.designation ?? '', spec: i.spec ?? null, unit_price: i.unit_price ?? null, offered: i.offered ?? false, period: i.period ?? null })))
+    if (items.length) await db.from('quote_items').insert(items.map((i, k) => ({ quote_id: data.id, position: k, qty: i.qty ?? 1, designation: i.designation ?? '', spec: i.spec ?? null, unit_price: i.unit_price ?? null, offered: i.offered ?? false, period: i.period ?? null, sheet: i.sheet ?? null })))
     return data.id as string
   }
   return null
@@ -57,12 +59,13 @@ export async function createQuoteFromRequest(f: FormData) {
   if (!r) redirect('/admin/devis')
   if (r.status === 'done' || r.status === 'archived') redirect('/admin/devis?erreur=verrouille')
   const prestations: string[] = r.prestations ?? []
+  const model = guessModel([r.subject, r.service, r.message, ...prestations].filter(Boolean).join(' '))
   const sections: Section[] = []
-  if (prestations.length) sections.push({ title: 'Prestations retenues', body: prestations.map((p) => `- ${p}`).join('\n') })
-  sections.push(...DEFAULT_SECTIONS)
+  if (prestations.length && (model === 'projet' || model === 'service')) sections.push({ title: 'Prestations retenues', body: prestations.map((p) => `- ${p}`).join('\n') })
+  sections.push(...sectionsFor(model))
   const items: Partial<QItem>[] = (prestations.length ? prestations : [r.subject || 'Prestation']).map((p) => ({ qty: 1, designation: p, spec: null, unit_price: null, offered: false, period: 'Unique' }))
   const id = await insertQuote(db, 'devis', {
-    request_id: r.id, created_by: a.user_id, client_type: r.client_type === 'particulier' ? 'particulier' : 'entreprise',
+    request_id: r.id, model, created_by: a.user_id, client_type: r.client_type === 'particulier' ? 'particulier' : 'entreprise',
     client_name: r.company || r.name, contact_name: r.name, email: r.email, phone: r.phone, subject: r.subject || r.service || 'Demande de devis',
     intro: r.message, sections, validity_days: 30,
   }, items)
@@ -75,9 +78,11 @@ export async function createQuoteFromRequest(f: FormData) {
 /** Devis ou proforma sans demande préalable (client rencontré, appel, etc.). */
 export async function createBlankQuote(f: FormData) {
   const { a, db } = await need()
-  const kind: QuoteKind = str(f, 'kind') === 'devis' ? 'devis' : 'proforma'
+  const m = str(f, 'model') as QuoteModel
+  const model: QuoteModel = MODELS.includes(m) ? m : str(f, 'kind') === 'devis' ? 'projet' : 'proforma'
+  const kind = kindOf(model)
   const id = await insertQuote(db, kind, {
-    created_by: a.user_id, client_name: 'Nouveau client', subject: null, sections: kind === 'devis' ? DEFAULT_SECTIONS : [],
+    model, created_by: a.user_id, client_name: 'Nouveau client', subject: null, sections: sectionsFor(model),
     validity_days: kind === 'devis' ? 30 : 15,
   }, [{ qty: 1, designation: '', spec: null, unit_price: null, offered: false, period: 'Unique' }])
   if (!id) redirect('/admin/documents?erreur=1')
@@ -89,8 +94,10 @@ export async function createBlankQuote(f: FormData) {
 export async function saveQuote(_: FormState, f: FormData): Promise<FormState> {
   const { db } = await need()
   const id = str(f, 'id')
-  const { data: cur } = await db.from('quotes').select('status').eq('id', id).maybeSingle()
+  const { data: cur } = await db.from('quotes').select('status, kind').eq('id', id).maybeSingle()
   if (!cur) return { ok: false, message: 'Document introuvable.' }
+  const wanted = str(f, 'model') as QuoteModel
+  const model: QuoteModel | undefined = MODELS.includes(wanted) && kindOf(wanted) === cur.kind ? wanted : undefined
   if (await closedDoc(db, id)) return { ok: false, message: CLOSED_MSG }
   if (cur.status !== 'brouillon') return { ok: false, message: 'Ce document a été envoyé : rouvrez-le en brouillon pour le modifier.' }
   const client_name = str(f, 'client_name').slice(0, 160)
@@ -98,13 +105,13 @@ export async function saveQuote(_: FormState, f: FormData): Promise<FormState> {
   let items: QItem[] = [], sections: Section[] = []
   try { items = JSON.parse(str(f, 'items') || '[]') } catch { return { ok: false, message: 'Les lignes du tableau sont illisibles, rechargez la page.' } }
   try { sections = JSON.parse(str(f, 'sections') || '[]') } catch { sections = [] }
-  items = items.slice(0, 80).map((i) => ({ qty: Math.max(0, num(i.qty)), designation: String(i.designation ?? '').trim().slice(0, 200), spec: String(i.spec ?? '').trim().slice(0, 1200) || null, unit_price: i.unit_price === null || String(i.unit_price ?? '') === '' ? null : Math.max(0, num(i.unit_price)), offered: Boolean(i.offered), period: String(i.period ?? '').slice(0, 30) || null })).filter((i) => i.designation)
+  items = items.slice(0, 80).map((i) => ({ qty: Math.max(0, num(i.qty)), designation: String(i.designation ?? '').trim().slice(0, 200), spec: String(i.spec ?? '').trim().slice(0, 1200) || null, unit_price: i.unit_price === null || String(i.unit_price ?? '') === '' ? null : Math.max(0, num(i.unit_price)), offered: Boolean(i.offered), period: String(i.period ?? '').slice(0, 30) || null, sheet: String(i.sheet ?? '').trim().slice(0, 3000) || null })).filter((i) => i.designation)
   if (items.length === 0) return { ok: false, message: 'Ajoutez au moins une ligne avec une désignation.' }
   sections = sections.slice(0, 12).map((s) => ({ title: String(s.title ?? '').trim().slice(0, 120), body: String(s.body ?? '').trim().slice(0, 4000) })).filter((s) => s.title || s.body)
   const email = str(f, 'email')
   if (email && !/^\S+@\S+\.\S+$/.test(email)) return { ok: false, message: "L'adresse e-mail ne semble pas valide." }
   const { error } = await db.from('quotes').update({
-    client_type: str(f, 'client_type') === 'particulier' ? 'particulier' : 'entreprise', client_name, contact_name: str(f, 'contact_name').slice(0, 120) || null,
+    ...(model ? { model } : {}), client_type: str(f, 'client_type') === 'particulier' ? 'particulier' : 'entreprise', client_name, contact_name: str(f, 'contact_name').slice(0, 120) || null,
     email: email || null, phone: str(f, 'phone').slice(0, 40) || null, subject: str(f, 'subject').slice(0, 200) || null, intro: str(f, 'intro').slice(0, 4000) || null,
     sections, validity_days: Math.min(365, Math.max(1, Math.round(num(str(f, 'validity_days')) || 30))), delivery: str(f, 'delivery').slice(0, 120) || null,
     payment_terms: str(f, 'payment_terms').slice(0, 200) || '100 % à la commande', notes: str(f, 'notes').slice(0, 600) || null,
@@ -129,9 +136,9 @@ export async function convertToProforma(f: FormData) {
   if (!q || q.kind !== 'devis') redirect('/admin/documents')
   const items = ([...(q.items ?? [])] as (QItem & { position: number })[]).sort((x, y) => x.position - y.position)
   const pid = await insertQuote(db, 'proforma', {
-    request_id: q.request_id, parent_id: q.id, created_by: a.user_id, client_type: q.client_type, client_name: q.client_name, contact_name: q.contact_name,
+    request_id: q.request_id, parent_id: q.id, model: 'proforma', created_by: a.user_id, client_type: q.client_type, client_name: q.client_name, contact_name: q.contact_name,
     email: q.email, phone: q.phone, subject: q.subject, sections: [], validity_days: 15, delivery: q.delivery, payment_terms: q.payment_terms, tva_rate: q.tva_rate,
-  }, items.map((i) => ({ qty: i.qty, designation: i.designation, spec: i.spec, unit_price: i.unit_price, offered: i.offered, period: null })))
+  }, items.map((i) => ({ qty: i.qty, designation: i.designation, spec: i.spec, unit_price: i.unit_price, offered: i.offered, period: null, sheet: i.sheet ?? null })))
   if (!pid) redirect(`/admin/documents/${id}?erreur=conversion`)
   await db.from('quotes').update({ status: q.status === 'brouillon' ? 'brouillon' : 'accepte', accepted_at: q.accepted_at ?? (q.status === 'brouillon' ? null : new Date().toISOString()), updated_at: new Date().toISOString() }).eq('id', id)
   revalidatePath('/admin/documents')
@@ -155,7 +162,7 @@ export async function sendQuote(_: FormState & { link?: string }, f: FormData): 
   const first = (q.contact_name || q.client_name || '').split(' ')[0]
   const c = await loadConfig()
   let mail = false, wa = false
-  const lines = [`Bonjour${first ? ` ${first}` : ''},`, q.kind === 'devis' ? `Suite à votre demande, vous trouverez notre offre technique et financière${q.subject ? ` pour « ${q.subject} »` : ''}.` : `Veuillez trouver votre facture proforma${q.subject ? ` pour « ${q.subject} »` : ''}.`, `Référence : ${q.number}. Valable ${q.validity_days} jours.`, 'Vous pouvez la consulter, l’imprimer ou l’enregistrer en PDF depuis le lien ci-dessous, et nous donner votre bon pour accord en ligne.']
+  const lines = [`Bonjour${first ? ` ${first}` : ''},`, q.kind === 'devis' ? `Suite à votre demande, vous trouverez ${q.model === 'materiel' ? 'notre devis avec les fiches techniques' : q.model === 'service' ? 'notre offre de service' : 'notre offre technique et financière'}${q.subject ? ` pour « ${q.subject} »` : ''}.` : `Veuillez trouver votre facture proforma${q.subject ? ` pour « ${q.subject} »` : ''}.`, `Référence : ${q.number}. Valable ${q.validity_days} jours.`, 'Vous pouvez la consulter, l’imprimer ou l’enregistrer en PDF depuis le lien ci-dessous, et nous donner votre bon pour accord en ligne.']
   if (c && q.email) mail = await sendEmail(c, q.email, `AITECH · ${label} ${q.number}`, q.kind === 'devis' ? 'Votre devis AITECH' : 'Votre facture proforma AITECH', lines, 'quote_sent', { label: q.kind === 'devis' ? 'Consulter le devis' : 'Consulter la proforma', url: link })
   if (c && !mail && q.phone) wa = await sendWhatsApp(c, q.phone, first || 'bonjour', `Votre ${label} AITECH ${q.number} est disponible : ${link}`, 'quote_sent')
   const via = mail ? 'e-mail' : wa ? 'WhatsApp' : null

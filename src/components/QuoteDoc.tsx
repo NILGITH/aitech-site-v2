@@ -16,37 +16,59 @@ function Lines({ text }: { text: string }) {
   return <>{text.split('\n').map((l, i) => l.trim().startsWith('- ') ? <li key={i}>{l.trim().slice(2)}</li> : l.trim() === '' ? null : <p key={i} className={/^[A-ZÉ][^.:;]{1,60}$/.test(l.trim()) ? 'qd-sub' : undefined}>{l}</p>)}</>
 }
 
+/** Fiche technique d'un matériel : « Caractéristique : valeur » en tableau, le reste en puces. */
+function Sheet({ text }: { text: string }) {
+  const rows = text.split('\n').map((l) => l.trim()).filter(Boolean)
+  return (
+    <table className="qd-table qd-sheet"><tbody>
+      {rows.map((l, i) => {
+        const m = /^[-•]?\s*([^:]{1,60}?)\s*:\s*(.+)$/.exec(l)
+        return m ? <tr key={i}><th>{m[1]}</th><td>{m[2]}</td></tr> : <tr key={i}><td colSpan={2}>{l.replace(/^[-•]\s*/, '')}</td></tr>
+      })}
+    </tbody></table>
+  )
+}
+
 /** Document imprimable aux couleurs d'AITECH : proforma (modèle « Proforma/Devis/Facture ») ou offre technique et financière. */
 export default function QuoteDoc({ q, stamp }: { q: Quote; stamp?: string | null }) {
   const t = totals(q.items, q.tva_rate)
-  if (q.kind === 'proforma') {
+  const model = q.model ?? (q.kind === 'proforma' ? 'proforma' : 'projet')
+  if (model === 'proforma' || model === 'materiel') {
+    const mat = model === 'materiel'
     return (
       <article className="qd">
         <section className="qd-page">
           <img className="qd-logo" src="/images/logo.png" alt="AITECH" />
           <div className="qd-head">
-            <p><u><b>FACTURE PROFORMA N° :</b></u> {q.number}</p>
-            <p><u><b>Nature des travaux :</b></u> {q.subject || '—'}</p>
+            <p><u><b>{mat ? 'DEVIS N° :' : 'FACTURE PROFORMA N° :'}</b></u> {q.number}</p>
+            <p><u><b>{mat ? 'Objet :' : 'Nature des travaux :'}</b></u> {q.subject || '—'}</p>
             <p><u><b>Client :</b></u> {q.client_name}{q.contact_name && q.client_type === 'entreprise' ? ` · à l’attention de ${q.contact_name}` : ''}</p>
             <p className="qd-date">Abidjan, le {dateFr(q.issued_on)}</p>
           </div>
+          {mat && q.items.some((i) => i.sheet) && (
+            <div className="qd-fiches">
+              <h4>Fiches techniques</h4>
+              {q.items.filter((i) => i.sheet).map((i, k) => <div key={k} className="qd-fiche"><h5>{i.designation}{Number(i.qty) > 1 ? ` (×${Number(i.qty)})` : ''}</h5><Sheet text={i.sheet!} /></div>)}
+              <h4>Offre financière</h4>
+            </div>
+          )}
           <table className="qd-table">
-            <thead><tr><th style={{ width: 52 }}>QTÉ</th><th style={{ width: '24%' }}>Désignation</th><th>Spécification</th><th style={{ width: 96 }}>Prix U. FCFA</th><th style={{ width: 110 }}>Prix total FCFA</th></tr></thead>
+            <thead><tr><th style={{ width: 52 }}>QTÉ</th><th style={{ width: mat ? 'auto' : '24%' }}>Désignation</th>{!mat && <th>Spécification</th>}<th style={{ width: 96 }}>Prix U. FCFA</th><th style={{ width: 110 }}>Prix total FCFA</th></tr></thead>
             <tbody>
               {q.items.map((i, k) => (
                 <tr key={k}>
-                  <td>{String(Number(i.qty)).padStart(2, '0')}</td><td>{i.designation}</td><td className="qd-pre">{i.spec}</td>
+                  <td>{String(Number(i.qty)).padStart(2, '0')}</td><td>{i.designation}</td>{!mat && <td className="qd-pre">{i.spec}</td>}
                   {i.offered ? <td colSpan={2} className="qd-c">Offerte</td> : <><td className="qd-r">{i.unit_price == null ? '' : money(i.unit_price)}</td><td className="qd-r">{money(lineTotal(i))}</td></>}
                 </tr>
               ))}
               {q.tva_rate > 0 && <>
-                <tr className="qd-sum"><td colSpan={4}>Total HT</td><td className="qd-r">{money(t.ht)}</td></tr>
-                <tr className="qd-sum"><td colSpan={4}>TVA {String(q.tva_rate).replace('.', ',')} %</td><td className="qd-r">{money(t.vat)}</td></tr>
+                <tr className="qd-sum"><td colSpan={mat ? 3 : 4}>Total HT</td><td className="qd-r">{money(t.ht)}</td></tr>
+                <tr className="qd-sum"><td colSpan={mat ? 3 : 4}>TVA {String(q.tva_rate).replace('.', ',')} %</td><td className="qd-r">{money(t.vat)}</td></tr>
               </>}
-              <tr className="qd-total"><td colSpan={4}>TOTAL{q.tva_rate > 0 ? ' TTC' : ''}</td><td className="qd-r">{money(t.ttc)}</td></tr>
+              <tr className="qd-total"><td colSpan={mat ? 3 : 4}>TOTAL{q.tva_rate > 0 ? ' TTC' : ''}</td><td className="qd-r">{money(t.ttc)}</td></tr>
             </tbody>
           </table>
-          <p className="qd-words"><i>Arrêtée la présente facture proforma à la somme de : <b>{inWords(t.ttc)}</b></i></p>
+          <p className="qd-words"><i>Arrêtée {mat ? 'le présent devis' : 'la présente facture proforma'} à la somme de : <b>{inWords(t.ttc)}</b></i></p>
           <div className="qd-nb">
             <p><b>NB :</b></p>
             <ul>
@@ -70,8 +92,8 @@ export default function QuoteDoc({ q, stamp }: { q: Quote; stamp?: string | null
       <section className="qd-page qd-cover">
         <img className="qd-logo big" src="/images/logo.png" alt="AITECH" />
         <h1><span>AITECH</span> CÔTE D’IVOIRE</h1>
-        <h2>OFFRE TECHNIQUE ET FINANCIÈRE</h2>
-        <p className="qd-gold">Projet</p>
+        <h2>{model === 'service' ? 'OFFRE DE SERVICE' : 'OFFRE TECHNIQUE ET FINANCIÈRE'}</h2>
+        <p className="qd-gold">{model === 'service' ? 'Service' : 'Projet'}</p>
         <p className="qd-proj">{q.subject || '—'}</p>
         <h3>{q.client_name}</h3>
         <table className="qd-meta"><tbody>

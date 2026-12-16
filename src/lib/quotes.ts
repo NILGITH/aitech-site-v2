@@ -1,15 +1,31 @@
 export type QuoteKind = 'devis' | 'proforma'
+export type QuoteModel = 'materiel' | 'projet' | 'service' | 'proforma'
 export type QuoteStatus = 'brouillon' | 'envoye' | 'accepte' | 'refuse' | 'expire'
-export type QItem = { id?: string; position?: number; qty: number; designation: string; spec: string | null; unit_price: number | null; offered: boolean; period: string | null }
+export type QItem = { id?: string; position?: number; qty: number; designation: string; spec: string | null; unit_price: number | null; offered: boolean; period: string | null; sheet?: string | null }
 export type Section = { title: string; body: string }
 export type Quote = {
-  id: string; kind: QuoteKind; number: string; status: QuoteStatus; request_id?: string | null; parent_id?: string | null; token?: string
+  id: string; kind: QuoteKind; model: QuoteModel; number: string; status: QuoteStatus; request_id?: string | null; parent_id?: string | null; token?: string
   client_type: 'entreprise' | 'particulier'; client_name: string; contact_name: string | null; email: string | null; phone: string | null
   subject: string | null; intro: string | null; sections: Section[]; validity_days: number; delivery: string | null; payment_terms: string
   notes: string | null; tva_rate: number; issued_on: string; sent_at: string | null; sent_via: string | null; viewed_at: string | null
   accepted_at: string | null; accepted_by: string | null; created_at: string; updated_at?: string; items: QItem[]
 }
 
+export const MODEL_LABEL: Record<QuoteModel, string> = { materiel: 'Achat de matériel', projet: 'Projet dev / installation', service: 'Service / abonnement', proforma: 'Proforma' }
+export const MODEL_HINT: Record<QuoteModel, string> = {
+  materiel: 'Fiche technique de chaque matériel + offre financière. Pas d’offre technique.',
+  projet: 'Offre technique (contexte, périmètre, responsabilités) + offre financière.',
+  service: 'Périmètre du service, périodicité, engagement + offre financière.',
+  proforma: 'Tableau proforma simple.',
+}
+export const kindOf = (m: QuoteModel): QuoteKind => (m === 'proforma' ? 'proforma' : 'devis')
+/** Modèle conseillé d'après les prestations demandées. */
+export function guessModel(text: string): QuoteModel {
+  const t = text.toLowerCase()
+  if (/abonnement|infog[ée]rance|maintenance|h[ée]bergement|sauvegarde|support|contrat/.test(t)) return 'service'
+  if (/achat|fourniture|mat[ée]riel|ordinateur|laptop|imprimante|cam[ée]ra|switch|routeur|serveur|onduleur|[ée]cran|licence/.test(t)) return 'materiel'
+  return 'projet'
+}
 export const KIND_LABEL: Record<QuoteKind, string> = { devis: 'Devis', proforma: 'Proforma' }
 export const STATUS_LABEL: Record<QuoteStatus, string> = { brouillon: 'Brouillon', envoye: 'Envoyé', accepte: 'Accepté', refuse: 'Refusé', expire: 'Expiré' }
 export const PERIODS = ['Unique', 'Mensuel', 'Trimestriel', 'Annuel']
@@ -57,4 +73,10 @@ export const inWords = (n: number) => `${words(n)} (${money(n)}) Francs CFA`
 export const DEFAULT_SECTIONS: Section[] = [
   { title: 'Responsabilités des parties', body: 'AITECH Côte d’Ivoire\n- Réaliser les prestations prévues au périmètre validé.\n- Informer le client des éventuels blocages techniques ou dépendances.\n- Effectuer les tests de fonctionnement associés aux livrables.\n- Livrer selon le calendrier convenu.\n\nLe client\n- Fournir les contenus, accès et informations nécessaires.\n- Valider les livrables dans les délais convenus.\n- Assurer la disponibilité des interlocuteurs.' },
 ]
+export const SERVICE_SECTIONS: Section[] = [
+  { title: 'Périmètre du service', body: '- Prestations incluses :\n- Prestations non incluses :\n- Équipements ou sites concernés :' },
+  { title: 'Niveau de service et engagement', body: '- Horaires de prise en charge :\n- Délai de première réponse :\n- Durée d’engagement et conditions de résiliation :' },
+  DEFAULT_SECTIONS[0],
+]
+export const sectionsFor = (m: QuoteModel): Section[] => (m === 'projet' ? DEFAULT_SECTIONS : m === 'service' ? SERVICE_SECTIONS : [])
 export const ACCEPTANCE = 'La signature de la présente offre vaut accord sur son périmètre, son montant, ses modalités de paiement et ses réserves. Elle pourra servir de base à l’établissement du contrat ou du bon de commande entre les parties.'

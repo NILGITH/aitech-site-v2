@@ -1278,3 +1278,8 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
 .tk-alert{display:grid;gap:8px;padding:14px 16px;border-radius:14px;background:#FFF8E6;border:1px solid #F2C94C;animation:act-flash 1.3s ease}
 .tk-alert ul{margin:0;padding-left:18px}
 .tk-alert button{justify-self:start}
+
+.qd-fiches h4{margin:18px 0 8px}
+.qd-fiche{break-inside:avoid;margin-bottom:12px}
+.qd-fiche h5{margin:0 0 4px;font-size:14px;color:var(--blue)}
+.qd-sheet th{width:34%;text-align:left;background:#F4F8FE;font-weight:600}

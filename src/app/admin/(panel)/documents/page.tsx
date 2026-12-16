@@ -4,18 +4,18 @@ import { sessionClient } from '@/lib/supabase'
 import { createBlankQuote } from '@/app/devis-actions'
 import { day } from '@/lib/adminList'
 import EyeLink from '@/components/admin/EyeLink'
-import { KIND_LABEL, STATUS_LABEL, money, totals, type QItem, type QuoteKind, type QuoteStatus } from '@/lib/quotes'
+import { KIND_LABEL, MODEL_HINT, MODEL_LABEL, STATUS_LABEL, money, totals, type QItem, type QuoteKind, type QuoteModel, type QuoteStatus } from '@/lib/quotes'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Devis et proformas' }
 
-type Row = { archived: boolean; id: string; kind: QuoteKind; number: string; status: QuoteStatus; client_name: string; subject: string | null; tva_rate: number; issued_on: string; sent_at: string | null; viewed_at: string | null; items: QItem[] }
+type Row = { model: QuoteModel; archived: boolean; id: string; kind: QuoteKind; number: string; status: QuoteStatus; client_name: string; subject: string | null; tva_rate: number; issued_on: string; sent_at: string | null; viewed_at: string | null; items: QItem[] }
 
 export default async function Documents({ searchParams }: { searchParams: Promise<{ type?: string; erreur?: string }> }) {
   await requirePerm('devis')
   const { type, erreur } = await searchParams
   const db = (await sessionClient())!
-  const { data } = await db.from('quotes').select('id, kind, number, status, archived, client_name, subject, tva_rate, issued_on, sent_at, viewed_at, items:quote_items(qty, unit_price, offered)').order('created_at', { ascending: false }).limit(300)
+  const { data } = await db.from('quotes').select('id, kind, model, number, status, archived, client_name, subject, tva_rate, issued_on, sent_at, viewed_at, items:quote_items(qty, unit_price, offered)').order('created_at', { ascending: false }).limit(300)
   const all = (data ?? []) as unknown as Row[]
   const rows = type === 'devis' || type === 'proforma' ? all.filter((r) => r.kind === type) : all
   const tab = (v: string | undefined, label: string, n: number) => <Link key={label} href={v ? `/admin/documents?type=${v}` : '/admin/documents'} aria-current={type === v || (!type && !v) ? 'page' : undefined}>{label} ({n})</Link>
@@ -24,8 +24,9 @@ export default async function Documents({ searchParams }: { searchParams: Promis
       <div className="a-head">
         <div><h1 className="h2">Devis et proformas</h1><p>Chaque demande du site devient un devis (offre technique et financière), puis une proforma en un clic. Les documents sont envoyés au client par un lien.</p></div>
         <div className="qe-bar">
-          <form action={createBlankQuote}><input type="hidden" name="kind" value="devis" /><button className="btn small" type="submit">Nouveau devis</button></form>
-          <form action={createBlankQuote}><input type="hidden" name="kind" value="proforma" /><button className="btn small ghost" type="submit">Nouvelle proforma</button></form>
+          {(['materiel', 'projet', 'service', 'proforma'] as const).map((m) => (
+            <form key={m} action={createBlankQuote}><input type="hidden" name="model" value={m} /><button className={m === 'proforma' ? 'btn small ghost' : 'btn small'} type="submit" title={MODEL_HINT[m]}>{m === 'proforma' ? 'Nouvelle proforma' : `Devis · ${MODEL_LABEL[m]}`}</button></form>
+          ))}
         </div>
       </div>
       {erreur && <p className="notice err" role="alert">Le document n’a pas pu être créé. Réessayez.</p>}
@@ -38,7 +39,7 @@ export default async function Documents({ searchParams }: { searchParams: Promis
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td className="nowrap"><Link href={`/admin/documents/${r.id}`}><strong>{r.number}</strong></Link><span className="a-sub">{KIND_LABEL[r.kind]}</span></td>
+                <td className="nowrap"><Link href={`/admin/documents/${r.id}`}><strong>{r.number}</strong></Link><span className="a-sub">{r.kind === 'devis' && r.model ? `Devis · ${MODEL_LABEL[r.model]}` : KIND_LABEL[r.kind]}</span></td>
                 <td>{r.client_name}</td>
                 <td>{r.subject || '—'}</td>
                 <td className="nowrap">{money(totals(r.items.map((i) => ({ ...i, designation: '', spec: null, period: null })), r.tva_rate).ttc)} FCFA</td>
