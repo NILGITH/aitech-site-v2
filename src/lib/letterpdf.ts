@@ -106,9 +106,9 @@ export async function letterPdf(l: LetterData, s: Signer): Promise<Uint8Array> {
   page.drawText(clean(s.title), { x: bx, y, size, font: bold, color: NAVY }); y -= 8
   if (l.signed) {
     const top = y
-    const sh = sig ? (sig.height / sig.width) * 120 : 0
+    const sh = sig ? (sig.height / sig.width) * 105 : 0
     const th = stamp ? (stamp.height / stamp.width) * 105 : 0
-    if (sig) page.drawImage(sig, { x: bx + 70, y: top - sh, width: 120, height: sh })
+    if (sig) page.drawImage(sig, { x: bx + 60, y: top - sh, width: 105, height: sh })
     if (stamp) page.drawImage(stamp, { x: bx - 4, y: top - th + 6, width: 105, height: th, opacity: 0.92 })
     y -= Math.max(sh, th - 6, 44) + 8
   } else {
