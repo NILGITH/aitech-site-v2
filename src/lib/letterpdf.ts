@@ -6,7 +6,10 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage } from 'pd
 export type LetterData = { number: string; client_name: string; recipient_name: string | null; subject: string; body: string; date: string; signed: boolean }
 export type Signer = { name: string; title: string; signatureUrl: string; stampUrl: string | null }
 
-const NAVY = rgb(0.07, 0.2, 0.4)
+// Charte AITECH (identique aux devis) : bleu nuit, bleu, or.
+const NAVY = rgb(0x12 / 255, 0x31 / 255, 0x5a / 255)
+const BLUE = rgb(0x1f / 255, 0x78 / 255, 0xb4 / 255)
+const GOLD = rgb(0xd4 / 255, 0xa2 / 255, 0x3a / 255)
 // Helvetica (WinAnsi) ne sait pas écrire certains espaces ni puces : on les remplace.
 const clean = (s: string) => s.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').replace(/[   ]/g, ' ').replace(/[•●]/g, '-').replace(/[^\x0A\x20-\x7E -ÿ‘’“”–—…€Œœ]/g, '')
 
@@ -22,21 +25,21 @@ async function image(doc: PDFDocument, url: string | null): Promise<PDFImage | n
   } catch { return null }
 }
 
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
-  const out: string[] = []
+type Ln = { t: string; last: boolean }
+function wrap(text: string, font: PDFFont, size: number, width: number): Ln[] {
+  const out: Ln[] = []
   for (const para of clean(text).split('\n')) {
-    if (!para.trim()) { out.push(''); continue }
+    if (!para.trim()) { out.push({ t: '', last: true }); continue }
     let line = ''
-    for (const w of para.split(' ')) {
+    for (const w of para.split(' ').filter(Boolean)) {
       const t = line ? `${line} ${w}` : w
-      if (font.widthOfTextAtSize(t, size) > width && line) { out.push(line); line = w } else line = t
+      if (font.widthOfTextAtSize(t, size) > width && line) { out.push({ t: line, last: false }); line = w } else line = t
     }
-    out.push(line)
+    out.push({ t: line, last: true })
   }
   return out
 }
 
-/** Courrier à en-tête AITECH : logo, références, destinataire, corps, puis signature et cachet si le courrier est validé. */
 export async function letterPdf(l: LetterData, s: Signer): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
   const font = await doc.embedFont(StandardFonts.Helvetica)
@@ -44,43 +47,72 @@ export async function letterPdf(l: LetterData, s: Signer): Promise<Uint8Array> {
   const italic = await doc.embedFont(StandardFonts.HelveticaOblique)
   const logo = await doc.embedPng(await readFile(path.join(process.cwd(), 'public/images/logo.png')))
   const [sig, stamp] = l.signed ? await Promise.all([image(doc, s.signatureUrl || null), image(doc, s.stampUrl)]) : [null, null]
-  const W = 595.28, H = 841.89, M = 56, size = 11, lh = 15.5
+  const W = 595.28, H = 841.89, M = 60, size = 10.5, lh = 15
+  const TXT = rgb(0.15, 0.16, 0.18)
 
+  // Pied de page : bandeau bleu nuit avec filet or, comme les devis.
   const footer = (pg: ReturnType<typeof doc.addPage>) => {
-    const lines = ['N° CC : 1803163U / N° RCCM : CI-ABJ-2018-A-01659 / IB : BOA CI 032 01011 005609240019 84', '(00225) 27 22 54 00 53 / 07 48 96 02 31 - infos@aitech-ci.com', 'Cocody Cité des Arts, en face de Fin’elle - www.aitech-ci.com']
-    pg.drawLine({ start: { x: M, y: 70 }, end: { x: W - M, y: 70 }, thickness: 0.8, color: NAVY })
-    lines.forEach((t, i) => { const c = clean(t); pg.drawText(c, { x: (W - font.widthOfTextAtSize(c, 7.5)) / 2, y: 58 - i * 10, size: 7.5, font, color: rgb(0.35, 0.4, 0.5) }) })
+    const lines = ['N° CC : 1803163U  |  N° RCCM : CI-ABJ-2018-A-01659  |  IB : BOA CI 032 01011 005609240019 84', '(00225) 27 22 54 00 53 / 07 48 96 02 31  -  infos@aitech-ci.com', 'Cocody Cité des Arts, en face de Fin’elle  -  www.aitech-ci.com']
+    pg.drawRectangle({ x: 0, y: 0, width: W, height: 54, color: NAVY })
+    pg.drawRectangle({ x: 0, y: 54, width: W, height: 2.5, color: GOLD })
+    lines.forEach((t, i) => { const c = clean(t); pg.drawText(c, { x: (W - font.widthOfTextAtSize(c, 7.4)) / 2, y: 38 - i * 11, size: 7.4, font, color: rgb(1, 1, 1) }) })
   }
   let page = doc.addPage([W, H])
   footer(page)
-  const lw = 96, lhg = (logo.height / logo.width) * lw
-  page.drawImage(logo, { x: M, y: H - M - lhg, width: lw, height: lhg })
-  let y = H - M - lhg - 24
-  const right = (t: string, f: PDFFont, sz: number, yy: number) => page.drawText(clean(t), { x: W - M - f.widthOfTextAtSize(clean(t), sz), y: yy, size: sz, font: f })
+  const lw = 104, lhg = (logo.height / logo.width) * lw
+  page.drawImage(logo, { x: M, y: H - 44 - lhg, width: lw, height: lhg })
+  const tag = 'CONSEIL ET INFOGÉRANCE INFORMATIQUE'
+  page.drawText(clean(tag), { x: W - M - bold.widthOfTextAtSize(clean(tag), 7.5), y: H - 44 - lhg + 4, size: 7.5, font: bold, color: BLUE })
+  page.drawLine({ start: { x: M, y: H - 54 - lhg }, end: { x: W - M, y: H - 54 - lhg }, thickness: 1.2, color: BLUE })
+  let y = H - 54 - lhg - 30
+  const right = (t: string, f: PDFFont, sz: number, yy: number, col = TXT) => page.drawText(clean(t), { x: W - M - f.widthOfTextAtSize(clean(t), sz), y: yy, size: sz, font: f, color: col })
   right(`Abidjan, le ${l.date}`, font, size, y)
-  y -= lh; right(`Réf. : ${l.number}`, font, 9.5, y)
-  y -= lh * 2
+  y -= lh; right(`Réf. : ${l.number}`, bold, 9, y, BLUE)
+  y -= lh * 1.8
   const dest = [l.recipient_name, l.client_name].filter(Boolean) as string[]
-  for (const d of dest) { page.drawText(clean(d), { x: W - M - 220, y, size, font: bold }); y -= lh }
-  y -= lh
-  const subj = wrap(`Objet : ${l.subject}`, bold, size, W - 2 * M)
-  for (const t of subj) { page.drawText(t, { x: M, y, size, font: bold, color: NAVY }); y -= lh }
-  y -= lh * 0.6
+  for (const d of dest) { page.drawText(clean(d), { x: W - M - 210, y, size: size + 0.5, font: bold, color: NAVY }); y -= lh }
+  y -= lh * 0.8
+  // Objet : barre or à gauche, texte bleu nuit en gras.
+  const subj = wrap(`Objet : ${l.subject}`, bold, size, W - 2 * M - 12)
+  const objH = subj.length * lh
+  page.drawRectangle({ x: M, y: y - objH + lh - 4, width: 3, height: objH, color: GOLD })
+  for (const t of subj) { page.drawText(t.t, { x: M + 12, y, size, font: bold, color: NAVY }); y -= lh }
+  y -= lh * 0.9
 
-  const ensure = (need: number) => { if (y - need < 90) { page = doc.addPage([W, H]); footer(page); y = H - M } }
-  for (const t of wrap(l.body, font, size, W - 2 * M)) { ensure(lh); if (t) page.drawText(t, { x: M, y, size, font }); y -= lh }
+  const ensure = (need: number) => { if (y - need < 80) { page = doc.addPage([W, H]); footer(page); page.drawText(clean(`AITECH CÔTE D’IVOIRE  -  ${l.number}`), { x: M, y: H - 36, size: 7.5, font: bold, color: BLUE }); page.drawLine({ start: { x: M, y: H - 42 }, end: { x: W - M, y: H - 42 }, thickness: 0.6, color: BLUE }); y = H - 70 } }
+  // Corps justifié (aligné à gauche et à droite) ; la dernière ligne de chaque paragraphe reste à gauche.
+  const bw = W - 2 * M
+  const spaceW = font.widthOfTextAtSize(' ', size)
+  for (const ln of wrap(l.body, font, size, bw)) {
+    ensure(lh)
+    if (!ln.t) { y -= lh * 0.7; continue }
+    const words = ln.t.split(' ')
+    const wsum = words.reduce((a, w) => a + font.widthOfTextAtSize(w, size), 0)
+    const gap = words.length > 1 ? (bw - wsum) / (words.length - 1) : spaceW
+    if (ln.last || words.length < 2 || gap > spaceW * 3.2) page.drawText(ln.t, { x: M, y, size, font, color: TXT })
+    else { let x = M; for (const w of words) { page.drawText(w, { x, y, size, font, color: TXT }); x += font.widthOfTextAtSize(w, size) + gap } }
+    y -= lh
+  }
 
-  ensure(150)
-  y -= lh
-  page.drawText(clean(s.title), { x: M, y, size, font: bold }); y -= 6
+  // Signature à droite : fonction, signature + cachet, nom.
+  ensure(170)
+  y -= lh * 1.2
+  const bx = W - M - 200
+  page.drawText(clean(s.title), { x: bx, y, size, font: bold, color: NAVY }); y -= 8
   if (l.signed) {
     const top = y
-    if (sig) { const w = 120, h = (sig.height / sig.width) * w; page.drawImage(sig, { x: M, y: y - h, width: w, height: h }); }
-    if (stamp) { const w = 105, h = (stamp.height / stamp.width) * w; page.drawImage(stamp, { x: M + 110, y: top - h + 8, width: w, height: h, opacity: 0.92 }) }
-    y -= Math.max(sig ? (sig.height / sig.width) * 120 : 0, stamp ? (stamp.height / stamp.width) * 105 - 8 : 0, 40) + 8
+    const sh = sig ? (sig.height / sig.width) * 120 : 0
+    const th = stamp ? (stamp.height / stamp.width) * 105 : 0
+    if (sig) page.drawImage(sig, { x: bx + 70, y: top - sh, width: 120, height: sh })
+    if (stamp) page.drawImage(stamp, { x: bx - 4, y: top - th + 6, width: 105, height: th, opacity: 0.92 })
+    y -= Math.max(sh, th - 6, 44) + 8
   } else {
-    page.drawText('(Courrier en attente de validation : signature et cachet apposés après approbation)', { x: M, y: y - 16, size: 8.5, font: italic, color: rgb(0.6, 0.3, 0.1) }); y -= 40
+    page.drawText('(En attente de validation : signature et cachet', { x: bx - 20, y: y - 14, size: 8, font: italic, color: rgb(0.6, 0.3, 0.1) })
+    page.drawText('apposés après approbation du DG)', { x: bx - 20, y: y - 24, size: 8, font: italic, color: rgb(0.6, 0.3, 0.1) }); y -= 52
   }
-  page.drawText(clean(s.name), { x: M, y, size, font: bold })
+  page.drawText(clean(s.name), { x: bx, y, size, font: bold, color: TXT })
+  // Numérotation des pages.
+  const pages = doc.getPages()
+  if (pages.length > 1) pages.forEach((pg, i) => { const t = `Page ${i + 1} / ${pages.length}`; pg.drawText(t, { x: W - M - font.widthOfTextAtSize(t, 7.5), y: 62, size: 7.5, font, color: rgb(0.45, 0.5, 0.58) }) })
   return doc.save()
 }
