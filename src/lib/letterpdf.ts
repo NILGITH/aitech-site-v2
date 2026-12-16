@@ -8,7 +8,7 @@ export type Signer = { name: string; title: string; signatureUrl: string; stampU
 
 const NAVY = rgb(0.07, 0.2, 0.4)
 // Helvetica (WinAnsi) ne sait pas écrire certains espaces ni puces : on les remplace.
-const clean = (s: string) => s.replace(/[   ]/g, ' ').replace(/[•●]/g, '-').replace(/[^\x09\x0A\x0D\x20-\x7E -ÿ‘’“”–—…€Œœ]/g, '')
+const clean = (s: string) => s.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').replace(/[   ]/g, ' ').replace(/[•●]/g, '-').replace(/[^\x0A\x20-\x7E -ÿ‘’“”–—…€Œœ]/g, '')
 
 async function image(doc: PDFDocument, url: string | null): Promise<PDFImage | null> {
   if (!url) return null
