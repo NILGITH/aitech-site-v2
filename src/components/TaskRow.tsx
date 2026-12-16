@@ -37,7 +37,7 @@ export default function TaskRow({ t, late = false, today, canLetter = false }: {
           {t.ticket_id && <p><a className="go-ticket" href={`/admin/infogerance/${t.ticket_id}`}>Ouvrir le ticket et répondre au client</a></p>}
           {t.steps && t.steps.length > 0 && <StepList steps={t.steps} />}
           {canLetter && !done && t.ref_type && ['facture_echeance', 'facture_relance', 'devis_relance'].includes(t.ref_type) && (
-            <form action={letterFromTask}><input type="hidden" name="id" value={t.id} /><button className="btn small" type="submit">{t.ref_type === 'facture_echeance' ? 'Rédiger le courrier de rappel avant échéance' : 'Rédiger le courrier de relance'}</button></form>
+            <form action={letterFromTask}><input type="hidden" name="id" value={t.id} /><input type="hidden" name="base" value="/equipe/courriers" /><button className="btn small" type="submit">{t.ref_type === 'facture_echeance' ? 'Rédiger le courrier de rappel avant échéance' : 'Rédiger le courrier de relance'}</button></form>
           )}
           {!done && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{(!t.steps || t.steps.length === 0) && <AiStepsButton id={t.id} />}<AiDetailButton id={t.id} /></div>}
           <div className="tk-meta">

@@ -6,7 +6,7 @@ import type { Letter } from '@/lib/letters'
 
 const init: LState = { ok: false, message: '' }
 
-export default function LetterEditor({ letter, members, locked, context }: { letter: Letter; members: { name: string; email: string }[]; locked: boolean; context: string }) {
+export default function LetterEditor({ letter, members, locked, context, base }: { letter: Letter; members: { name: string; email: string }[]; locked: boolean; context: string; base: string }) {
   const [save, saveAction, saving] = useActionState(saveLetter, init)
   const [ai, aiAction, drafting] = useActionState(aiDraftLetter, init)
   const [subject, setSubject] = useState(letter.subject)
@@ -18,6 +18,7 @@ export default function LetterEditor({ letter, members, locked, context }: { let
     <form className="qe" action={saveAction}>
       <input type="hidden" name="id" value={letter.id} />
       <input type="hidden" name="context" value={context} />
+      <input type="hidden" name="base" value={base} />
       <fieldset disabled={locked} className="qe-set">
         <div className="a-card qe-card">
           <h2 className="h3">Destinataire</h2>

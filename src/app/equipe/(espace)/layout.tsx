@@ -21,19 +21,20 @@ export default async function Layout({ children }: { children: React.ReactNode }
         <img src="/images/logo-white.png" alt="Aitech" style={{ height: 48, width: 'auto', alignSelf: 'flex-start', marginBottom: 6 }} />
         <Link href="/admin/profil" className="who"><strong>{a.full_name || a.email}</strong><span>{(a.postes?.length ? postesLabel(a.postes) : isPoste(a.poste) ? POSTES[a.poste] : a.role)} · Mon profil</span></Link>
         <NavLink href="/equipe" primary>Accueil</NavLink>
-        <NavGroup title="Ma journée" color="#4ADE80" hrefs={[]} exclusive>
+        <NavGroup title="Ma journée" color="#4ADE80" hrefs={['/equipe/assistant', '/equipe/courriers']} exclusive>
           <a href="/equipe#tableau">Tableau de bord</a>
           <a href="/equipe#taches">Mes tâches</a>
           <a href="/equipe#importer">Importer des tâches</a>
           <a href="/equipe#rapport">Rapport du soir</a>
           <a href="/equipe#chiffres">Mes chiffres</a>
+          <Link href="/equipe/assistant">Assistance IA</Link>
+          {(can(a, 'courriers') || can(a, 'courriers_valider')) && <Link href="/equipe/courriers">Courriers</Link>}
         </NavGroup>
-        <NavGroup title="Communication et outils" color="#5AA9FF" hrefs={['/equipe/reseaux', '/equipe/rapports', '/equipe/assistant', '/equipe/projets', '/equipe/importer']} exclusive>
+        <NavGroup title="Communication et outils" color="#5AA9FF" hrefs={['/equipe/reseaux', '/equipe/rapports', '/equipe/projets', '/equipe/importer']} exclusive>
           <NavLink href="/equipe/reseaux">Réseaux sociaux</NavLink>
           <NavLink href="/equipe/rapports">Rapports</NavLink>
           <NavLink href="/equipe/importer">Importer des tâches</NavLink>
           <NavLink href="/equipe/projets">Projets de développement</NavLink>
-          <NavLink href="/equipe/assistant">Assistance IA</NavLink>
         </NavGroup>
         <NavGroup title="Repères" color="#FFB84D" hrefs={[]} exclusive>
           <a href="/equipe#phase">Priorités de la phase</a>

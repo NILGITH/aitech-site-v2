@@ -12,6 +12,9 @@ import { sessionClient } from '@/lib/supabase'
 
 export type LState = { ok: boolean; message: string; subject?: string; body?: string }
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
+const BASES = ['/admin/courriers', '/equipe/courriers']
+const base = (f: FormData) => (BASES.includes(str(f, 'base')) ? str(f, 'base') : '/admin/courriers')
+const rv = () => { for (const b of BASES) revalidatePath(b, 'layout') }
 const EMAIL = /^\S+@\S+\.\S+$/
 
 async function need(validator = false) {
@@ -33,9 +36,9 @@ export async function createLetter(f: FormData) {
     email: EMAIL.test(str(f, 'email')) ? str(f, 'email') : null, subject: str(f, 'subject').slice(0, 200), body: str(f, 'body').slice(0, 12000),
     ref_type: str(f, 'ref_type').slice(0, 30) || null, ref_id: /^[0-9a-f-]{36}$/.test(ref) ? ref : null,
   }).select('id').single()
-  if (error || !data) redirect('/admin/courriers?erreur=1')
-  revalidatePath('/admin/courriers')
-  redirect(`/admin/courriers/${data.id}${str(f, 'context') ? `?ctx=${encodeURIComponent(str(f, 'context').slice(0, 600))}` : ''}`)
+  if (error || !data) redirect(`${base(f)}?erreur=1`)
+  rv()
+  redirect(`${base(f)}/${data.id}${str(f, 'context') ? `?ctx=${encodeURIComponent(str(f, 'context').slice(0, 600))}` : ''}`)
 }
 
 function fields(f: FormData) {
@@ -53,7 +56,7 @@ export async function saveLetter(_: LState, f: FormData): Promise<LState> {
   if (!editable(cur.status)) return { ok: false, message: 'Ce courrier est en validation ou envoyé : il ne peut plus être modifié.' }
   const { error } = await db.from('letters').update(fields(f)).eq('id', id)
   if (error) return { ok: false, message: "L'enregistrement a échoué. Réessayez." }
-  revalidatePath(`/admin/courriers/${id}`)
+  rv()
   return { ok: true, message: 'Enregistré.' }
 }
 
@@ -78,17 +81,17 @@ export async function requestValidation(f: FormData) {
   const { db } = await need()
   const id = str(f, 'id')
   const { data: cur } = await db.from('letters').select('status').eq('id', id).maybeSingle()
-  if (!cur || !editable(cur.status)) redirect(`/admin/courriers/${id}`)
+  if (!cur || !editable(cur.status)) redirect(`${base(f)}/${id}`)
   await db.from('letters').update(fields(f)).eq('id', id)
   const { data: l } = await db.from('letters').select('*').eq('id', id).maybeSingle()
   const L = l as Letter | null
-  if (!L) redirect('/admin/courriers')
-  if (!L.email || !L.subject || !L.body.trim()) redirect(`/admin/courriers/${id}?err=incomplet`)
+  if (!L) redirect(base(f))
+  if (!L.email || !L.subject || !L.body.trim()) redirect(`${base(f)}/${id}?err=incomplet`)
   await db.from('letters').update({ status: 'a_valider', requested_at: new Date().toISOString(), dg_note: null, updated_at: new Date().toISOString() }).eq('id', id)
   const c = await loadConfig()
   if (c) for (const to of (c.admin_emails ?? '').split(/[,;\s]+/).filter(Boolean)) await sendEmail(c, to, `Courrier à valider : ${L.subject}`, 'Courrier à valider', [`Un courrier pour ${L.client_name || L.recipient_name || 'un client'} attend votre validation.`, `Objet : ${L.subject}`], 'letter_review', { label: 'Relire et valider', url: `${SITE_URL}/admin/courriers/${id}` })
-  revalidatePath('/admin/courriers'); revalidatePath(`/admin/courriers/${id}`)
-  redirect(`/admin/courriers/${id}?ok=demande`)
+  rv()
+  redirect(`${base(f)}/${id}?ok=demande`)
 }
 
 /** Validation du DG : signature + cachet, PDF, envoi au client avec les membres choisis en copie. */
@@ -97,8 +100,8 @@ export async function approveLetter(f: FormData) {
   const id = str(f, 'id')
   const { data: l } = await db.from('letters').select('*').eq('id', id).maybeSingle()
   const L = l as Letter | null
-  if (!L || (L.status !== 'a_valider' && L.status !== 'valide')) redirect(`/admin/courriers/${id}`)
-  if (!L.email) redirect(`/admin/courriers/${id}?err=incomplet`)
+  if (!L || (L.status !== 'a_valider' && L.status !== 'valide')) redirect(`${base(f)}/${id}`)
+  if (!L.email) redirect(`${base(f)}/${id}?err=incomplet`)
   const now = new Date().toISOString()
   if (L.status === 'a_valider') await db.from('letters').update({ status: 'valide', validated_by: a.user_id, validated_at: now, dg_note: str(f, 'note').slice(0, 500) || null, updated_at: now }).eq('id', id)
   const [sig, stamp, c] = await Promise.all([getSignature(), getStamp(), loadConfig()])
@@ -106,25 +109,25 @@ export async function approveLetter(f: FormData) {
   const first = (L.recipient_name || '').split(' ')[0]
   const ok = c ? await sendEmail(c, L.email, L.subject, L.subject, [`Bonjour${first ? ` ${first}` : ''},`, `Veuillez trouver ci-joint notre courrier « ${L.subject} » (réf. ${L.number}).`, 'Nous restons à votre disposition pour tout complément.'], 'letter_sent', undefined, undefined, { cc: L.cc_emails, attachments: [{ filename: `${L.number}.pdf`, content: Buffer.from(pdf).toString('base64') }] }) : false
   await db.from('letters').update({ status: ok ? 'envoye' : 'valide', sent_ok: ok, sent_at: ok ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq('id', id)
-  revalidatePath('/admin/courriers'); revalidatePath(`/admin/courriers/${id}`)
-  redirect(`/admin/courriers/${id}?ok=${ok ? 'envoye' : 'echec'}`)
+  rv()
+  redirect(`${base(f)}/${id}?ok=${ok ? 'envoye' : 'echec'}`)
 }
 
 export async function refuseLetter(f: FormData) {
   const { a, db } = await need(true)
   const id = str(f, 'id')
   const note = str(f, 'note').slice(0, 500)
-  if (!note) redirect(`/admin/courriers/${id}?err=motif`)
+  if (!note) redirect(`${base(f)}/${id}?err=motif`)
   await db.from('letters').update({ status: 'refuse', validated_by: a.user_id, validated_at: new Date().toISOString(), dg_note: note, updated_at: new Date().toISOString() }).eq('id', id).eq('status', 'a_valider')
-  revalidatePath('/admin/courriers'); revalidatePath(`/admin/courriers/${id}`)
-  redirect(`/admin/courriers/${id}?ok=refuse`)
+  rv()
+  redirect(`${base(f)}/${id}?ok=refuse`)
 }
 
 export async function deleteLetter(f: FormData) {
   const { db } = await need()
   await db.from('letters').delete().eq('id', str(f, 'id')).in('status', ['brouillon', 'refuse'])
-  revalidatePath('/admin/courriers')
-  redirect('/admin/courriers')
+  rv()
+  redirect(base(f))
 }
 
 const FR = (d: string) => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
@@ -155,6 +158,6 @@ export async function letterFromTask(f: FormData) {
   if (!row) redirect('/equipe?err=courrier')
   const { data, error } = await db.from('letters').insert({ created_by: a.user_id, body: '', ...row }).select('id').single()
   if (error || !data) redirect('/equipe?err=courrier')
-  revalidatePath('/admin/courriers')
-  redirect(`/admin/courriers/${data.id}?ctx=${encodeURIComponent(ctx.slice(0, 600))}`)
+  rv()
+  redirect(`${base(f)}/${data.id}?ctx=${encodeURIComponent(ctx.slice(0, 600))}`)
 }

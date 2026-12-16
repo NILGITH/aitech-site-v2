@@ -80,4 +80,4 @@ export function permForTable(table: string): Perm {
 }
 
 /** Page d'accueil de la personne après connexion : l'espace équipe si elle n'a que « Mon espace », sinon le backoffice. */
-export const onlyTeamSpace = (a: Access) => !a.permissions.includes('*') && a.permissions.length > 0 && a.permissions.every((p) => p === 'taches')
+export const onlyTeamSpace = (a: Access) => !a.permissions.includes('*') && a.permissions.length > 0 && a.permissions.every((p) => p === 'taches' || p === 'courriers' || p === 'courriers_valider')
