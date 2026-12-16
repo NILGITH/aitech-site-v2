@@ -24,7 +24,7 @@ export default async function Documents({ searchParams }: { searchParams: Promis
       <div className="a-head">
         <div><h1 className="h2">Devis et proformas</h1><p>Chaque demande du site devient un devis (offre technique et financière), puis une proforma en un clic. Les documents sont envoyés au client par un lien.</p></div>
         <div className="qe-bar">
-          {(['materiel', 'projet', 'service', 'proforma'] as const).map((m) => (
+          {(['materiel', 'projet', 'service', 'formation', 'proforma'] as const).map((m) => (
             <form key={m} action={createBlankQuote}><input type="hidden" name="model" value={m} /><button className={m === 'proforma' ? 'btn small ghost' : 'btn small'} type="submit" title={MODEL_HINT[m]}>{m === 'proforma' ? 'Nouvelle proforma' : `Devis · ${MODEL_LABEL[m]}`}</button></form>
           ))}
         </div>

@@ -1,7 +1,7 @@
 'use client'
 import { useActionState, useState } from 'react'
 import { saveAndSend, saveQuote } from '@/app/devis-actions'
-import { inWords, lineTotal, MODEL_HINT, MODEL_LABEL, money, PERIODS, totals, type QItem, type Quote, type Section } from '@/lib/quotes'
+import { DEFAULT_TITLE, inWords, lineTotal, MODEL_HINT, MODEL_LABEL, money, PERIODS, totals, type QItem, type Quote, type Section } from '@/lib/quotes'
 
 type Row = { sheet: string; qty: string; designation: string; spec: string; unit_price: string; offered: boolean; period: string }
 const init = { ok: false, message: '' } as { ok: boolean; message: string; link?: string }
@@ -31,10 +31,11 @@ export default function QuoteEditor({ quote, locked }: { quote: Quote; locked: b
             <h2 className="h3">Modèle de devis</h2>
             <div className="field"><label htmlFor="e-model">Adapté à la demande</label>
               <select id="e-model" name="model" value={model} onChange={(e) => setModel(e.target.value as typeof model)}>
-                {(['materiel', 'projet', 'service'] as const).map((m) => <option key={m} value={m}>{MODEL_LABEL[m]}</option>)}
+                {(['materiel', 'projet', 'service', 'formation'] as const).map((m) => <option key={m} value={m}>{MODEL_LABEL[m]}</option>)}
               </select>
               <small className="muted">{MODEL_HINT[model]}</small>
             </div>
+            <div className="field"><label htmlFor="e-title">Titre du document</label><input id="e-title" name="doc_title" defaultValue={quote.doc_title ?? ''} placeholder={DEFAULT_TITLE[model]} maxLength={120} /><small className="muted">Affiché sur la page de garde. Laissez vide pour le titre du modèle.</small></div>
           </div>
         )}
         <div className="a-card qe-card">

@@ -7,7 +7,7 @@ import { loadConfig, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { SITE_URL } from '@/lib/site'
 import { guessModel, kindOf, sectionsFor, type QItem, type QuoteKind, type QuoteModel, type Section } from '@/lib/quotes'
 
-const MODELS: QuoteModel[] = ['materiel', 'projet', 'service', 'proforma']
+const MODELS: QuoteModel[] = ['materiel', 'projet', 'service', 'formation', 'proforma']
 import type { FormState } from '@/app/actions'
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
@@ -61,7 +61,7 @@ export async function createQuoteFromRequest(f: FormData) {
   const prestations: string[] = r.prestations ?? []
   const model = guessModel([r.subject, r.service, r.message, ...prestations].filter(Boolean).join(' '))
   const sections: Section[] = []
-  if (prestations.length && (model === 'projet' || model === 'service')) sections.push({ title: 'Prestations retenues', body: prestations.map((p) => `- ${p}`).join('\n') })
+  if (prestations.length && model !== 'materiel') sections.push({ title: 'Prestations retenues', body: prestations.map((p) => `- ${p}`).join('\n') })
   sections.push(...sectionsFor(model))
   const items: Partial<QItem>[] = (prestations.length ? prestations : [r.subject || 'Prestation']).map((p) => ({ qty: 1, designation: p, spec: null, unit_price: null, offered: false, period: 'Unique' }))
   const id = await insertQuote(db, 'devis', {
@@ -111,7 +111,7 @@ export async function saveQuote(_: FormState, f: FormData): Promise<FormState> {
   const email = str(f, 'email')
   if (email && !/^\S+@\S+\.\S+$/.test(email)) return { ok: false, message: "L'adresse e-mail ne semble pas valide." }
   const { error } = await db.from('quotes').update({
-    ...(model ? { model } : {}), client_type: str(f, 'client_type') === 'particulier' ? 'particulier' : 'entreprise', client_name, contact_name: str(f, 'contact_name').slice(0, 120) || null,
+    ...(model ? { model } : {}), doc_title: str(f, 'doc_title').slice(0, 120) || null, client_type: str(f, 'client_type') === 'particulier' ? 'particulier' : 'entreprise', client_name, contact_name: str(f, 'contact_name').slice(0, 120) || null,
     email: email || null, phone: str(f, 'phone').slice(0, 40) || null, subject: str(f, 'subject').slice(0, 200) || null, intro: str(f, 'intro').slice(0, 4000) || null,
     sections, validity_days: Math.min(365, Math.max(1, Math.round(num(str(f, 'validity_days')) || 30))), delivery: str(f, 'delivery').slice(0, 120) || null,
     payment_terms: str(f, 'payment_terms').slice(0, 200) || '100 % à la commande', notes: str(f, 'notes').slice(0, 600) || null,
@@ -162,7 +162,7 @@ export async function sendQuote(_: FormState & { link?: string }, f: FormData): 
   const first = (q.contact_name || q.client_name || '').split(' ')[0]
   const c = await loadConfig()
   let mail = false, wa = false
-  const lines = [`Bonjour${first ? ` ${first}` : ''},`, q.kind === 'devis' ? `Suite à votre demande, vous trouverez ${q.model === 'materiel' ? 'notre devis avec les fiches techniques' : q.model === 'service' ? 'notre offre de service' : 'notre offre technique et financière'}${q.subject ? ` pour « ${q.subject} »` : ''}.` : `Veuillez trouver votre facture proforma${q.subject ? ` pour « ${q.subject} »` : ''}.`, `Référence : ${q.number}. Valable ${q.validity_days} jours.`, 'Vous pouvez la consulter, l’imprimer ou l’enregistrer en PDF depuis le lien ci-dessous, et nous donner votre bon pour accord en ligne.']
+  const lines = [`Bonjour${first ? ` ${first}` : ''},`, q.kind === 'devis' ? `Suite à votre demande, vous trouverez ${q.model === 'materiel' ? 'notre devis avec les fiches techniques' : q.model === 'service' ? 'notre offre de service' : q.model === 'formation' ? 'notre offre de formation' : 'notre offre technique et financière'}${q.subject ? ` pour « ${q.subject} »` : ''}.` : `Veuillez trouver votre facture proforma${q.subject ? ` pour « ${q.subject} »` : ''}.`, `Référence : ${q.number}. Valable ${q.validity_days} jours.`, 'Vous pouvez la consulter, l’imprimer ou l’enregistrer en PDF depuis le lien ci-dessous, et nous donner votre bon pour accord en ligne.']
   if (c && q.email) mail = await sendEmail(c, q.email, `AITECH · ${label} ${q.number}`, q.kind === 'devis' ? 'Votre devis AITECH' : 'Votre facture proforma AITECH', lines, 'quote_sent', { label: q.kind === 'devis' ? 'Consulter le devis' : 'Consulter la proforma', url: link })
   if (c && !mail && q.phone) wa = await sendWhatsApp(c, q.phone, first || 'bonjour', `Votre ${label} AITECH ${q.number} est disponible : ${link}`, 'quote_sent')
   const via = mail ? 'e-mail' : wa ? 'WhatsApp' : null

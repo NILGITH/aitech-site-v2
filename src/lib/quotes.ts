@@ -1,27 +1,32 @@
 export type QuoteKind = 'devis' | 'proforma'
-export type QuoteModel = 'materiel' | 'projet' | 'service' | 'proforma'
+export type QuoteModel = 'materiel' | 'projet' | 'service' | 'formation' | 'proforma'
 export type QuoteStatus = 'brouillon' | 'envoye' | 'accepte' | 'refuse' | 'expire'
 export type QItem = { id?: string; position?: number; qty: number; designation: string; spec: string | null; unit_price: number | null; offered: boolean; period: string | null; sheet?: string | null }
 export type Section = { title: string; body: string }
 export type Quote = {
-  id: string; kind: QuoteKind; model: QuoteModel; number: string; status: QuoteStatus; request_id?: string | null; parent_id?: string | null; token?: string
+  id: string; kind: QuoteKind; model: QuoteModel; doc_title?: string | null; number: string; status: QuoteStatus; request_id?: string | null; parent_id?: string | null; token?: string
   client_type: 'entreprise' | 'particulier'; client_name: string; contact_name: string | null; email: string | null; phone: string | null
   subject: string | null; intro: string | null; sections: Section[]; validity_days: number; delivery: string | null; payment_terms: string
   notes: string | null; tva_rate: number; issued_on: string; sent_at: string | null; sent_via: string | null; viewed_at: string | null
   accepted_at: string | null; accepted_by: string | null; created_at: string; updated_at?: string; items: QItem[]
 }
 
-export const MODEL_LABEL: Record<QuoteModel, string> = { materiel: 'Achat de matériel', projet: 'Projet dev / installation', service: 'Service / abonnement', proforma: 'Proforma' }
+export const MODEL_LABEL: Record<QuoteModel, string> = { materiel: 'Achat de matériel', projet: 'Projet dev / installation', service: 'Service / abonnement', formation: 'Formation', proforma: 'Proforma' }
 export const MODEL_HINT: Record<QuoteModel, string> = {
   materiel: 'Fiche technique de chaque matériel + offre financière. Pas d’offre technique.',
   projet: 'Offre technique (contexte, périmètre, responsabilités) + offre financière.',
   service: 'Périmètre du service, périodicité, engagement + offre financière.',
+  formation: 'Objectifs, programme, public, durée et modalités + offre financière.',
   proforma: 'Tableau proforma simple.',
 }
+/** Titre affiché sur la page de garde, selon le modèle (modifiable dans l'éditeur). */
+export const DEFAULT_TITLE: Record<QuoteModel, string> = { materiel: 'DEVIS', projet: 'OFFRE TECHNIQUE ET FINANCIÈRE', service: 'OFFRE DE SERVICE', formation: 'OFFRE DE FORMATION', proforma: 'FACTURE PROFORMA' }
+export const COVER_LABEL: Record<QuoteModel, string> = { materiel: 'Objet', projet: 'Projet', service: 'Service', formation: 'Formation', proforma: 'Objet' }
 export const kindOf = (m: QuoteModel): QuoteKind => (m === 'proforma' ? 'proforma' : 'devis')
 /** Modèle conseillé d'après les prestations demandées. */
 export function guessModel(text: string): QuoteModel {
   const t = text.toLowerCase()
+  if (/formation|formateur|atelier|s[ée]minaire|certification|cours/.test(t)) return 'formation'
   if (/abonnement|infog[ée]rance|maintenance|h[ée]bergement|sauvegarde|support|contrat/.test(t)) return 'service'
   if (/achat|fourniture|mat[ée]riel|ordinateur|laptop|imprimante|cam[ée]ra|switch|routeur|serveur|onduleur|[ée]cran|licence/.test(t)) return 'materiel'
   return 'projet'
@@ -78,5 +83,11 @@ export const SERVICE_SECTIONS: Section[] = [
   { title: 'Niveau de service et engagement', body: '- Horaires de prise en charge :\n- Délai de première réponse :\n- Durée d’engagement et conditions de résiliation :' },
   DEFAULT_SECTIONS[0],
 ]
-export const sectionsFor = (m: QuoteModel): Section[] => (m === 'projet' ? DEFAULT_SECTIONS : m === 'service' ? SERVICE_SECTIONS : [])
+export const FORMATION_SECTIONS: Section[] = [
+  { title: 'Objectifs pédagogiques', body: '- Objectif 1 :\n- Objectif 2 :' },
+  { title: 'Programme', body: '- Module 1 :\n- Module 2 :\n- Module 3 :' },
+  { title: 'Public et prérequis', body: '- Public concerné :\n- Prérequis :' },
+  { title: 'Modalités', body: '- Durée et calendrier :\n- Lieu ou format (présentiel / en ligne) :\n- Effectif :\n- Supports remis et attestation :' },
+]
+export const sectionsFor = (m: QuoteModel): Section[] => (m === 'projet' ? DEFAULT_SECTIONS : m === 'service' ? SERVICE_SECTIONS : m === 'formation' ? FORMATION_SECTIONS : [])
 export const ACCEPTANCE = 'La signature de la présente offre vaut accord sur son périmètre, son montant, ses modalités de paiement et ses réserves. Elle pourra servir de base à l’établissement du contrat ou du bon de commande entre les parties.'

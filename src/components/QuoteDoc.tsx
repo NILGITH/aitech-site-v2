@@ -1,4 +1,4 @@
-import { ACCEPTANCE, inWords, lineTotal, money, totals, type Quote } from '@/lib/quotes'
+import { ACCEPTANCE, COVER_LABEL, DEFAULT_TITLE, inWords, lineTotal, money, totals, type Quote } from '@/lib/quotes'
 
 const dateFr = (d: string) => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
 
@@ -92,8 +92,8 @@ export default function QuoteDoc({ q, stamp }: { q: Quote; stamp?: string | null
       <section className="qd-page qd-cover">
         <img className="qd-logo big" src="/images/logo.png" alt="AITECH" />
         <h1><span>AITECH</span> CÔTE D’IVOIRE</h1>
-        <h2>{model === 'service' ? 'OFFRE DE SERVICE' : 'OFFRE TECHNIQUE ET FINANCIÈRE'}</h2>
-        <p className="qd-gold">{model === 'service' ? 'Service' : 'Projet'}</p>
+        <h2>{q.doc_title?.trim() || DEFAULT_TITLE[model]}</h2>
+        <p className="qd-gold">{COVER_LABEL[model]}</p>
         <p className="qd-proj">{q.subject || '—'}</p>
         <h3>{q.client_name}</h3>
         <table className="qd-meta"><tbody>
