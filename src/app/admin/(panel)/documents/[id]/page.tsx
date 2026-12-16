@@ -51,7 +51,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
       {closed && <p className="notice" role="status">La demande liée est « Traitée » : ce document n’est plus modifiable. Pour le modifier, repassez d’abord la demande en « En cours » dans « Demandes de devis ».</p>}
       <div className="qe-bar">
         <Link className="btn small" href={`/admin/apercu/${q.id}`} target="_blank">Aperçu, impression et PDF</Link>
-        {q.kind === 'proforma' && <a className="btn small dark" href={`/api/documents/${q.id}/pdf`} download>Télécharger le PDF</a>}
+        <a className="btn small dark" href={`/api/documents/${q.id}/pdf`} download>Télécharger le PDF</a>
         {q.kind === 'devis' && !child && !closed && <form action={convertToProforma}><input type="hidden" name="id" value={q.id} /><button className="btn small dark" type="submit">Convertir en proforma</button></form>}
         {q.kind === 'devis' && child && <Link className="btn small dark" href={`/admin/documents/${child.id}`}>Ouvrir la proforma</Link>}
         {q.kind === 'proforma' && canInvoice && !invoice && <form action={invoiceFromQuote}><input type="hidden" name="quote_id" value={q.id} /><button className="btn small" type="submit">Convertir en facture</button></form>}
