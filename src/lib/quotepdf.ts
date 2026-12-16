@@ -152,15 +152,15 @@ export async function quotePdf(q: Quote, stampUrl: string | null, signerName = '
 
   // Signatures : client à gauche, AITECH (cachet) à droite.
   y -= 14
-  if (y - 110 < BOTTOM) newPage()
+  if (y - 190 < BOTTOM) newPage()
   const sy = y
   page.drawText(clean(q.client_name), { x: M, y: sy, size: 10, font: bold, color: NAVY })
   y = sy - 14
   block(['Signature et cachet avec la mention « bon pour accord »'], italic, 8, M, 245, rgb(0.4, 0.43, 0.5))
   if (q.accepted_by) { y -= 4; block([`Bon pour accord · ${q.accepted_by}${q.accepted_at ? ` · ${new Date(q.accepted_at).toLocaleDateString('fr-FR')}` : ''}`], bold, 8.5, M, 220, BLUE) }
-  const rx = W - M - 190
+  const rx = W - M - 215
   page.drawText('AITECH CI', { x: rx, y: sy, size: 10, font: bold, color: NAVY })
-  if (stamp) { const w = 105, h = (stamp.height / stamp.width) * w; page.drawImage(stamp, { x: rx, y: sy - 8 - h, width: w, height: h, opacity: 0.92 }); page.drawText(clean(signerName), { x: rx, y: sy - 18 - h, size: 9, font: bold, color: TXT }) }
+  if (stamp) { const k = Math.min(200 / stamp.width, 125 / stamp.height), w = stamp.width * k, h = stamp.height * k; page.drawImage(stamp, { x: rx, y: sy - 8 - h, width: w, height: h, opacity: 0.92 }); page.drawText(clean(signerName), { x: rx, y: sy - 18 - h, size: 9, font: bold, color: TXT }) }
   else page.drawText(clean(signerName), { x: rx, y: sy - 60, size: 9, font: bold, color: TXT })
 
   const pages = doc.getPages()

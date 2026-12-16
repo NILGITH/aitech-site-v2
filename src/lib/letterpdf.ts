@@ -100,16 +100,16 @@ export async function letterPdf(l: LetterData, s: Signer): Promise<Uint8Array> {
   }
 
   // Signature à droite : fonction, signature + cachet, nom.
-  ensure(l.signed ? 125 : 100)
+  ensure(l.signed ? 200 : 100)
   y -= lh * 1.2
   const bx = W - M - 215
   page.drawText(clean(s.title), { x: bx, y, size, font: bold, color: NAVY }); y -= 8
   if (l.signed) {
     const top = y
-    const sh = sig ? (sig.height / sig.width) * 105 : 0
-    const th = stamp ? (stamp.height / stamp.width) * 105 : 0
-    if (sig) page.drawImage(sig, { x: bx + 60, y: top - sh, width: 105, height: sh })
-    if (stamp) page.drawImage(stamp, { x: bx - 4, y: top - th + 6, width: 105, height: th, opacity: 0.92 })
+    const sk = sig ? Math.min(150 / sig.width, 80 / sig.height) : 0, sh = sig ? sig.height * sk : 0, sw = sig ? sig.width * sk : 0
+    const tk = stamp ? Math.min(200 / stamp.width, 125 / stamp.height) : 0, th = stamp ? stamp.height * tk : 0, tw = stamp ? stamp.width * tk : 0
+    if (sig) page.drawImage(sig, { x: bx + 215 - sw - 10, y: top - sh, width: sw, height: sh })
+    if (stamp) page.drawImage(stamp, { x: bx - 4, y: top - th + 6, width: tw, height: th, opacity: 0.92 })
     y -= Math.max(sh, th - 6, 44) + 8
   } else {
     page.drawText('(En attente de validation : signature et cachet', { x: bx - 20, y: y - 14, size: 8, font: hvItalic, color: rgb(0.6, 0.3, 0.1) })

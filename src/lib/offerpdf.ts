@@ -121,14 +121,14 @@ export async function offerPdf(q: Quote, stampUrl: string | null, signerName = '
   h4('Acceptation de l’offre'); para(ACCEPTANCE, font, 10.5, M, CW, TXT, 15)
 
   // Signatures : AITECH à gauche, client à droite.
-  need(215); h4('Signatures')
+  need(290); h4('Signatures')
   const sy = y, colW = (CW - 30) / 2, rx = M + colW + 30
   page.drawText('POUR AITECH CÔTE D’IVOIRE', { x: M, y: sy, size: 10, font: bold, color: NAVY })
   page.drawText(clean(`Nom : ${signerName}`), { x: M, y: sy - 18, size: 10, font, color: TXT })
   page.drawText('Fonction : ______________________', { x: M, y: sy - 36, size: 10, font, color: TXT })
   page.drawText('Date : ________________________', { x: M, y: sy - 54, size: 10, font, color: TXT })
   let ay = sy - 66
-  if (stamp) { const w = 105, h = (stamp.height / stamp.width) * w; page.drawImage(stamp, { x: M, y: ay - h, width: w, height: h, opacity: 0.92 }); ay -= h + 4 }
+  if (stamp) { const k = Math.min(200 / stamp.width, 125 / stamp.height), w = stamp.width * k, h = stamp.height * k; page.drawImage(stamp, { x: M, y: ay - h, width: w, height: h, opacity: 0.92 }); ay -= h + 4 }
   page.drawText('Signature et cachet, précédé de la mention « lu et approuvé »', { x: M, y: ay - 6, size: 7.5, font: italic, color: GREY })
   page.drawText(clean(`POUR ${q.client_name.toUpperCase()}`), { x: rx, y: sy, size: 10, font: bold, color: NAVY })
   page.drawText('Nom : ______________________', { x: rx, y: sy - 18, size: 10, font, color: TXT })
