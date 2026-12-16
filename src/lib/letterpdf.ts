@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage } from 'pdf-lib'
 
-export type LetterData = { number: string; client_name: string; recipient_name: string | null; subject: string; body: string; date: string; signed: boolean }
+export type LetterData = { number: string; client_name: string; recipient_name: string | null; subject: string; body: string; date: string; signed: boolean; ref: string; tag: string }
 export type Signer = { name: string; title: string; signatureUrl: string; stampUrl: string | null }
 
 // Charte AITECH (identique aux devis) : bleu nuit, bleu, or.
@@ -61,13 +61,13 @@ export async function letterPdf(l: LetterData, s: Signer): Promise<Uint8Array> {
   footer(page)
   const lw = 104, lhg = (logo.height / logo.width) * lw
   page.drawImage(logo, { x: M, y: H - 44 - lhg, width: lw, height: lhg })
-  const tag = 'CONSEIL ET INFOGÉRANCE INFORMATIQUE'
+  const tag = l.tag
   page.drawText(clean(tag), { x: W - M - bold.widthOfTextAtSize(clean(tag), 7.5), y: H - 44 - lhg + 4, size: 7.5, font: bold, color: BLUE })
   page.drawLine({ start: { x: M, y: H - 54 - lhg }, end: { x: W - M, y: H - 54 - lhg }, thickness: 1.2, color: BLUE })
   let y = H - 54 - lhg - 30
   const right = (t: string, f: PDFFont, sz: number, yy: number, col = TXT) => page.drawText(clean(t), { x: W - M - f.widthOfTextAtSize(clean(t), sz), y: yy, size: sz, font: f, color: col })
   right(`Abidjan, le ${l.date}`, font, size, y)
-  y -= lh; right(`Réf. : ${l.number}`, bold, 9, y, BLUE)
+  y -= lh; right(`Réf : ${l.ref}`, bold, 9, y, BLUE)
   y -= lh * 1.8
   const dest = [l.recipient_name, l.client_name].filter(Boolean) as string[]
   for (const d of dest) { page.drawText(clean(d), { x: W - M - 210, y, size: size + 0.5, font: bold, color: NAVY }); y -= lh }
@@ -79,7 +79,7 @@ export async function letterPdf(l: LetterData, s: Signer): Promise<Uint8Array> {
   for (const t of subj) { page.drawText(t.t, { x: M + 12, y, size, font: bold, color: NAVY }); y -= lh }
   y -= lh * 0.9
 
-  const ensure = (need: number) => { if (y - need < 80) { page = doc.addPage([W, H]); footer(page); page.drawText(clean(`AITECH CÔTE D’IVOIRE  -  ${l.number}`), { x: M, y: H - 36, size: 7.5, font: bold, color: BLUE }); page.drawLine({ start: { x: M, y: H - 42 }, end: { x: W - M, y: H - 42 }, thickness: 0.6, color: BLUE }); y = H - 70 } }
+  const ensure = (need: number) => { if (y - need < 80) { page = doc.addPage([W, H]); footer(page); page.drawText(clean(`AITECH CÔTE D’IVOIRE  -  ${l.ref}`), { x: M, y: H - 36, size: 7.5, font: bold, color: BLUE }); page.drawLine({ start: { x: M, y: H - 42 }, end: { x: W - M, y: H - 42 }, thickness: 0.6, color: BLUE }); y = H - 70 } }
   // Corps justifié (aligné à gauche et à droite) ; la dernière ligne de chaque paragraphe reste à gauche.
   const bw = W - 2 * M
   const spaceW = font.widthOfTextAtSize(' ', size)

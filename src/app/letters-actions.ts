@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { can, getAccess } from '@/lib/access'
 import { aiComplete, parseJson } from '@/lib/ai'
-import { frDate, editable, type Letter } from '@/lib/letters'
+import { frDate, editable, letterRef, letterTag, type Letter } from '@/lib/letters'
 import { letterPdf } from '@/lib/letterpdf'
 import { loadConfig, sendEmail } from '@/lib/notify'
 import { SITE_URL } from '@/lib/site'
@@ -105,9 +105,9 @@ export async function approveLetter(f: FormData) {
   const now = new Date().toISOString()
   if (L.status === 'a_valider') await db.from('letters').update({ status: 'valide', validated_by: a.user_id, validated_at: now, dg_note: str(f, 'note').slice(0, 500) || null, updated_at: now }).eq('id', id)
   const [sig, stamp, c] = await Promise.all([getSignature(), getStamp(), loadConfig()])
-  const pdf = await letterPdf({ number: L.number, client_name: L.client_name, recipient_name: L.recipient_name, subject: L.subject, body: L.body, date: frDate(L.validated_at ?? now), signed: true }, { name: sig.name, title: sig.title, signatureUrl: sig.url, stampUrl: stamp })
+  const pdf = await letterPdf({ number: L.number, client_name: L.client_name, recipient_name: L.recipient_name, subject: L.subject, body: L.body, date: frDate(L.validated_at ?? now), signed: true, ref: letterRef(L.client_name || L.recipient_name || '', L.validated_at ?? now), tag: letterTag(L.subject, L.body, L.kind) }, { name: sig.name, title: sig.title, signatureUrl: sig.url, stampUrl: stamp })
   const first = (L.recipient_name || '').split(' ')[0]
-  const ok = c ? await sendEmail(c, L.email, L.subject, L.subject, [`Bonjour${first ? ` ${first}` : ''},`, `Veuillez trouver ci-joint notre courrier « ${L.subject} » (réf. ${L.number}).`, 'Nous restons à votre disposition pour tout complément.'], 'letter_sent', undefined, undefined, { cc: L.cc_emails, attachments: [{ filename: `${L.number}.pdf`, content: Buffer.from(pdf).toString('base64') }] }) : false
+  const ok = c ? await sendEmail(c, L.email, L.subject, L.subject, [`Bonjour${first ? ` ${first}` : ''},`, `Veuillez trouver ci-joint notre courrier « ${L.subject} » (réf. ${letterRef(L.client_name || L.recipient_name || '', L.validated_at ?? now)}).`, 'Nous restons à votre disposition pour tout complément.'], 'letter_sent', undefined, undefined, { cc: L.cc_emails, attachments: [{ filename: `${letterRef(L.client_name || L.recipient_name || '', L.validated_at ?? now)}.pdf`, content: Buffer.from(pdf).toString('base64') }] }) : false
   await db.from('letters').update({ status: ok ? 'envoye' : 'valide', sent_ok: ok, sent_at: ok ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq('id', id)
   rv()
   redirect(`${base(f)}/${id}?ok=${ok ? 'envoye' : 'echec'}`)
