@@ -2,7 +2,7 @@
 import { useActionState, useState } from 'react'
 import { aiDraftLetter, requestValidation, saveLetter, type LState } from '@/app/letters-actions'
 import VoiceButton from '@/components/VoiceButton'
-import type { Letter } from '@/lib/letters'
+import { letterTag, type Letter } from '@/lib/letters'
 
 const init: LState = { ok: false, message: '' }
 
@@ -11,6 +11,7 @@ export default function LetterEditor({ letter, members, locked, context, base }:
   const [ai, aiAction, drafting] = useActionState(aiDraftLetter, init)
   const [subject, setSubject] = useState(letter.subject)
   const [body, setBody] = useState(letter.body)
+  const [tag, setTag] = useState(letter.tag ?? '')
   const [ins, setIns] = useState(context ? 'Rédige le courrier adapté au contexte.' : '')
   const listed = new Set(members.map((m) => m.email))
   const extra = letter.cc_emails.filter((e) => !listed.has(e)).join(', ')
@@ -44,6 +45,7 @@ export default function LetterEditor({ letter, members, locked, context, base }:
         <div className="a-card qe-card">
           <h2 className="h3">Courrier</h2>
           <div className="field"><label htmlFor="l-sub">Objet *</label><input id="l-sub" name="subject" value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} /></div>
+          <div className="field"><label htmlFor="l-tag">Libellé d’en-tête (à droite du logo)</label><input id="l-tag" name="tag" value={tag} maxLength={60} onChange={(e) => setTag(e.target.value)} placeholder={letterTag(subject, body, letter.kind)} /><small className="muted">Laissez vide pour un libellé automatique selon l’objet (affiché en grisé). Exemple : OFFRE COMMERCIALE.</small></div>
           <div className="field"><label htmlFor="l-body">Texte du courrier *</label><textarea id="l-body" name="body" rows={16} value={body} onChange={(e) => setBody(e.target.value)} /></div>
           <p className="muted">La date, la référence, l’en-tête AITECH, la signature et le cachet du DG sont ajoutés automatiquement au PDF, après validation.</p>
         </div>

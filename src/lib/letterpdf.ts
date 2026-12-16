@@ -62,7 +62,7 @@ export async function letterPdf(l: LetterData, s: Signer): Promise<Uint8Array> {
   footer(page)
   const lw = 104, lhg = (logo.height / logo.width) * lw
   page.drawImage(logo, { x: M, y: H - 44 - lhg, width: lw, height: lhg })
-  const tag = l.tag
+  const tag = l.tag.toUpperCase()
   page.drawText(clean(tag), { x: W - M - bold.widthOfTextAtSize(clean(tag), 12), y: H - 44 - lhg + 6, size: 12, font: bold, color: BLUE })
   page.drawLine({ start: { x: M, y: H - 54 - lhg }, end: { x: W - M, y: H - 54 - lhg }, thickness: 1.2, color: BLUE })
   let y = H - 54 - lhg - 30

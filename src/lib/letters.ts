@@ -1,7 +1,7 @@
 export type LetterStatus = 'brouillon' | 'a_valider' | 'valide' | 'refuse' | 'envoye'
 export type Letter = {
   id: string; number: string; kind: 'courrier' | 'relance' | 'client'; client_name: string; recipient_name: string | null; email: string | null
-  subject: string; body: string; cc_emails: string[]; status: LetterStatus; ref_type: string | null; ref_id: string | null
+  subject: string; body: string; tag?: string | null; cc_emails: string[]; status: LetterStatus; ref_type: string | null; ref_id: string | null
   created_by: string | null; requested_at: string | null; validated_by: string | null; validated_at: string | null; dg_note: string | null
   sent_at: string | null; sent_ok: boolean | null; created_at: string
 }
