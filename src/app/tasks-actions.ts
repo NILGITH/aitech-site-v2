@@ -470,3 +470,10 @@ export async function transferTask(f: FormData): Promise<{ ok: boolean; message:
   revalidatePath('/equipe'); revalidatePath('/admin/taches', 'layout')
   return { ok: true, message: 'Tâche transférée.' }
 }
+
+/** Le destinataire acquitte l'alerte de transfert. */
+export async function ackTransfers(): Promise<void> {
+  const { db } = await need('taches')
+  await db.rpc('task_transfer_seen')
+  revalidatePath('/equipe')
+}

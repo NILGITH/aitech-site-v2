@@ -22,7 +22,7 @@ export type Status = keyof typeof STATUS
 
 export type Step = { id: string; task_id: string; position: number; label: string; done: boolean }
 export type Task = {
-  steps?: Step[]; transfer_by?: string | null; transfer_note?: string | null
+  steps?: Step[]; transfer_by?: string | null; transfer_unseen?: boolean; transfer_note?: string | null
   id: string; user_id: string; day: string; template_id: string | null; source: 'modele' | 'manuelle' | 'dg'
   freq: string | null; time_slot: string | null; title: string; detail: string | null; deliverable: string | null; tool: string | null
   optional: boolean; priority?: string | null; ticket_id?: string | null; status: Status; due: string | null; proof: string | null; comment: string | null; done_at: string | null

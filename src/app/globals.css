@@ -1275,3 +1275,6 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
 .tk-tr-pop select,.tk-tr-pop input{width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--a-line-2);font:inherit}
 .tk-tr-act{display:flex;gap:10px;align-items:center}
 @media (max-width:600px){.tk-task{grid-template-columns:auto 1fr auto}}
+.tk-alert{display:grid;gap:8px;padding:14px 16px;border-radius:14px;background:#FFF8E6;border:1px solid #F2C94C;animation:act-flash 1.3s ease}
+.tk-alert ul{margin:0;padding-left:18px}
+.tk-alert button{justify-self:start}

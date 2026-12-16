@@ -8,6 +8,7 @@ import Trend, { type TrendPoint } from '@/components/Trend'
 import ReportForm from './ReportForm'
 import AddTask from './AddTask'
 import Hub from './Hub'
+import TransferAlert from '@/components/TransferAlert'
 import Agenda from './Agenda'
 import { msConfigured } from '@/lib/ms'
 
@@ -85,6 +86,10 @@ export default async function Space({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <div className="stack" style={{ gap: 26 }}>
+      {(() => {
+        const inc = [...d.tasks, ...d.late, ...((ahead ?? []) as Task[])].filter((t) => t.transfer_unseen)
+        return inc.length > 0 ? <TransferAlert items={inc.map((t) => ({ id: t.id, title: t.title, by: t.transfer_by ?? '', note: t.transfer_note ?? '', day: t.day }))} /> : null
+      })()}
       <section className="tk-hero">
         <div>
           <h1>Bonjour {first}</h1>
