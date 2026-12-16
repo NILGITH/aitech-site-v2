@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation'
 import { sessionClient } from '@/lib/supabase'
 import { KINDS, STATUS_TONE, dt, stLabel, ticketPath, getKinds } from '@/lib/infra'
 import { requireInfra } from '@/lib/infra-admin'
+import { can, getAccess } from '@/lib/access'
+import { createLetter } from '@/app/letters-actions'
 import LinkPanel from '@/components/infra/LinkPanel'
 import ImageField from '@/components/ImageField'
 import { addContact, archiveClient, deleteClient, regenerateLink, saveClient, sendClientLink, toggleClient, toggleContact } from '@/app/infra-admin-actions'
@@ -27,6 +29,8 @@ export default async function Entreprise({ params, searchParams }: { params: Pro
   ])
   if (!c) notFound()
   const client = c as Client
+  const acc = await getAccess()
+  const mayLetter = !!acc && (can(acc, 'courriers') || can(acc, 'courriers_valider'))
   const contacts = (ct ?? []) as Contact[]
   const tickets = (tk ?? []) as T[]
   const open = tickets.filter((t) => !['resolu', 'cloture'].includes(t.status)).length
@@ -56,6 +60,15 @@ export default async function Entreprise({ params, searchParams }: { params: Pro
       <nav className="ent-tabs" aria-label="Rubriques">
         {tabs.map(([k, l, n]) => <Link key={k} href={`/admin/infogerance/clients/${id}?tab=${k}`} aria-current={tab === k ? 'page' : undefined}>{l}{n != null && <span>{n}</span>}</Link>)}
       </nav>
+      {mayLetter && (
+        <form action={createLetter} className="qe-bar" style={{ margin: '10px 0' }}>
+          <input type="hidden" name="kind" value="client" /><input type="hidden" name="ref_type" value="infra_client" /><input type="hidden" name="ref_id" value={client.id} />
+          <input type="hidden" name="client_name" value={client.name} />
+          <input type="hidden" name="recipient_name" value={contacts.find((x) => x.active)?.name ?? ''} /><input type="hidden" name="email" value={contacts.find((x) => x.active && x.email)?.email ?? ''} />
+          <input type="hidden" name="context" value={`Courrier à notre client d’infogérance ${client.name} (abonnement d’infogérance AITECH). ${tickets.length} tickets au total.`} />
+          <button className="btn small ghost" type="submit">Rédiger un courrier à ce client (IA)</button>
+        </form>
+      )}
 
       {tab === 'tickets' && (
         <div className="a-card"><div className="scroll"><table className="a-table">

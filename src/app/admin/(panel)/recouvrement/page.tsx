@@ -3,6 +3,7 @@ import { requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
 import PwField from '@/components/admin/PwField'
+import { createLetter } from '@/app/letters-actions'
 import { addDunning, addPayment, deleteDunning, toggleLitigation } from '@/app/gestion-actions'
 
 export const dynamic = 'force-dynamic'
@@ -79,6 +80,13 @@ export default async function Recouvrement({ searchParams }: { searchParams: Pro
                       <label>Date<input type="date" name="paid_on" defaultValue={today()} /></label>
                       <label>Mode<select name="mode" defaultValue="virement"><option value="virement">Virement</option><option value="especes">Espèces</option><option value="cheque">Chèque</option><option value="mobile_money">Mobile Money</option><option value="carte">Carte</option></select></label>
                       <button className="btn small ghost" type="submit">Enregistrer un encaissement</button>
+                    </form>
+                    <form action={createLetter} className="g-mini">
+                      <input type="hidden" name="kind" value="relance" /><input type="hidden" name="ref_type" value="invoice" /><input type="hidden" name="ref_id" value={i.id} />
+                      <input type="hidden" name="client_name" value={i.client_name} /><input type="hidden" name="email" value={i.client_email ?? ''} />
+                      <input type="hidden" name="subject" value={`Relance de paiement : facture ${i.number}`} />
+                      <input type="hidden" name="context" value={`Relance de paiement. Facture ${i.number} de ${money(i.remaining)} FCFA restant dû${i.due_on ? `, échéance du ${day(i.due_on)}` : ''}${i.days_late > 0 ? `, en retard de ${i.days_late} jours` : ''}. ${i.litigation ? 'Dossier contentieux : ton ferme.' : 'Ton courtois.'}`} />
+                      <button className="btn small ghost" type="submit">Rédiger un courrier de relance (IA)</button>
                     </form>
                     <form action={toggleLitigation} className="g-mini"><input type="hidden" name="id" value={i.id} /><input type="hidden" name="back" value={back} /><input type="hidden" name="value" value={i.litigation ? '0' : '1'} /><button className="btn small ghost" type="submit">{i.litigation ? 'Sortir du contentieux' : 'Passer en contentieux'}</button>
                       <span className="a-sub">{[i.client_email, i.client_phone].filter(Boolean).join(' · ') || 'Aucune coordonnée : complétez la facture pour pouvoir envoyer.'}</span></form>

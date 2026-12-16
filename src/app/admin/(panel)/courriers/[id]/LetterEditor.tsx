@@ -1,0 +1,59 @@
+'use client'
+import { useActionState, useState } from 'react'
+import { aiDraftLetter, requestValidation, saveLetter, type LState } from '@/app/letters-actions'
+import type { Letter } from '@/lib/letters'
+
+const init: LState = { ok: false, message: '' }
+
+export default function LetterEditor({ letter, members, locked, context }: { letter: Letter; members: { name: string; email: string }[]; locked: boolean; context: string }) {
+  const [save, saveAction, saving] = useActionState(saveLetter, init)
+  const [ai, aiAction, drafting] = useActionState(aiDraftLetter, init)
+  const [subject, setSubject] = useState(letter.subject)
+  const [body, setBody] = useState(letter.body)
+  const listed = new Set(members.map((m) => m.email))
+  const extra = letter.cc_emails.filter((e) => !listed.has(e)).join(', ')
+  return (
+    <form className="qe" action={saveAction}>
+      <input type="hidden" name="id" value={letter.id} />
+      <input type="hidden" name="context" value={context} />
+      <fieldset disabled={locked} className="qe-set">
+        <div className="a-card qe-card">
+          <h2 className="h3">Destinataire</h2>
+          <div className="two">
+            <div className="field"><label htmlFor="l-client">Entreprise ou client</label><input id="l-client" name="client_name" defaultValue={letter.client_name} required /></div>
+            <div className="field"><label htmlFor="l-rec">Nom du destinataire</label><input id="l-rec" name="recipient_name" defaultValue={letter.recipient_name ?? ''} /></div>
+          </div>
+          <div className="field"><label htmlFor="l-mail">E-mail du destinataire</label><input id="l-mail" name="email" type="email" defaultValue={letter.email ?? ''} /></div>
+        </div>
+
+        <div className="a-card qe-card">
+          <h2 className="h3">Rédaction avec l’assistant IA</h2>
+          <div className="field"><label htmlFor="l-ins">Que doit dire le courrier ?</label><textarea id="l-ins" name="instruction" rows={3} placeholder="ex. Relancer poliment le paiement de la facture, rappeler l’échéance dépassée et proposer un échéancier." /></div>
+          <button type="submit" className="btn small" formAction={aiAction} disabled={drafting || locked} style={{ alignSelf: 'flex-start' }}>{drafting ? 'Rédaction…' : 'Rédiger avec l’IA'}</button>
+          {ai.message && <p role="status" className={ai.ok ? 'notice' : 'notice err'}>{ai.message}</p>}
+          {ai.ok && ai.body && (
+            <div className="tk-steps"><strong>{ai.subject}</strong><p style={{ whiteSpace: 'pre-wrap' }}>{ai.body}</p>
+              <button type="button" className="btn small" onClick={() => { setSubject(ai.subject || subject); setBody(ai.body!) }}>Utiliser cette proposition</button></div>
+          )}
+        </div>
+
+        <div className="a-card qe-card">
+          <h2 className="h3">Courrier</h2>
+          <div className="field"><label htmlFor="l-sub">Objet *</label><input id="l-sub" name="subject" value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} /></div>
+          <div className="field"><label htmlFor="l-body">Texte du courrier *</label><textarea id="l-body" name="body" rows={16} value={body} onChange={(e) => setBody(e.target.value)} /></div>
+          <p className="muted">La date, la référence, l’en-tête AITECH, la signature et le cachet du DG sont ajoutés automatiquement au PDF, après validation.</p>
+        </div>
+
+        <div className="a-card qe-card">
+          <h2 className="h3">Membres en copie</h2>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 18px' }}>
+            {members.map((m) => <label key={m.email} style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" name="cc" value={m.email} defaultChecked={letter.cc_emails.includes(m.email)} style={{ width: 'auto', minHeight: 0 }} />{m.name}</label>)}
+          </div>
+          <div className="field"><label htmlFor="l-cc">Autres adresses en copie (séparées par une virgule)</label><input id="l-cc" name="cc_extra" defaultValue={extra} /></div>
+        </div>
+      </fieldset>
+      {save.message && <p role="status" className={save.ok ? 'notice' : 'notice err'}>{save.message}</p>}
+      {!locked && <div className="qe-actions"><button className="btn" type="submit" disabled={saving || drafting}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button><button className="btn dark" type="submit" formAction={requestValidation} disabled={saving || drafting}>Enregistrer et demander la validation du DG</button></div>}
+    </form>
+  )
+}

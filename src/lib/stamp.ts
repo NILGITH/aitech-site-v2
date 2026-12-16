@@ -9,3 +9,12 @@ export async function getStamp(): Promise<string | null> {
   const url = (data?.value as { url?: string } | null)?.url
   return url && /^https:\/\//.test(url) ? url : null
 }
+
+export type Signature = { url: string; name: string; title: string }
+/** Signature du DG (Paramètres > Cachet), utilisée sur les courriers validés. */
+export async function getSignature(): Promise<Signature> {
+  const db = publicClient()
+  const { data } = db ? await db.from('doc_settings').select('value').eq('key', 'signature').maybeSingle() : { data: null }
+  const v = (data?.value ?? {}) as Partial<Signature>
+  return { url: v.url && /^https:\/\//.test(v.url) ? v.url : '', name: v.name || 'Petronil DAGA', title: v.title || 'Directeur Général' }
+}

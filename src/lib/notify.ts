@@ -82,7 +82,7 @@ async function siteContact(): Promise<Contact | undefined> {
   try { const { getSettings } = await import('./data'); const s = await getSettings(); return { phones: s.phones ?? [], email: s.email ?? '', address: s.address ?? '' } } catch { return undefined }
 }
 
-export async function sendEmail(c: Config, to: string, subject: string, title: string, lines: string[], event: string, cta?: { label: string; url: string }, facts?: [string, string][]) {
+export async function sendEmail(c: Config, to: string, subject: string, title: string, lines: string[], event: string, cta?: { label: string; url: string }, facts?: [string, string][], opts?: { cc?: string[]; attachments?: { filename: string; content: string }[] }) {
   if (!c.email_enabled || !c.resendKey || !c.email_from || !to) return false
   try {
     const contact = await siteContact()
@@ -90,7 +90,7 @@ export async function sendEmail(c: Config, to: string, subject: string, title: s
       method: 'POST',
       headers: { Authorization: `Bearer ${c.resendKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        from: c.email_from, to: [to], subject, reply_to: c.email_reply_to || undefined,
+        from: c.email_from, to: [to], cc: opts?.cc?.length ? opts.cc : undefined, attachments: opts?.attachments?.length ? opts.attachments : undefined, subject, reply_to: c.email_reply_to || undefined,
         html: html(title, lines, cta, facts, contact), text: [title, '', ...lines, ...(facts ?? []).map(([k, v]) => `${k} : ${v}`), cta ? `\n${cta.label} : ${cta.url}` : ''].join('\n'),
       }),
     })

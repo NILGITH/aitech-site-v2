@@ -1,0 +1,128 @@
+'use server'
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { can, getAccess } from '@/lib/access'
+import { aiComplete, parseJson } from '@/lib/ai'
+import { frDate, editable, type Letter } from '@/lib/letters'
+import { letterPdf } from '@/lib/letterpdf'
+import { loadConfig, sendEmail } from '@/lib/notify'
+import { SITE_URL } from '@/lib/site'
+import { getSignature, getStamp } from '@/lib/stamp'
+import { sessionClient } from '@/lib/supabase'
+
+export type LState = { ok: boolean; message: string; subject?: string; body?: string }
+const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
+const EMAIL = /^\S+@\S+\.\S+$/
+
+async function need(validator = false) {
+  const a = await getAccess()
+  if (!a) redirect('/admin/login')
+  if (validator ? !can(a, 'courriers_valider') : !(can(a, 'courriers') || can(a, 'courriers_valider'))) redirect('/admin?refus=courriers')
+  const db = await sessionClient()
+  if (!db) redirect('/admin/login')
+  return { a, db }
+}
+
+/** Crée un courrier (vierge ou prérempli depuis une relance / un client) puis ouvre l'éditeur. */
+export async function createLetter(f: FormData) {
+  const { a, db } = await need()
+  const kind = ['relance', 'client'].includes(str(f, 'kind')) ? str(f, 'kind') : 'courrier'
+  const ref = str(f, 'ref_id')
+  const { data, error } = await db.from('letters').insert({
+    kind, created_by: a.user_id, client_name: str(f, 'client_name').slice(0, 160), recipient_name: str(f, 'recipient_name').slice(0, 120) || null,
+    email: EMAIL.test(str(f, 'email')) ? str(f, 'email') : null, subject: str(f, 'subject').slice(0, 200), body: str(f, 'body').slice(0, 12000),
+    ref_type: str(f, 'ref_type').slice(0, 30) || null, ref_id: /^[0-9a-f-]{36}$/.test(ref) ? ref : null,
+  }).select('id').single()
+  if (error || !data) redirect('/admin/courriers?erreur=1')
+  revalidatePath('/admin/courriers')
+  redirect(`/admin/courriers/${data.id}${str(f, 'context') ? `?ctx=${encodeURIComponent(str(f, 'context').slice(0, 600))}` : ''}`)
+}
+
+function fields(f: FormData) {
+  const extra = str(f, 'cc_extra').split(/[,;\s]+/).filter((x) => EMAIL.test(x))
+  const cc = [...new Set([...f.getAll('cc').map(String).filter((x) => EMAIL.test(x)), ...extra])].slice(0, 12)
+  const email = str(f, 'email')
+  return { client_name: str(f, 'client_name').slice(0, 160), recipient_name: str(f, 'recipient_name').slice(0, 120) || null, email: EMAIL.test(email) ? email : null, subject: str(f, 'subject').slice(0, 200), body: str(f, 'body').slice(0, 12000), cc_emails: cc, updated_at: new Date().toISOString() }
+}
+
+export async function saveLetter(_: LState, f: FormData): Promise<LState> {
+  const { db } = await need()
+  const id = str(f, 'id')
+  const { data: cur } = await db.from('letters').select('status').eq('id', id).maybeSingle()
+  if (!cur) return { ok: false, message: 'Courrier introuvable.' }
+  if (!editable(cur.status)) return { ok: false, message: 'Ce courrier est en validation ou envoyé : il ne peut plus être modifié.' }
+  const { error } = await db.from('letters').update(fields(f)).eq('id', id)
+  if (error) return { ok: false, message: "L'enregistrement a échoué. Réessayez." }
+  revalidatePath(`/admin/courriers/${id}`)
+  return { ok: true, message: 'Enregistré.' }
+}
+
+/** L'assistant IA rédige l'objet et le corps du courrier ; rien n'est enregistré tant qu'on n'a pas cliqué sur Enregistrer. */
+export async function aiDraftLetter(_: LState, f: FormData): Promise<LState> {
+  await need()
+  const instruction = str(f, 'instruction')
+  if (instruction.length < 8) return { ok: false, message: 'Décrivez en une phrase ce que le courrier doit dire.' }
+  const ctx = [`Destinataire : ${str(f, 'recipient_name') || 'non précisé'}${str(f, 'client_name') ? ` (${str(f, 'client_name')})` : ''}`, str(f, 'context') && `Contexte : ${str(f, 'context')}`, str(f, 'subject') && `Objet actuel : ${str(f, 'subject')}`, str(f, 'body') && `Texte actuel à reprendre ou améliorer :\n${str(f, 'body').slice(0, 3000)}`].filter(Boolean).join('\n')
+  const r = await aiComplete({
+    system: "Tu rédiges des courriers officiels pour AITECH Côte d'Ivoire (société de conseil et d'infogérance informatique à Abidjan), en français professionnel, courtois et précis. Réponds uniquement par un objet JSON {\"subject\":\"...\",\"body\":\"...\"}. Le corps commence par la formule d'appel (« Madame, Monsieur, » ou « Monsieur le Directeur, »…), contient des paragraphes courts séparés par une ligne vide, et se termine par une formule de politesse. N'ajoute ni signature, ni nom, ni date, ni coordonnées (ajoutés automatiquement). N'invente jamais de montant, de date ni de numéro absents des informations fournies : utilise « [à compléter] » si une information manque.",
+    messages: [{ role: 'user', content: `${ctx}\n\nConsigne : ${instruction}` }], maxTokens: 1500,
+  })
+  if (!r.ok) return { ok: false, message: r.message }
+  const j = parseJson<{ subject?: string; body?: string }>(r.text, 'object')
+  if (!j?.body) return { ok: false, message: "La proposition de l'IA est illisible. Réessayez." }
+  return { ok: true, message: 'Proposition rédigée : relisez-la, corrigez-la, puis enregistrez.', subject: String(j.subject ?? '').slice(0, 200), body: String(j.body).slice(0, 12000) }
+}
+
+/** Envoie le courrier au DG pour validation (e-mail aux adresses d'administration, et pastille « À valider » dans la liste). */
+export async function requestValidation(f: FormData) {
+  const { db } = await need()
+  const id = str(f, 'id')
+  const { data: cur } = await db.from('letters').select('status').eq('id', id).maybeSingle()
+  if (!cur || !editable(cur.status)) redirect(`/admin/courriers/${id}`)
+  await db.from('letters').update(fields(f)).eq('id', id)
+  const { data: l } = await db.from('letters').select('*').eq('id', id).maybeSingle()
+  const L = l as Letter | null
+  if (!L) redirect('/admin/courriers')
+  if (!L.email || !L.subject || !L.body.trim()) redirect(`/admin/courriers/${id}?err=incomplet`)
+  await db.from('letters').update({ status: 'a_valider', requested_at: new Date().toISOString(), dg_note: null, updated_at: new Date().toISOString() }).eq('id', id)
+  const c = await loadConfig()
+  if (c) for (const to of (c.admin_emails ?? '').split(/[,;\s]+/).filter(Boolean)) await sendEmail(c, to, `Courrier à valider : ${L.subject}`, 'Courrier à valider', [`Un courrier pour ${L.client_name || L.recipient_name || 'un client'} attend votre validation.`, `Objet : ${L.subject}`], 'letter_review', { label: 'Relire et valider', url: `${SITE_URL}/admin/courriers/${id}` })
+  revalidatePath('/admin/courriers'); revalidatePath(`/admin/courriers/${id}`)
+  redirect(`/admin/courriers/${id}?ok=demande`)
+}
+
+/** Validation du DG : signature + cachet, PDF, envoi au client avec les membres choisis en copie. */
+export async function approveLetter(f: FormData) {
+  const { a, db } = await need(true)
+  const id = str(f, 'id')
+  const { data: l } = await db.from('letters').select('*').eq('id', id).maybeSingle()
+  const L = l as Letter | null
+  if (!L || (L.status !== 'a_valider' && L.status !== 'valide')) redirect(`/admin/courriers/${id}`)
+  if (!L.email) redirect(`/admin/courriers/${id}?err=incomplet`)
+  const now = new Date().toISOString()
+  if (L.status === 'a_valider') await db.from('letters').update({ status: 'valide', validated_by: a.user_id, validated_at: now, dg_note: str(f, 'note').slice(0, 500) || null, updated_at: now }).eq('id', id)
+  const [sig, stamp, c] = await Promise.all([getSignature(), getStamp(), loadConfig()])
+  const pdf = await letterPdf({ number: L.number, client_name: L.client_name, recipient_name: L.recipient_name, subject: L.subject, body: L.body, date: frDate(L.validated_at ?? now), signed: true }, { name: sig.name, title: sig.title, signatureUrl: sig.url, stampUrl: stamp })
+  const first = (L.recipient_name || '').split(' ')[0]
+  const ok = c ? await sendEmail(c, L.email, L.subject, L.subject, [`Bonjour${first ? ` ${first}` : ''},`, `Veuillez trouver ci-joint notre courrier « ${L.subject} » (réf. ${L.number}).`, 'Nous restons à votre disposition pour tout complément.'], 'letter_sent', undefined, undefined, { cc: L.cc_emails, attachments: [{ filename: `${L.number}.pdf`, content: Buffer.from(pdf).toString('base64') }] }) : false
+  await db.from('letters').update({ status: ok ? 'envoye' : 'valide', sent_ok: ok, sent_at: ok ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq('id', id)
+  revalidatePath('/admin/courriers'); revalidatePath(`/admin/courriers/${id}`)
+  redirect(`/admin/courriers/${id}?ok=${ok ? 'envoye' : 'echec'}`)
+}
+
+export async function refuseLetter(f: FormData) {
+  const { a, db } = await need(true)
+  const id = str(f, 'id')
+  const note = str(f, 'note').slice(0, 500)
+  if (!note) redirect(`/admin/courriers/${id}?err=motif`)
+  await db.from('letters').update({ status: 'refuse', validated_by: a.user_id, validated_at: new Date().toISOString(), dg_note: note, updated_at: new Date().toISOString() }).eq('id', id).eq('status', 'a_valider')
+  revalidatePath('/admin/courriers'); revalidatePath(`/admin/courriers/${id}`)
+  redirect(`/admin/courriers/${id}?ok=refuse`)
+}
+
+export async function deleteLetter(f: FormData) {
+  const { db } = await need()
+  await db.from('letters').delete().eq('id', str(f, 'id')).in('status', ['brouillon', 'refuse'])
+  revalidatePath('/admin/courriers')
+  redirect('/admin/courriers')
+}
