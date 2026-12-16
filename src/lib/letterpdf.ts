@@ -45,6 +45,7 @@ export async function letterPdf(l: LetterData, s: Signer): Promise<Uint8Array> {
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
   const italic = await doc.embedFont(StandardFonts.HelveticaOblique)
+  const boldItalic = await doc.embedFont(StandardFonts.HelveticaBoldOblique)
   const logo = await doc.embedPng(await readFile(path.join(process.cwd(), 'public/images/logo.png')))
   const [sig, stamp] = l.signed ? await Promise.all([image(doc, s.signatureUrl || null), image(doc, s.stampUrl)]) : [null, null]
   const W = 595.28, H = 841.89, M = 60, size = 10.5, lh = 15
@@ -62,7 +63,7 @@ export async function letterPdf(l: LetterData, s: Signer): Promise<Uint8Array> {
   const lw = 104, lhg = (logo.height / logo.width) * lw
   page.drawImage(logo, { x: M, y: H - 44 - lhg, width: lw, height: lhg })
   const tag = l.tag
-  page.drawText(clean(tag), { x: W - M - bold.widthOfTextAtSize(clean(tag), 7.5), y: H - 44 - lhg + 4, size: 7.5, font: bold, color: BLUE })
+  page.drawText(clean(tag), { x: W - M - bold.widthOfTextAtSize(clean(tag), 12), y: H - 44 - lhg + 6, size: 12, font: bold, color: BLUE })
   page.drawLine({ start: { x: M, y: H - 54 - lhg }, end: { x: W - M, y: H - 54 - lhg }, thickness: 1.2, color: BLUE })
   let y = H - 54 - lhg - 30
   const right = (t: string, f: PDFFont, sz: number, yy: number, col = TXT) => page.drawText(clean(t), { x: W - M - f.widthOfTextAtSize(clean(t), sz), y: yy, size: sz, font: f, color: col })
@@ -73,10 +74,10 @@ export async function letterPdf(l: LetterData, s: Signer): Promise<Uint8Array> {
   for (const d of dest) { page.drawText(clean(d), { x: W - M - 210, y, size: size + 0.5, font: bold, color: NAVY }); y -= lh }
   y -= lh * 0.8
   // Objet : barre or à gauche, texte bleu nuit en gras.
-  const subj = wrap(`Objet : ${l.subject}`, bold, size, W - 2 * M - 12)
+  const subj = wrap(`Objet : ${l.subject}`, boldItalic, size, W - 2 * M - 12)
   const objH = subj.length * lh
   page.drawRectangle({ x: M, y: y - objH + lh - 4, width: 3, height: objH, color: GOLD })
-  for (const t of subj) { page.drawText(t.t, { x: M + 12, y, size, font: bold, color: NAVY }); y -= lh }
+  for (const t of subj) { page.drawText(t.t, { x: M + 12, y, size, font: boldItalic, color: NAVY }); y -= lh }
   y -= lh * 0.9
 
   const ensure = (need: number) => { if (y - need < 80) { page = doc.addPage([W, H]); footer(page); page.drawText(clean(`AITECH CÔTE D’IVOIRE  -  ${l.ref}`), { x: M, y: H - 36, size: 7.5, font: bold, color: BLUE }); page.drawLine({ start: { x: M, y: H - 42 }, end: { x: W - M, y: H - 42 }, thickness: 0.6, color: BLUE }); y = H - 70 } }
