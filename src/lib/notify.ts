@@ -83,7 +83,11 @@ async function siteContact(): Promise<Contact | undefined> {
 }
 
 export async function sendEmail(c: Config, to: string, subject: string, title: string, lines: string[], event: string, cta?: { label: string; url: string }, facts?: [string, string][], opts?: { cc?: string[]; attachments?: { filename: string; content: string }[] }) {
-  if (!c.email_enabled || !c.resendKey || !c.email_from || !to) return false
+  if (!c.email_enabled || !c.resendKey || !c.email_from || !to) {
+    const why = [!c.email_enabled && 'canal e-mail désactivé', !c.resendKey && 'clé Resend absente ou illisible (vérifier PAYMENT_ENCRYPTION_KEY)', !c.email_from && 'expéditeur non défini', !to && 'destinataire vide'].filter(Boolean).join(', ')
+    await log('email', to || '(vide)', event, false, `non envoyé : ${why}`)
+    return false
+  }
   try {
     const contact = await siteContact()
     const r = await fetch('https://api.resend.com/emails', {

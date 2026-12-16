@@ -5,7 +5,7 @@ import { can, getAccess } from '@/lib/access'
 import { aiComplete, parseJson } from '@/lib/ai'
 import { frDate, editable, letterRef, letterTag, type Letter } from '@/lib/letters'
 import { letterPdf } from '@/lib/letterpdf'
-import { loadConfig, sendEmail } from '@/lib/notify'
+import { loadConfig, log, sendEmail } from '@/lib/notify'
 import { SITE_URL } from '@/lib/site'
 import { getSignature, getStamp } from '@/lib/stamp'
 import { sessionClient } from '@/lib/supabase'
@@ -107,6 +107,7 @@ export async function approveLetter(f: FormData) {
   const [sig, stamp, c] = await Promise.all([getSignature(), getStamp(), loadConfig()])
   const pdf = await letterPdf({ number: L.number, client_name: L.client_name, recipient_name: L.recipient_name, subject: L.subject, body: L.body, date: frDate(L.validated_at ?? now), signed: true, ref: letterRef(L.client_name || L.recipient_name || '', L.validated_at ?? now), tag: L.tag?.trim() || letterTag(L.subject, L.body, L.kind) }, { name: sig.name, title: sig.title, signatureUrl: sig.url, stampUrl: stamp })
   const first = (L.recipient_name || '').split(' ')[0]
+  if (!c) await log('email', L.email, 'letter_sent', false, 'non envoyé : configuration de notification illisible')
   const ok = c ? await sendEmail(c, L.email, L.subject, L.subject, [`Bonjour${first ? ` ${first}` : ''},`, `Veuillez trouver ci-joint notre courrier « ${L.subject} » (réf. ${letterRef(L.client_name || L.recipient_name || '', L.validated_at ?? now)}).`, 'Nous restons à votre disposition pour tout complément.'], 'letter_sent', undefined, undefined, { cc: L.cc_emails, attachments: [{ filename: `${letterRef(L.client_name || L.recipient_name || '', L.validated_at ?? now)}.pdf`, content: Buffer.from(pdf).toString('base64') }] }) : false
   await db.from('letters').update({ status: ok ? 'envoye' : 'valide', sent_ok: ok, sent_at: ok ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq('id', id)
   rv()
