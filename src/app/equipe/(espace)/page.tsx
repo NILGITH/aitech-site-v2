@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { getAccess } from '@/lib/access'
+import { can, getAccess } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { attachSteps, loadMyDay } from '@/lib/taskdata'
 import { addDays, clock, dayScore, fmtNum, isPoste, isoDow, level, longDate, LEVEL_LABEL, metricPct, metricTarget, POSTES, postesLabel, relanceDay, shortDate, today, type Report, type Task } from '@/lib/tasks'
@@ -42,7 +42,7 @@ export default async function Space({ searchParams }: { searchParams: Promise<{ 
   for (const t of [...d.tasks, ...(await attachSteps(db, (ahead ?? []) as Task[]))]) byDay.set(t.day, [...(byDay.get(t.day) ?? []), t])
   const agDays = Array.from(byDay, ([date, ts]) => ({ date, count: ts.length, done: ts.filter((t) => t.status === 'fait').length })).sort((x, y) => x.date.localeCompare(y.date))
   const panels: Record<string, React.ReactNode> = {}
-  for (const [date, ts] of byDay) panels[date] = <ul className="tk-list">{ts.map((t) => <TaskRow key={t.id} t={t} today={day} />)}</ul>
+  for (const [date, ts] of byDay) panels[date] = <ul className="tk-list">{ts.map((t) => <TaskRow key={t.id} t={t} today={day} canLetter={can(a, 'courriers') || can(a, 'courriers_valider')} />)}</ul>
   const sc = dayScore(d.tasks, d.report, d.metrics, phase)
   const dow = isoDow(day)
   const todayRituals = ((rituals ?? []) as Ritual[]).filter((r) => r.days?.split(',').map(Number).includes(dow))
@@ -138,7 +138,7 @@ export default async function Space({ searchParams }: { searchParams: Promise<{ 
         <section className="tk-sec" aria-label="À rattraper">
           <details className="a-late">
             <summary className="h3" style={{ cursor: 'pointer' }}>À rattraper ({dgTasks.length + lateOther.length}) <span className="muted" style={{ fontSize: 13, fontWeight: 500 }}>— afficher</span></summary>
-            <ul className="tk-list" style={{ marginTop: 10 }}>{[...dgTasks, ...lateOther].map((t) => <TaskRow key={t.id} t={t} late today={day} />)}</ul>
+            <ul className="tk-list" style={{ marginTop: 10 }}>{[...dgTasks, ...lateOther].map((t) => <TaskRow key={t.id} t={t} late today={day} canLetter={can(a, 'courriers') || can(a, 'courriers_valider')} />)}</ul>
           </details>
         </section>
       )}

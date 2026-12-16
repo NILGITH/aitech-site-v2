@@ -85,8 +85,8 @@ export default async function Recouvrement({ searchParams }: { searchParams: Pro
                       <input type="hidden" name="kind" value="relance" /><input type="hidden" name="ref_type" value="invoice" /><input type="hidden" name="ref_id" value={i.id} />
                       <input type="hidden" name="client_name" value={i.client_name} /><input type="hidden" name="email" value={i.client_email ?? ''} />
                       <input type="hidden" name="subject" value={`Relance de paiement : facture ${i.number}`} />
-                      <input type="hidden" name="context" value={`Relance de paiement. Facture ${i.number} de ${money(i.remaining)} FCFA restant dû${i.due_on ? `, échéance du ${day(i.due_on)}` : ''}${i.days_late > 0 ? `, en retard de ${i.days_late} jours` : ''}. ${i.litigation ? 'Dossier contentieux : ton ferme.' : 'Ton courtois.'}`} />
-                      <button className="btn small ghost" type="submit">Rédiger un courrier de relance (IA)</button>
+                      <input type="hidden" name="context" value={`Relance de paiement. Facture ${i.number} de ${money(i.remaining)} FCFA restant dû${i.due_on ? `, échéance du ${day(i.due_on)}` : ''}${i.days_late > 0 ? `, en retard de ${i.days_late} jours` : ''}. ${i.days_late > 0 ? (i.litigation ? 'Dossier contentieux : ton ferme.' : 'Ton courtois.') : 'Pas encore en retard : rappel courtois avant l’échéance, sans parler de retard.'}`} />
+                      <button className="btn small ghost" type="submit">Rédiger un courrier de relance ou de rappel (IA)</button>
                     </form>
                     <form action={toggleLitigation} className="g-mini"><input type="hidden" name="id" value={i.id} /><input type="hidden" name="back" value={back} /><input type="hidden" name="value" value={i.litigation ? '0' : '1'} /><button className="btn small ghost" type="submit">{i.litigation ? 'Sortir du contentieux' : 'Passer en contentieux'}</button>
                       <span className="a-sub">{[i.client_email, i.client_phone].filter(Boolean).join(' · ') || 'Aucune coordonnée : complétez la facture pour pouvoir envoyer.'}</span></form>

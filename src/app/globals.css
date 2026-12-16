@@ -1283,3 +1283,8 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
 .qd-fiche{break-inside:avoid;margin-bottom:12px}
 .qd-fiche h5{margin:0 0 4px;font-size:14px;color:var(--blue)}
 .qd-sheet th{width:34%;text-align:left;background:#F4F8FE;font-weight:600}
+.voice-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--a-line-2,#d5dbe6);background:#fff;color:#1d4f9b;display:inline-grid;place-items:center;cursor:pointer;flex:none}
+.voice-btn:hover{background:#EAF2FE}
+.voice-btn.on{background:#D9362B;border-color:#D9362B;color:#fff;animation:voice-pulse 1.2s infinite}
+@keyframes voice-pulse{0%{box-shadow:0 0 0 0 rgba(217,54,43,.5)}100%{box-shadow:0 0 0 12px rgba(217,54,43,0)}}
+@media (prefers-reduced-motion:reduce){.voice-btn.on{animation:none}}

@@ -126,3 +126,35 @@ export async function deleteLetter(f: FormData) {
   revalidatePath('/admin/courriers')
   redirect('/admin/courriers')
 }
+
+const FR = (d: string) => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
+const FCFA = (n: number) => `${new Intl.NumberFormat('fr-FR').format(Math.round(n)).replace(/[\u202F\u00A0]/g, ' ')} FCFA`
+
+/** Depuis une tâche de relance (échéance à venir, impayé, devis sans réponse) : crée le courrier prérempli et ouvre l'éditeur. */
+export async function letterFromTask(f: FormData) {
+  const { a, db } = await need()
+  const { data: t } = await db.from('task_instances').select('ref_type, ref_id, title').eq('id', str(f, 'id')).maybeSingle()
+  if (!t?.ref_id) redirect('/equipe?err=courrier')
+  let row: Record<string, unknown> | null = null, ctx = ''
+  if (t.ref_type === 'facture_echeance' || t.ref_type === 'facture_relance') {
+    const { data: i } = await db.from('acc_invoice_balances').select('number, client_name, client_email, due_on, remaining, days_late').eq('id', t.ref_id).maybeSingle()
+    if (i) {
+      const early = t.ref_type === 'facture_echeance'
+      ctx = early
+        ? `Rappel AVANT l'échéance, pour prévenir d'un paiement à venir : facture ${i.number} de ${FCFA(i.remaining)}, à régler le ${i.due_on ? FR(i.due_on) : '[date à compléter]'}. Ton courtois et préventif, ne pas parler de retard ; rappeler les moyens de paiement et proposer de l'aide en cas de difficulté.`
+        : `Relance d'un impayé : facture ${i.number} de ${FCFA(i.remaining)}, en retard de ${i.days_late} jours${i.due_on ? ` (échéance du ${FR(i.due_on)})` : ''}. Ton ferme mais courtois.`
+      row = { kind: 'relance', ref_type: 'invoice', ref_id: t.ref_id, client_name: i.client_name, email: i.client_email, subject: early ? `Rappel d'échéance : facture ${i.number}` : `Relance de paiement : facture ${i.number}` }
+    }
+  } else if (t.ref_type === 'devis_relance') {
+    const { data: q } = await db.from('quotes').select('number, client_name, contact_name, email, subject').eq('id', t.ref_id).maybeSingle()
+    if (q) {
+      ctx = `Relance commerciale : notre devis ${q.number}${q.subject ? ` (« ${q.subject} »)` : ''} est resté sans réponse. Ton aimable, proposer un échange.`
+      row = { kind: 'client', ref_type: 'quote', ref_id: t.ref_id, client_name: q.client_name, recipient_name: q.contact_name, email: q.email, subject: `Suite à notre devis ${q.number}` }
+    }
+  }
+  if (!row) redirect('/equipe?err=courrier')
+  const { data, error } = await db.from('letters').insert({ created_by: a.user_id, body: '', ...row }).select('id').single()
+  if (error || !data) redirect('/equipe?err=courrier')
+  revalidatePath('/admin/courriers')
+  redirect(`/admin/courriers/${data.id}?ctx=${encodeURIComponent(ctx.slice(0, 600))}`)
+}

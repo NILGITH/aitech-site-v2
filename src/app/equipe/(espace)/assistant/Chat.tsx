@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { askAssistant, type Turn } from '@/app/tasks-actions'
 import Rich from './Rich'
+import VoiceButton from '@/components/VoiceButton'
 
 function CopyAll({ text }: { text: string }) {
   const [ok, setOk] = useState(false)
@@ -14,6 +15,7 @@ export default function Chat({ ideas, conversationId, initial }: { ideas: string
   const [turns, setTurns] = useState<Turn[]>(initial)
   const [cid, setCid] = useState<string | null>(conversationId)
   const [text, setText] = useState('')
+  const [auto, setAuto] = useState(false)
   const [pending, start] = useTransition()
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [turns, pending])
@@ -56,10 +58,12 @@ export default function Chat({ ideas, conversationId, initial }: { ideas: string
           <label htmlFor="q" className="sr-only">Votre question</label>
           <textarea id="q" rows={1} value={text} onChange={(e) => { setText(e.target.value); grow(e.target) }} maxLength={4000} placeholder="Posez votre question à l’assistant…"
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text) } }} />
+          <VoiceButton value={text} onChange={setText} disabled={pending} onDone={(v) => { if (auto) send(v) }} />
           <button className="send" type="submit" disabled={pending || !text.trim()} aria-label="Envoyer">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
           </button>
         </form>
+        <label className="chat-note" style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} style={{ width: 'auto', minHeight: 0 }} /> Envoyer automatiquement quand j’arrête de dicter (micro)</label>
         <p className="chat-note">Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Relisez toujours avant d’envoyer, ne collez ni mot de passe ni données de clients. 40 questions par jour.</p>
       </div>
     </div>

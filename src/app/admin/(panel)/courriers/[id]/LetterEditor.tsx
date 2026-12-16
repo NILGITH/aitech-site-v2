@@ -1,6 +1,7 @@
 'use client'
 import { useActionState, useState } from 'react'
 import { aiDraftLetter, requestValidation, saveLetter, type LState } from '@/app/letters-actions'
+import VoiceButton from '@/components/VoiceButton'
 import type { Letter } from '@/lib/letters'
 
 const init: LState = { ok: false, message: '' }
@@ -10,6 +11,7 @@ export default function LetterEditor({ letter, members, locked, context }: { let
   const [ai, aiAction, drafting] = useActionState(aiDraftLetter, init)
   const [subject, setSubject] = useState(letter.subject)
   const [body, setBody] = useState(letter.body)
+  const [ins, setIns] = useState(context ? 'Rédige le courrier adapté au contexte.' : '')
   const listed = new Set(members.map((m) => m.email))
   const extra = letter.cc_emails.filter((e) => !listed.has(e)).join(', ')
   return (
@@ -28,7 +30,8 @@ export default function LetterEditor({ letter, members, locked, context }: { let
 
         <div className="a-card qe-card">
           <h2 className="h3">Rédaction avec l’assistant IA</h2>
-          <div className="field"><label htmlFor="l-ins">Que doit dire le courrier ?</label><textarea id="l-ins" name="instruction" rows={3} placeholder="ex. Relancer poliment le paiement de la facture, rappeler l’échéance dépassée et proposer un échéancier." /></div>
+          <div className="field"><label htmlFor="l-ins">Que doit dire le courrier ?</label><textarea id="l-ins" name="instruction" rows={3} value={ins} onChange={(e) => setIns(e.target.value)} placeholder="ex. Relancer poliment le paiement de la facture, rappeler l’échéance dépassée et proposer un échéancier." /></div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}><VoiceButton value={ins} onChange={setIns} disabled={locked} /><span className="muted">Dictez votre demande à la voix</span></div>
           <button type="submit" className="btn small" formAction={aiAction} disabled={drafting || locked} style={{ alignSelf: 'flex-start' }}>{drafting ? 'Rédaction…' : 'Rédiger avec l’IA'}</button>
           {ai.message && <p role="status" className={ai.ok ? 'notice' : 'notice err'}>{ai.message}</p>}
           {ai.ok && ai.body && (
