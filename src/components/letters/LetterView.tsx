@@ -2,12 +2,12 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { can, getAccess } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
-import { approveLetter, deleteLetter, refuseLetter } from '@/app/letters-actions'
+import { approveLetter, deleteLetter, duplicateLetter, refuseLetter } from '@/app/letters-actions'
 import { editable, LETTER_STATUS, type Letter } from '@/lib/letters'
 import LetterEditor from '@/components/letters/LetterEditor'
 
 const OK: Record<string, string> = { demande: 'Demande de validation envoyée au DG.', envoye: 'Courrier validé, signé, cachété et envoyé au client.', echec: 'Courrier validé, mais l’e-mail n’a pas pu partir (canal e-mail désactivé ou adresse refusée). Vous pouvez relancer l’envoi.', refuse: 'Courrier refusé : l’auteur voit votre motif.' }
-const ERR: Record<string, string> = { incomplet: 'Renseignez l’e-mail du destinataire, l’objet et le texte, puis enregistrez.', motif: 'Indiquez le motif du refus.' }
+const ERR: Record<string, string> = { incomplet: 'Renseignez l’e-mail du destinataire, l’objet et le texte, puis enregistrez.', motif: 'Indiquez le motif du refus.', copie: 'La copie n’a pas pu être créée. Réessayez.' }
 
 export default async function LetterView({ base, params, searchParams }: { base: string; params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; err?: string; ctx?: string }> }) {
   const a = await getAccess()
@@ -34,12 +34,17 @@ export default async function LetterView({ base, params, searchParams }: { base:
 
       <LetterEditor letter={l} members={members} locked={!editable(l.status)} context={ctx ?? ''} base={base} />
 
-      {editable(l.status) && (
+      {(l.status === 'valide' || l.status === 'envoye') && (
+        <div className="qe-actions">
+          <form action={duplicateLetter}><input type="hidden" name="id" value={l.id} /><input type="hidden" name="base" value={base} /><button className="btn" type="submit">Modifier une copie de ce courrier</button></form>
+        </div>
+      )}
+      {(l.status === 'brouillon' || l.status === 'refuse') && (
         <div className="qe-actions">
           <form action={deleteLetter}><input type="hidden" name="id" value={l.id} /><input type="hidden" name="base" value={base} /><button className="btn ghost" type="submit">Supprimer ce brouillon</button></form>
         </div>
       )}
-      {l.status === 'a_valider' && !validator && <p className="notice" role="status">En attente de validation du DG. Le courrier partira après son accord.</p>}
+      {l.status === 'a_valider' && !validator && <p className="notice" role="status">En attente de validation du DG. Vous pouvez encore corriger le texte ci-dessus : le DG verra la version enregistrée.</p>}
       {(l.status === 'a_valider' || l.status === 'valide') && validator && (
         <div className="a-card qe-card">
           <h2 className="h3">{l.status === 'valide' ? 'Relancer l’envoi' : 'Votre décision'}</h2>

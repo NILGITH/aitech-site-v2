@@ -12,6 +12,9 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
 ];
 
+// Même politique, sans « object-src 'none' » : sinon la visionneuse PDF du navigateur est bloquée (aperçu des courriers).
+const pdfHeaders = securityHeaders.map((h) => (h.key === "Content-Security-Policy" ? { key: h.key, value: "frame-ancestors 'self'; base-uri 'self'; form-action 'self'" } : h));
+
 const nextConfig: NextConfig = {
   // Modèle de cache classique : les pages publiques se régénèrent toutes les 60 s (export `revalidate`).
   cacheComponents: false,
@@ -21,7 +24,8 @@ const nextConfig: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   async headers() {
     return [
-      { source: "/:path*", headers: securityHeaders },
+      { source: "/((?!api/courriers/).*)", headers: securityHeaders },
+      { source: "/api/courriers/:path*", headers: pdfHeaders },
       { source: "/images/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=2592000, stale-while-revalidate=86400" }] },
     ];
   },

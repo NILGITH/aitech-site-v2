@@ -53,7 +53,7 @@ export async function saveLetter(_: LState, f: FormData): Promise<LState> {
   const id = str(f, 'id')
   const { data: cur } = await db.from('letters').select('status').eq('id', id).maybeSingle()
   if (!cur) return { ok: false, message: 'Courrier introuvable.' }
-  if (!editable(cur.status)) return { ok: false, message: 'Ce courrier est en validation ou envoyé : il ne peut plus être modifié.' }
+  if (!editable(cur.status)) return { ok: false, message: 'Ce courrier est validé ou envoyé : il ne peut plus être modifié.' }
   const { error } = await db.from('letters').update(fields(f)).eq('id', id)
   if (error) return { ok: false, message: "L'enregistrement a échoué. Réessayez." }
   rv()
@@ -81,7 +81,7 @@ export async function requestValidation(f: FormData) {
   const { db } = await need()
   const id = str(f, 'id')
   const { data: cur } = await db.from('letters').select('status').eq('id', id).maybeSingle()
-  if (!cur || !editable(cur.status)) redirect(`${base(f)}/${id}`)
+  if (!cur || !editable(cur.status) || cur.status === 'a_valider') redirect(`${base(f)}/${id}`)
   await db.from('letters').update(fields(f)).eq('id', id)
   const { data: l } = await db.from('letters').select('*').eq('id', id).maybeSingle()
   const L = l as Letter | null
@@ -160,4 +160,17 @@ export async function letterFromTask(f: FormData) {
   if (error || !data) redirect('/equipe?err=courrier')
   rv()
   redirect(`${base(f)}/${data.id}?ctx=${encodeURIComponent(ctx.slice(0, 600))}`)
+}
+
+
+/** Copie d'un courrier validé ou envoyé en nouveau brouillon, pour le modifier et le soumettre de nouveau. */
+export async function duplicateLetter(f: FormData) {
+  const { a, db } = await need()
+  const { data: o } = await db.from('letters').select('*').eq('id', str(f, 'id')).maybeSingle()
+  if (!o) redirect(base(f))
+  const L = o as Letter
+  const { data, error } = await db.from('letters').insert({ kind: L.kind, created_by: a.user_id, client_name: L.client_name, recipient_name: L.recipient_name, email: L.email, subject: L.subject, body: L.body, cc_emails: L.cc_emails, ref_type: L.ref_type, ref_id: L.ref_id }).select('id').single()
+  if (error || !data) redirect(`${base(f)}/${L.id}?err=copie`)
+  rv()
+  redirect(`${base(f)}/${data.id}`)
 }

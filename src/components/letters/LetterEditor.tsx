@@ -57,7 +57,7 @@ export default function LetterEditor({ letter, members, locked, context, base }:
         </div>
       </fieldset>
       {save.message && <p role="status" className={save.ok ? 'notice' : 'notice err'}>{save.message}</p>}
-      {!locked && <div className="qe-actions"><button className="btn" type="submit" disabled={saving || drafting}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button><button className="btn dark" type="submit" formAction={requestValidation} disabled={saving || drafting}>Enregistrer et demander la validation du DG</button></div>}
+      {!locked && <div className="qe-actions"><button className="btn" type="submit" disabled={saving || drafting}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button>{letter.status !== 'a_valider' && <button className="btn dark" type="submit" formAction={requestValidation} disabled={saving || drafting}>Enregistrer et demander la validation du DG</button>}</div>}
     </form>
   )
 }

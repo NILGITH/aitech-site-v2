@@ -8,4 +8,5 @@ export type Letter = {
 export const LETTER_STATUS: Record<LetterStatus, string> = { brouillon: 'Brouillon', a_valider: 'À valider par le DG', valide: 'Validé (envoi à refaire)', refuse: 'Refusé', envoye: 'Envoyé' }
 export const LETTER_KIND: Record<Letter['kind'], string> = { courrier: 'Courrier', relance: 'Relance de paiement', client: 'Courrier client' }
 export const frDate = (iso?: string | null) => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Abidjan' }).format(iso ? new Date(iso) : new Date())
-export const editable = (s: LetterStatus) => s === 'brouillon' || s === 'refuse'
+/** Modifiable tant que le DG n'a pas validé ; en validation, l'auteur ou le DG peut encore corriger le texte. */
+export const editable = (s: LetterStatus) => s === 'brouillon' || s === 'refuse' || s === 'a_valider'
