@@ -3,6 +3,7 @@ import ActForm from '@/components/ActForm'
 import AiDetailButton from '@/components/AiDetailButton'
 import AiStepsButton from '@/components/AiStepsButton'
 import StepList from '@/components/StepList'
+import TransferButton from '@/components/TransferButton'
 import { shortDate, STATUS, type Task } from '@/lib/tasks'
 
 /** Une tâche : case à cocher (Fait / à refaire) et détail repliable (comment faire, preuve, commentaire, état). */
@@ -24,7 +25,8 @@ export default function TaskRow({ t, late = false, today }: { t: Task; late?: bo
             <strong>{t.title}</strong>
             {t.steps && t.steps.length > 0 && <span className="tk-tag">{t.steps.filter((x) => x.done).length}/{t.steps.length} sous-tâches</span>}
             {t.ticket_id && <span className={`tk-tag prio-${t.priority ?? 'normale'}`}>Ticket · priorité {({ basse: 'basse', normale: 'normale', haute: 'haute', urgente: 'urgente' } as Record<string, string>)[t.priority ?? 'normale']}</span>}
-            {t.source === 'dg' && !t.ticket_id && <span className="tk-tag dg">Confiée par la direction</span>}
+            {t.transfer_by && <span className="tk-tag dg" title={t.transfer_note ?? undefined}>Transférée par {t.transfer_by}</span>}
+            {t.source === 'dg' && !t.ticket_id && !t.transfer_by && <span className="tk-tag dg">Confiée par la direction</span>}
             {t.source === 'manuelle' && <span className="tk-tag">Ajoutée par moi</span>}
             {late && <span className="tk-tag late">En retard · {shortDate(t.due && t.due < today ? t.due : t.day)}</span>}
             {t.status !== 'a_faire' && t.status !== 'fait' && <span className={`tk-tag ${t.status}`}>{STATUS[t.status]}</span>}
@@ -62,6 +64,7 @@ export default function TaskRow({ t, late = false, today }: { t: Task; late?: bo
           )}
         </details>
       </div>
+      {!done && !t.ticket_id && <TransferButton id={t.id} title={t.title} />}
     </li>
   )
 }

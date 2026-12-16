@@ -450,3 +450,23 @@ export async function toggleStep(id: string, done: boolean): Promise<{ ok: boole
   revalidatePath('/equipe')
   return { ok: true }
 }
+
+/** Membres à qui l'on peut transférer une tâche. */
+export async function teamMembers(): Promise<{ user_id: string; name: string; postes: string[] }[]> {
+  const { db } = await need('taches')
+  const { data } = await db.rpc('task_team_list')
+  return (data ?? []) as { user_id: string; name: string; postes: string[] }[]
+}
+
+/** Transfère une tâche non terminée à un autre membre. */
+export async function transferTask(f: FormData): Promise<{ ok: boolean; message: string }> {
+  const { db } = await need('taches')
+  const to = str(f, 'to')
+  if (!/^[0-9a-f-]{36}$/i.test(to)) return { ok: false, message: 'Choisissez un membre.' }
+  const { data, error } = await db.rpc('task_transfer', { p_id: str(f, 'id'), p_to: to, p_note: str(f, 'note') })
+  const msg: Record<string, string> = { fait: 'Une tâche terminée ne se transfère pas.', ticket: 'Une tâche liée à un ticket se réassigne depuis la fiche du ticket.', membre: 'Ce membre ne peut pas recevoir la tâche.' }
+  if (error) return { ok: false, message: "Le transfert n'a pas pu être fait." }
+  if (data !== 'ok') return { ok: false, message: msg[String(data)] ?? 'Transfert impossible.' }
+  revalidatePath('/equipe'); revalidatePath('/admin/taches', 'layout')
+  return { ok: true, message: 'Tâche transférée.' }
+}

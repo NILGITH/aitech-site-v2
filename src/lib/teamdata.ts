@@ -20,8 +20,8 @@ export async function loadTeamDay(db: SupabaseClient, day: string) {
   const wk = new Date(new Date(`${day}T12:00:00Z`).getTime() - 6 * 86400000).toISOString().slice(0, 10)
   const [{ data: phases }, { data: tasks }, { data: late }, { data: reports }, { data: metrics }, { data: relances }, { data: weekReports }] = await Promise.all([
     db.from('task_phases').select('*').order('phase'),
-    db.from('task_instances').select('*').eq('day', day),
-    db.from('task_instances').select('*').lt('day', day).gte('day', from).neq('status', 'fait').eq('optional', false).or('freq.is.null,freq.neq.quotidien'),
+    db.from('task_instances').select('*').is('transferred_to', null).eq('day', day),
+    db.from('task_instances').select('*').is('transferred_to', null).lt('day', day).gte('day', from).neq('status', 'fait').eq('optional', false).or('freq.is.null,freq.neq.quotidien'),
     db.from('task_reports').select('*').eq('day', day),
     db.from('task_metrics').select('*').order('position'),
     db.from('task_relances').select('user_id, kind, sent_at').eq('day', day).order('sent_at', { ascending: false }),

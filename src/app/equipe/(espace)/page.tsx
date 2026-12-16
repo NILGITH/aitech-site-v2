@@ -31,11 +31,11 @@ export default async function Space({ searchParams }: { searchParams: Promise<{ 
     postes.length ? db.from('task_indicators').select('*').in('poste', postes).order('position') : Promise.resolve({ data: [] }),
     db.from('task_rituals').select('*').order('position'),
     db.from('task_goals').select('*').order('position'),
-    db.from('task_instances').select('day, status, optional').eq('user_id', a.user_id).gte('day', from).lt('day', day),
+    db.from('task_instances').select('day, status, optional').is('transferred_to', null).eq('user_id', a.user_id).gte('day', from).lt('day', day),
     db.from('task_reports').select('*').eq('user_id', a.user_id).gte('day', from).lt('day', day).order('day', { ascending: false }),
   ])
   const horizon = addDays(day, 62)
-  const { data: ahead } = await db.from('task_instances').select('*').eq('user_id', a.user_id).gt('day', day).lte('day', horizon).order('day').order('time_slot', { nullsFirst: false }).order('created_at')
+  const { data: ahead } = await db.from('task_instances').select('*').is('transferred_to', null).eq('user_id', a.user_id).gt('day', day).lte('day', horizon).order('day').order('time_slot', { nullsFirst: false }).order('created_at')
   const { data: mailAcc } = await db.from('mail_accounts').select('email, host, provider, last_sync').maybeSingle()
   const byDay = new Map<string, Task[]>()
   for (const t of [...d.tasks, ...(await attachSteps(db, (ahead ?? []) as Task[]))]) byDay.set(t.day, [...(byDay.get(t.day) ?? []), t])
