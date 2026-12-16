@@ -20,7 +20,9 @@ export const isPoste = (p: unknown): p is Poste => typeof p === 'string' && p in
 export const STATUS = { a_faire: 'À faire', en_cours: 'En cours', fait: 'Fait', bloque: 'Bloqué' } as const
 export type Status = keyof typeof STATUS
 
+export type Step = { id: string; task_id: string; position: number; label: string; done: boolean }
 export type Task = {
+  steps?: Step[]
   id: string; user_id: string; day: string; template_id: string | null; source: 'modele' | 'manuelle' | 'dg'
   freq: string | null; time_slot: string | null; title: string; detail: string | null; deliverable: string | null; tool: string | null
   optional: boolean; priority?: string | null; ticket_id?: string | null; status: Status; due: string | null; proof: string | null; comment: string | null; done_at: string | null

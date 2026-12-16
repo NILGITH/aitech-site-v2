@@ -61,6 +61,7 @@ const GROUPS: Group[] = [
   ] },
   { title: 'Réglages des tâches', color: '#F28B82', items: [
     { href: '/admin/contenus/task_templates', label: 'Modèles de tâches', perm: 'taches_equipe' },
+    { href: '/admin/taches/sous-taches', label: 'Sous-tâches (IA)', perm: 'taches_equipe' },
     { href: '/admin/contenus/task_metrics', label: 'Chiffres du rapport du soir', perm: 'taches_equipe' },
     { href: '/admin/contenus/task_phase_priorities', label: 'Priorités par phase', perm: 'taches_equipe' },
     { href: '/admin/contenus/task_indicators', label: 'Indicateurs personnels', perm: 'taches_equipe' },

@@ -440,3 +440,13 @@ export async function deleteConversation(id: string): Promise<void> {
   await db.from('ai_conversations').delete().eq('id', id)
   revalidatePath('/equipe/assistant')
 }
+
+/** Coche ou décoche une sous-tâche. */
+export async function toggleStep(id: string, done: boolean): Promise<{ ok: boolean }> {
+  const { db } = await need('taches')
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false }
+  const { error } = await db.from('task_steps').update({ done, done_at: done ? new Date().toISOString() : null }).eq('id', id)
+  if (error) return { ok: false }
+  revalidatePath('/equipe')
+  return { ok: true }
+}

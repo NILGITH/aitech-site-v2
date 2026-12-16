@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { getAccess } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
-import { loadMyDay } from '@/lib/taskdata'
+import { attachSteps, loadMyDay } from '@/lib/taskdata'
 import { addDays, clock, dayScore, fmtNum, isPoste, isoDow, level, longDate, LEVEL_LABEL, metricPct, metricTarget, POSTES, postesLabel, relanceDay, shortDate, today, type Report, type Task } from '@/lib/tasks'
 import TaskRow from '@/components/TaskRow'
 import Trend, { type TrendPoint } from '@/components/Trend'
@@ -38,7 +38,7 @@ export default async function Space({ searchParams }: { searchParams: Promise<{ 
   const { data: ahead } = await db.from('task_instances').select('*').eq('user_id', a.user_id).gt('day', day).lte('day', horizon).order('day').order('time_slot', { nullsFirst: false }).order('created_at')
   const { data: mailAcc } = await db.from('mail_accounts').select('email, host, provider, last_sync').maybeSingle()
   const byDay = new Map<string, Task[]>()
-  for (const t of [...d.tasks, ...((ahead ?? []) as Task[])]) byDay.set(t.day, [...(byDay.get(t.day) ?? []), t])
+  for (const t of [...d.tasks, ...(await attachSteps(db, (ahead ?? []) as Task[]))]) byDay.set(t.day, [...(byDay.get(t.day) ?? []), t])
   const agDays = Array.from(byDay, ([date, ts]) => ({ date, count: ts.length, done: ts.filter((t) => t.status === 'fait').length })).sort((x, y) => x.date.localeCompare(y.date))
   const panels: Record<string, React.ReactNode> = {}
   for (const [date, ts] of byDay) panels[date] = <ul className="tk-list">{ts.map((t) => <TaskRow key={t.id} t={t} today={day} />)}</ul>

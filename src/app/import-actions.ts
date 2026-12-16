@@ -36,21 +36,25 @@ export async function importMyTasks(rows: Row[], source: 'import' | 'mail' = 'im
   const { a, db } = await ctx()
   let list = rows.filter((r) => r.title?.trim()).slice(0, 300)
   if (!list.length) return { ok: false, message: 'Aucune tâche à ajouter.' }
+  // Un même e-mail peut donner plusieurs tâches : la clé d'unicité combine l'e-mail et le titre de la tâche.
+  const keyOf = (r: Row) => `mail:${a.user_id}:${r.ref}:${createHash('md5').update(r.title.trim().toLowerCase()).digest('hex').slice(0, 8)}`
   if (source === 'mail') {
-    const keys = list.map((r) => `mail:${a.user_id}:${r.ref}`)
+    const keys = list.flatMap((r) => [keyOf(r), `mail:${a.user_id}:${r.ref}`])
     const { data: ex } = await db.from('task_instances').select('ref_key').in('ref_key', keys)
     const have = new Set((ex ?? []).map((x) => x.ref_key))
-    list = list.filter((r) => !have.has(`mail:${a.user_id}:${r.ref}`))
+    list = list.filter((r) => !have.has(keyOf(r)) && !have.has(`mail:${a.user_id}:${r.ref}`))
+    const seen = new Set<string>()
+    list = list.filter((r) => (seen.has(keyOf(r)) ? false : (seen.add(keyOf(r)), true)))
     if (!list.length) return { ok: false, message: 'Ces e-mails ont déjà été transformés en tâches.' }
   }
   const iso = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
   const recs = list.map((r) => ({
     user_id: a.user_id, day: workday([iso(r.starts), iso(r.due)].find((x) => x && x > today()) || today()), source: 'manuelle', freq: 'ponctuelle',
     title: r.title.trim().slice(0, 200), detail: (r.detail ?? '').slice(0, 1000) || null, due: iso(r.due) || iso(r.starts) || null, created_by: a.user_id,
-    ...(source === 'mail' ? { ref_type: 'mail', ref_key: `mail:${a.user_id}:${r.ref}` } : {}),
+    ...(source === 'mail' ? { ref_type: 'mail', ref_key: keyOf(r) } : {}),
   }))
   const { error } = await db.from('task_instances').insert(recs)
-  if (error) return { ok: false, message: "Les tâches n'ont pas pu être ajoutées. Vérifiez les dates et réessayez." }
+  if (error) return { ok: false, message: error.code === '23505' ? 'Certaines de ces tâches existent déjà dans votre agenda.' : "Les tâches n'ont pas pu être ajoutées. Réessayez dans un instant." }
   revalidatePath('/equipe')
   return { ok: true, message: `${recs.length} tâche(s) ajoutée(s) à votre journée.` }
 }
@@ -75,6 +79,66 @@ export async function aiDetailTask(_: FormState, f: FormData): Promise<FormState
   if (error) return { ok: false, message: "Les actions n'ont pas pu être enregistrées (la migration 0034 doit être appliquée)." }
   revalidatePath('/equipe')
   return { ok: true, message: 'Actions ajoutées au détail de la tâche.' }
+}
+
+const STEPS_SYSTEM = "Tu aides l'équipe d'AITECH Côte d'Ivoire (conseil informatique : cybersécurité, réseaux, développement web et mobile, sauvegarde, paiements). Tu réponds uniquement par un tableau JSON de chaînes, sans texte autour."
+async function proposeSteps(title: string, detail: string | null, deliverable: string | null): Promise<{ ok: true; steps: string[]; provider?: string } | { ok: false; message: string }> {
+  const r = await aiComplete({
+    system: STEPS_SYSTEM,
+    messages: [{ role: 'user', content: `Découpe cette tâche en 3 à 7 sous-tâches concrètes, à cocher une par une, dans l'ordre. Chaque sous-tâche commence par un verbe d'action et fait moins de 120 caractères. N'invente ni chiffres ni noms.\nTâche : ${title}\n${detail ? `Détail : ${detail.slice(0, 700)}\n` : ''}${deliverable ? `Livrable : ${deliverable}\n` : ''}Réponse : ["…","…"]` }],
+    maxTokens: 500,
+  })
+  if (!r.ok) return { ok: false, message: r.message }
+  const arr = parseJson<unknown[]>(r.text, 'array')
+  const steps = (arr ?? []).filter((x): x is string => typeof x === 'string').map((x) => x.replace(/^\s*(?:\d+[.)]|[-•*])\s*/, '').trim().slice(0, 280)).filter(Boolean).slice(0, 8)
+  if (steps.length < 2) return { ok: false, message: "L'IA n'a pas renvoyé de sous-tâches exploitables. Réessayez." }
+  return { ok: true, steps, provider: r.provider }
+}
+
+/** L'IA propose les sous-tâches d'une tâche ; elles s'ajoutent à cocher (et sont gardées dans le modèle pour les prochaines fois). */
+export async function aiStepsTask(_: FormState, f: FormData): Promise<FormState> {
+  const { db } = await ctx()
+  if (!(await aiConfigured()).length) return { ok: false, message: "Aucune IA n'est activée (Paramètres › Assistance IA)." }
+  const id = str(f, 'id')
+  const { data: t } = await db.from('task_instances').select('id, title, detail, deliverable, template_id').eq('id', id).maybeSingle()
+  if (!t) return { ok: false, message: 'Tâche introuvable.' }
+  const { count } = await db.from('task_steps').select('id', { count: 'exact', head: true }).eq('task_id', id)
+  if ((count ?? 0) > 0) return { ok: false, message: 'Cette tâche a déjà des sous-tâches.' }
+  const { data: allowed } = await db.rpc('ai_hit', { p_limit: 40 })
+  if (!allowed) return { ok: false, message: 'Limite de 40 demandes IA par jour atteinte.' }
+  const r = await proposeSteps(t.title, t.detail, t.deliverable)
+  if (!r.ok) return { ok: false, message: r.message }
+  const { error } = await db.from('task_steps').insert(r.steps.map((label, i) => ({ task_id: id, position: i + 1, label })))
+  if (error) return { ok: false, message: "Les sous-tâches n'ont pas pu être enregistrées (la migration 0045 doit être appliquée)." }
+  if (t.template_id) await db.from('task_templates').update({ steps: r.steps }).eq('id', t.template_id).eq('steps', '{}')
+  revalidatePath('/equipe')
+  return { ok: true, message: `${r.steps.length} sous-tâches ajoutées.` }
+}
+
+/** Direction : l'IA remplit les sous-tâches des modèles de tâches qui n'en ont pas (par lots, pour rester rapide). */
+export async function aiStepsTemplates(f: FormData) {
+  const a = await getAccess()
+  if (!a || !(a.permissions.includes('*') || a.permissions.includes('taches_equipe'))) redirect('/admin')
+  const db = await sessionClient()
+  if (!db) redirect('/admin')
+  const to = '/admin/taches/sous-taches'
+  const one = str(f, 'id')
+  if (!(await aiConfigured()).length) redirect(`${to}?err=${encodeURIComponent("Aucune IA n'est activée (Paramètres › Assistance IA).")}`)
+  let q = db.from('task_templates').select('id, title, detail, deliverable').eq('active', true)
+  q = one ? q.eq('id', one) : q.eq('steps', '{}')
+  const { data: list } = await q.order('position').limit(one ? 1 : 10)
+  let n = 0, last = ''
+  for (const t of list ?? []) {
+    const { data: allowed } = await db.rpc('ai_hit', { p_limit: 40 })
+    if (!allowed) { last = 'Limite de 40 demandes IA par jour atteinte.'; break }
+    const r = await proposeSteps(t.title, t.detail, t.deliverable)
+    if (!r.ok) { last = r.message; break }
+    const { error } = await db.from('task_templates').update({ steps: r.steps }).eq('id', t.id)
+    if (error) { last = "Enregistrement impossible (la migration 0045 doit être appliquée)."; break }
+    n++
+  }
+  revalidatePath(to)
+  redirect(n ? `${to}?ok=${encodeURIComponent(`${n} modèle(s) complété(s) par l'IA.${last ? ` ${last}` : ''}`)}` : `${to}?err=${encodeURIComponent(last || 'Rien à compléter.')}`)
 }
 
 // ---------- Boîte e-mail (IMAP)
