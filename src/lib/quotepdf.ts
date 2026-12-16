@@ -3,13 +3,17 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import { BLUE, clean, GOLD, image, NAVY, wrap } from '@/lib/letterpdf'
+import { offerPdf } from '@/lib/offerpdf'
 import { discountLabel, inWords, lineTotal, money, totals, type Quote } from '@/lib/quotes'
 
 const dateFr = (d: string) => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
-const TXT = rgb(0.15, 0.16, 0.18)
+const TXT = rgb(0.15, 0.16, 0.18), LINEC = rgb(0.8, 0.84, 0.9)
 
 /** Facture proforma (ou devis de matériel) en PDF, aux couleurs d'AITECH : tableau, remises par ligne, totaux, conditions, signatures. */
 export async function quotePdf(q: Quote, stampUrl: string | null, signerName = 'Petronil DAGA'): Promise<Uint8Array> {
+  // Offres techniques et financières (projet, service, formation) : mise en page propre, comme l'aperçu.
+  const model = q.model ?? (q.kind === 'proforma' ? 'proforma' : 'projet')
+  if (model === 'projet' || model === 'service' || model === 'formation') return offerPdf(q, stampUrl, signerName)
   const doc = await PDFDocument.create()
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
@@ -20,7 +24,7 @@ export async function quotePdf(q: Quote, stampUrl: string | null, signerName = '
   const t = totals(q.items, q.tva_rate)
   const hasDisc = t.discount > 0
   const hasSpec = q.items.some((i) => (i.spec ?? '').trim())
-  const mat = q.model === 'materiel'
+  const mat = model === 'materiel'
 
   const footer = (pg: PDFPage) => {
     const lines = ['N° CC : 1803163U  |  N° RCCM : CI-ABJ-2018-A-01659  |  IB : BOA CI 032 01011 005609240019 84', '(00225) 27 22 54 00 53 / 07 48 96 02 31  -  infos@aitech-ci.com', 'Cocody Cité des Arts, en face de Fin’elle  -  www.aitech-ci.com']
@@ -76,6 +80,29 @@ export async function quotePdf(q: Quote, stampUrl: string | null, signerName = '
     y -= 20
   }
   const newPage = () => { page = doc.addPage([W, H]); footer(page); page.drawText(clean(`AITECH CÔTE D’IVOIRE  -  ${q.number}`), { x: M, y: H - 34, size: 7.5, font: bold, color: BLUE }); page.drawLine({ start: { x: M, y: H - 40 }, end: { x: W - M, y: H - 40 }, thickness: 0.6, color: BLUE }); y = H - 62 }
+  if (mat && q.items.some((i) => i.sheet)) {
+    const h4 = (txt: string) => { if (y - 40 < BOTTOM) newPage(); page.drawText(clean(txt), { x: M, y, size: 13, font: bold, color: NAVY }); y -= 8; page.drawLine({ start: { x: M, y }, end: { x: M + 36, y }, thickness: 1.6, color: GOLD }); y -= 14 }
+    h4('Fiches techniques')
+    for (const i of q.items.filter((x) => x.sheet)) {
+      if (y - 50 < BOTTOM) newPage()
+      page.drawText(clean(`${i.designation}${Number(i.qty) > 1 ? ` (x${Number(i.qty)})` : ''}`), { x: M, y, size: 10.5, font: bold, color: BLUE }); y -= 8
+      const kw = 150
+      for (const raw of i.sheet!.split('\n').map((l) => l.trim()).filter(Boolean)) {
+        const m = /^[-•]?\s*([^:]{1,60}?)\s*:\s*(.+)$/.exec(raw)
+        const kl = m ? wrap(m[1], bold, 9, kw - 12) : [], vl = wrap(m ? m[2] : raw.replace(/^[-•]\s*/, ''), font, 9, m ? CW - kw - 12 : CW - 12)
+        const rh = Math.max(kl.length, vl.length) * 11.5 + 6
+        if (y - rh < BOTTOM) newPage()
+        if (m) page.drawRectangle({ x: M, y: y - rh, width: kw, height: rh, color: rgb(0.918, 0.949, 0.98) })
+        page.drawRectangle({ x: M, y: y - rh, width: CW, height: rh, borderColor: LINEC, borderWidth: 0.4 })
+        kl.forEach((l, r) => page.drawText(l.t, { x: M + 6, y: y - 12 - r * 11.5, size: 9, font: bold, color: NAVY }))
+        vl.forEach((l, r) => page.drawText(l.t, { x: (m ? M + kw : M) + 6, y: y - 12 - r * 11.5, size: 9, font, color: TXT }))
+        y -= rh
+      }
+      y -= 12
+    }
+    y -= 8
+    h4('Offre financière')
+  }
   header()
   for (const [k, i] of q.items.entries()) {
     const dl = wrap(i.designation, font, size, cDes - 2 * pad), sl = hasSpec ? wrap(i.spec ?? '', font, size, cSpec - 2 * pad) : []
