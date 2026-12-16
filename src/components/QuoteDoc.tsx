@@ -1,4 +1,4 @@
-import { ACCEPTANCE, COVER_LABEL, DEFAULT_TITLE, inWords, lineTotal, money, totals, type Quote } from '@/lib/quotes'
+import { ACCEPTANCE, COVER_LABEL, DEFAULT_TITLE, discountLabel, inWords, lineDiscount, lineTotal, money, totals, type Quote } from '@/lib/quotes'
 
 const dateFr = (d: string) => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
 
@@ -35,6 +35,8 @@ export default function QuoteDoc({ q, stamp }: { q: Quote; stamp?: string | null
   const model = q.model ?? (q.kind === 'proforma' ? 'proforma' : 'projet')
   if (model === 'proforma' || model === 'materiel') {
     const mat = model === 'materiel'
+    const hasDisc = t.discount > 0
+    const span = (mat ? 3 : 4) + (hasDisc ? 1 : 0)
     return (
       <article className="qd">
         <section className="qd-page">
@@ -53,19 +55,23 @@ export default function QuoteDoc({ q, stamp }: { q: Quote; stamp?: string | null
             </div>
           )}
           <table className="qd-table">
-            <thead><tr><th style={{ width: 52 }}>QTÉ</th><th style={{ width: mat ? 'auto' : '24%' }}>Désignation</th>{!mat && <th>Spécification</th>}<th style={{ width: 96 }}>Prix U. FCFA</th><th style={{ width: 110 }}>Prix total FCFA</th></tr></thead>
+            <thead><tr><th style={{ width: 52 }}>QTÉ</th><th style={{ width: mat ? 'auto' : '24%' }}>Désignation</th>{!mat && <th>Spécification</th>}<th style={{ width: 96 }}>Prix U. FCFA</th>{hasDisc && <th style={{ width: 84 }}>Remise</th>}<th style={{ width: 110 }}>Prix total FCFA</th></tr></thead>
             <tbody>
               {q.items.map((i, k) => (
                 <tr key={k}>
                   <td>{String(Number(i.qty)).padStart(2, '0')}</td><td>{i.designation}</td>{!mat && <td className="qd-pre">{i.spec}</td>}
-                  {i.offered ? <td colSpan={2} className="qd-c">Offerte</td> : <><td className="qd-r">{i.unit_price == null ? '' : money(i.unit_price)}</td><td className="qd-r">{money(lineTotal(i))}</td></>}
+                  {i.offered ? <td colSpan={hasDisc ? 3 : 2} className="qd-c">Offerte</td> : <><td className="qd-r">{i.unit_price == null ? '' : money(i.unit_price)}</td>{hasDisc && <td className="qd-r">{discountLabel(i) ? `− ${discountLabel(i)}` : ''}</td>}<td className="qd-r">{money(lineTotal(i))}</td></>}
                 </tr>
               ))}
-              {q.tva_rate > 0 && <>
-                <tr className="qd-sum"><td colSpan={mat ? 3 : 4}>Total HT</td><td className="qd-r">{money(t.ht)}</td></tr>
-                <tr className="qd-sum"><td colSpan={mat ? 3 : 4}>TVA {String(q.tva_rate).replace('.', ',')} %</td><td className="qd-r">{money(t.vat)}</td></tr>
+              {hasDisc && <>
+                <tr className="qd-sum"><td colSpan={span}>Total avant remises</td><td className="qd-r">{money(t.gross)}</td></tr>
+                <tr className="qd-sum"><td colSpan={span}>Remises accordées</td><td className="qd-r">− {money(t.discount)}</td></tr>
               </>}
-              <tr className="qd-total"><td colSpan={mat ? 3 : 4}>TOTAL{q.tva_rate > 0 ? ' TTC' : ''}</td><td className="qd-r">{money(t.ttc)}</td></tr>
+              {q.tva_rate > 0 && <>
+                <tr className="qd-sum"><td colSpan={span}>Total HT</td><td className="qd-r">{money(t.ht)}</td></tr>
+                <tr className="qd-sum"><td colSpan={span}>TVA {String(q.tva_rate).replace('.', ',')} %</td><td className="qd-r">{money(t.vat)}</td></tr>
+              </>}
+              <tr className="qd-total"><td colSpan={span}>TOTAL{q.tva_rate > 0 ? ' TTC' : ''}</td><td className="qd-r">{money(t.ttc)}</td></tr>
             </tbody>
           </table>
           <p className="qd-words"><i>Arrêtée {mat ? 'le présent devis' : 'la présente facture proforma'} à la somme de : <b>{inWords(t.ttc)}</b></i></p>
@@ -118,7 +124,7 @@ export default function QuoteDoc({ q, stamp }: { q: Quote; stamp?: string | null
             {q.items.map((i, k) => (
               <tr key={k}>
                 <td><b>{i.designation}</b></td><td className="qd-pre">{i.spec}</td><td className="qd-c">{Number(i.qty)}</td>
-                <td className="qd-r">{i.offered ? 'Offerte' : i.unit_price == null ? 'Sur devis' : money(lineTotal(i))}</td><td>{i.period || '—'}</td>
+                <td className="qd-r">{i.offered ? 'Offerte' : i.unit_price == null ? 'Sur devis' : money(lineTotal(i))}{lineDiscount(i) > 0 && <small style={{ display: 'block' }}>remise {discountLabel(i)} incluse</small>}</td><td>{i.period || '—'}</td>
               </tr>
             ))}
           </tbody>

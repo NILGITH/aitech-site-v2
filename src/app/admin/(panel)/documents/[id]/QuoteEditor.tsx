@@ -1,19 +1,19 @@
 'use client'
 import { useActionState, useState } from 'react'
 import { saveAndSend, saveQuote } from '@/app/devis-actions'
-import { DEFAULT_TITLE, inWords, lineTotal, MODEL_HINT, MODEL_LABEL, money, PERIODS, totals, type QItem, type Quote, type Section } from '@/lib/quotes'
+import { DEFAULT_TITLE, inWords, lineDiscount, lineGross, lineTotal, MODEL_HINT, MODEL_LABEL, money, PERIODS, totals, type QItem, type Quote, type Section } from '@/lib/quotes'
 
-type Row = { sheet: string; qty: string; designation: string; spec: string; unit_price: string; offered: boolean; period: string }
+type Row = { sheet: string; qty: string; designation: string; spec: string; unit_price: string; offered: boolean; period: string; discount_type: '' | 'pct' | 'amount'; discount_value: string }
 const init = { ok: false, message: '' } as { ok: boolean; message: string; link?: string }
 
-export default function QuoteEditor({ quote, locked }: { quote: Quote; locked: boolean }) {
-  const [rows, setRows] = useState<Row[]>(quote.items.map((i) => ({ sheet: i.sheet ?? '', qty: String(i.qty), designation: i.designation, spec: i.spec ?? '', unit_price: i.unit_price == null ? '' : String(i.unit_price), offered: i.offered, period: i.period ?? 'Unique' })))
+export default function QuoteEditor({ quote, locked, members = [] }: { quote: Quote; locked: boolean; members?: { name: string; email: string }[] }) {
+  const [rows, setRows] = useState<Row[]>(quote.items.map((i) => ({ sheet: i.sheet ?? '', qty: String(i.qty), designation: i.designation, spec: i.spec ?? '', unit_price: i.unit_price == null ? '' : String(i.unit_price), offered: i.offered, period: i.period ?? 'Unique', discount_type: i.discount_type ?? '', discount_value: i.discount_value ? String(i.discount_value) : '' })))
   const [sections, setSections] = useState<Section[]>(quote.sections)
   const [tva, setTva] = useState(String(quote.tva_rate))
   const [save, saveAction, saving] = useActionState(saveQuote, init)
   const [send, sendAction, sending] = useActionState(saveAndSend, init)
   const set = (i: number, patch: Partial<Row>) => setRows((r) => r.map((x, k) => (k === i ? { ...x, ...patch } : x)))
-  const asItems: QItem[] = rows.map((r) => ({ qty: Number(r.qty.replace(',', '.')) || 0, designation: r.designation, spec: r.spec, unit_price: r.unit_price === '' ? null : Number(r.unit_price.replace(/\s/g, '').replace(',', '.')) || 0, offered: r.offered, period: r.period }))
+  const asItems: QItem[] = rows.map((r) => ({ qty: Number(r.qty.replace(',', '.')) || 0, designation: r.designation, spec: r.spec, unit_price: r.unit_price === '' ? null : Number(r.unit_price.replace(/\s/g, '').replace(',', '.')) || 0, offered: r.offered, period: r.period, discount_type: r.discount_type || null, discount_value: Number(r.discount_value.replace(/\s/g, '').replace(',', '.')) || 0 }))
   const t = totals(asItems, Number(tva) || 0)
   const msg: { ok: boolean; message: string; link?: string } = send.message ? send : save
   const [model, setModel] = useState(quote.model ?? (quote.kind === 'devis' ? 'projet' : 'proforma'))
@@ -73,7 +73,7 @@ export default function QuoteEditor({ quote, locked }: { quote: Quote; locked: b
           <h2 className="h3">{isDevis ? 'Offre financière' : 'Lignes de la proforma'}</h2>
           <div className="scroll">
             <table className="qe-lines">
-              <thead><tr><th style={{ width: 62 }}>Qté</th><th>Désignation</th>{!mat && <th>{isDevis ? 'Description' : 'Spécification'}</th>}<th style={{ width: 130 }}>Prix unitaire</th><th style={{ width: 80 }}>Offerte</th>{offer && <th style={{ width: 120 }}>Périodicité</th>}<th style={{ width: 120 }}>Total</th><th style={{ width: 40 }}><span className="sr-only">Retirer</span></th></tr></thead>
+              <thead><tr><th style={{ width: 62 }}>Qté</th><th>Désignation</th>{!mat && <th>{isDevis ? 'Description' : 'Spécification'}</th>}<th style={{ width: 130 }}>Prix unitaire</th><th style={{ width: 80 }}>Offerte</th><th style={{ width: 190 }}>Remise (facultative)</th>{offer && <th style={{ width: 120 }}>Périodicité</th>}<th style={{ width: 120 }}>Total</th><th style={{ width: 40 }}><span className="sr-only">Retirer</span></th></tr></thead>
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={i}>
@@ -82,8 +82,16 @@ export default function QuoteEditor({ quote, locked }: { quote: Quote; locked: b
                     {!mat && <td><textarea rows={2} aria-label={`Description ligne ${i + 1}`} value={r.spec} onChange={(e) => set(i, { spec: e.target.value })} /></td>}
                     <td><input inputMode="numeric" aria-label={`Prix unitaire ligne ${i + 1}`} value={r.unit_price} disabled={r.offered} placeholder={r.offered ? 'Offerte' : '0'} onChange={(e) => set(i, { unit_price: e.target.value })} /></td>
                     <td style={{ textAlign: 'center' }}><input type="checkbox" aria-label={`Ligne ${i + 1} offerte`} checked={r.offered} onChange={(e) => set(i, { offered: e.target.checked })} /></td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        <select aria-label={`Type de remise ligne ${i + 1}`} value={r.discount_type} disabled={r.offered} onChange={(e) => set(i, { discount_type: e.target.value as Row['discount_type'], discount_value: e.target.value ? r.discount_value : '' })} style={{ width: 84 }}>
+                          <option value="">Aucune</option><option value="pct">en %</option><option value="amount">en FCFA</option>
+                        </select>
+                        <input inputMode="decimal" aria-label={`Valeur de la remise ligne ${i + 1}`} value={r.discount_value} disabled={!r.discount_type || r.offered} placeholder={r.discount_type === 'pct' ? '10' : r.discount_type === 'amount' ? '5000' : ''} onChange={(e) => set(i, { discount_value: e.target.value })} style={{ width: 90 }} />
+                      </div>
+                    </td>
                     {offer && <td><select aria-label={`Périodicité ligne ${i + 1}`} value={r.period} onChange={(e) => set(i, { period: e.target.value })}>{PERIODS.map((p) => <option key={p}>{p}</option>)}</select></td>}
-                    <td className="qe-num">{money(lineTotal(asItems[i]))}</td>
+                    <td className="qe-num">{lineDiscount(asItems[i]) > 0 && <small style={{ display: 'block', textDecoration: 'line-through', opacity: .6 }}>{money(lineGross(asItems[i]))}</small>}{money(lineTotal(asItems[i]))}</td>
                     <td><button type="button" className="qe-x" aria-label={`Retirer la ligne ${i + 1}`} onClick={() => setRows((x) => (x.length > 1 ? x.filter((_, k) => k !== i) : x))}>×</button></td>
                   </tr>
                 ))}
@@ -99,10 +107,11 @@ export default function QuoteEditor({ quote, locked }: { quote: Quote; locked: b
               ))}
             </div>
           )}
-          <button type="button" className="btn small" style={{ alignSelf: 'flex-start' }} onClick={() => setRows((x) => [...x, { sheet: '', qty: '1', designation: '', spec: '', unit_price: '', offered: false, period: 'Unique' }])}>Ajouter une ligne</button>
+          <button type="button" className="btn small" style={{ alignSelf: 'flex-start' }} onClick={() => setRows((x) => [...x, { sheet: '', qty: '1', designation: '', spec: '', unit_price: '', offered: false, period: 'Unique', discount_type: '', discount_value: '' }])}>Ajouter une ligne</button>
           <div className="qe-tot">
             <div className="field" style={{ maxWidth: 200 }}><label htmlFor="e-tva">TVA</label><select id="e-tva" name="tva_rate" value={tva} onChange={(e) => setTva(e.target.value)}><option value="0">Sans TVA</option><option value="18">TVA 18 %</option></select></div>
             <div className="qe-sum">
+              {t.discount > 0 && <><span>Total avant remises : <b>{money(t.gross)} FCFA</b></span><span>Remises : <b>− {money(t.discount)} FCFA</b></span></>}
               {Number(tva) > 0 && <><span>Total HT : <b>{money(t.ht)} FCFA</b></span><span>TVA : <b>{money(t.vat)} FCFA</b></span></>}
               <span className="big">Total{Number(tva) > 0 ? ' TTC' : ''} : <b>{money(t.ttc)} FCFA</b></span>
               <small>{inWords(t.ttc)}</small>
@@ -124,6 +133,16 @@ export default function QuoteEditor({ quote, locked }: { quote: Quote; locked: b
         </div>
       </fieldset>
 
+      {!locked && (
+        <div className="a-card qe-card">
+          <h2 className="h3">Envoi : membres en copie</h2>
+          <p className="muted">Ils reçoivent le même e-mail que le client{quote.kind === 'proforma' ? ', avec la proforma en PDF' : ''}. Cochez les membres à mettre en copie.</p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 18px' }}>
+            {members.map((m) => <label key={m.email} style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" name="cc" value={m.email} style={{ width: 'auto', minHeight: 0 }} />{m.name}</label>)}
+          </div>
+          <div className="field"><label htmlFor="e-cc">Autres adresses en copie (séparées par une virgule)</label><input id="e-cc" name="cc_extra" placeholder="ex. comptabilite@entreprise.com" /></div>
+        </div>
+      )}
       {msg.message && <p role="status" className={msg.ok ? 'notice' : 'notice err'}>{msg.message}{msg.link && <> <a href={msg.link} target="_blank" rel="noreferrer">{msg.link}</a></>}</p>}
       {!locked && (
         <div className="qe-actions">

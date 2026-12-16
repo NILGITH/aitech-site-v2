@@ -7,13 +7,13 @@ export type LetterData = { number: string; client_name: string; recipient_name: 
 export type Signer = { name: string; title: string; signatureUrl: string; stampUrl: string | null }
 
 // Charte AITECH (identique aux devis) : bleu nuit, bleu, or.
-const NAVY = rgb(0x12 / 255, 0x31 / 255, 0x5a / 255)
-const BLUE = rgb(0x1f / 255, 0x78 / 255, 0xb4 / 255)
-const GOLD = rgb(0xd4 / 255, 0xa2 / 255, 0x3a / 255)
+export const NAVY = rgb(0x12 / 255, 0x31 / 255, 0x5a / 255)
+export const BLUE = rgb(0x1f / 255, 0x78 / 255, 0xb4 / 255)
+export const GOLD = rgb(0xd4 / 255, 0xa2 / 255, 0x3a / 255)
 // Helvetica (WinAnsi) ne sait pas écrire certains espaces ni puces : on les remplace.
-const clean = (s: string) => s.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').replace(/[   ]/g, ' ').replace(/[•●]/g, '-').replace(/[^\x0A\x20-\x7E -ÿ‘’“”–—…€Œœ]/g, '')
+export const clean = (s: string) => s.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').replace(/[   ]/g, ' ').replace(/[•●]/g, '-').replace(/[^\x0A\x20-\x7E -ÿ‘’“”–—…€Œœ]/g, '')
 
-async function image(doc: PDFDocument, url: string | null): Promise<PDFImage | null> {
+export async function image(doc: PDFDocument, url: string | null): Promise<PDFImage | null> {
   if (!url) return null
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(6000) })
@@ -25,8 +25,8 @@ async function image(doc: PDFDocument, url: string | null): Promise<PDFImage | n
   } catch { return null }
 }
 
-type Ln = { t: string; last: boolean }
-function wrap(text: string, font: PDFFont, size: number, width: number): Ln[] {
+export type Ln = { t: string; last: boolean }
+export function wrap(text: string, font: PDFFont, size: number, width: number): Ln[] {
   const out: Ln[] = []
   for (const para of clean(text).split('\n')) {
     if (!para.trim()) { out.push({ t: '', last: true }); continue }

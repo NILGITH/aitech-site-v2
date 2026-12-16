@@ -1,7 +1,7 @@
 export type QuoteKind = 'devis' | 'proforma'
 export type QuoteModel = 'materiel' | 'projet' | 'service' | 'formation' | 'proforma'
 export type QuoteStatus = 'brouillon' | 'envoye' | 'accepte' | 'refuse' | 'expire'
-export type QItem = { id?: string; position?: number; qty: number; designation: string; spec: string | null; unit_price: number | null; offered: boolean; period: string | null; sheet?: string | null }
+export type QItem = { id?: string; position?: number; qty: number; designation: string; spec: string | null; unit_price: number | null; offered: boolean; period: string | null; sheet?: string | null; discount_type?: 'pct' | 'amount' | null; discount_value?: number | null }
 export type Section = { title: string; body: string }
 export type Quote = {
   id: string; kind: QuoteKind; model: QuoteModel; doc_title?: string | null; number: string; status: QuoteStatus; request_id?: string | null; parent_id?: string | null; token?: string
@@ -35,11 +35,24 @@ export const KIND_LABEL: Record<QuoteKind, string> = { devis: 'Devis', proforma:
 export const STATUS_LABEL: Record<QuoteStatus, string> = { brouillon: 'Brouillon', envoye: 'Envoyé', accepte: 'Accepté', refuse: 'Refusé', expire: 'Expiré' }
 export const PERIODS = ['Unique', 'Mensuel', 'Trimestriel', 'Annuel']
 
-export const lineTotal = (i: Pick<QItem, 'qty' | 'unit_price' | 'offered'>) => (i.offered ? 0 : Math.round((Number(i.qty) || 0) * (Number(i.unit_price) || 0)))
+type Priced = Pick<QItem, 'qty' | 'unit_price' | 'offered'> & { discount_type?: 'pct' | 'amount' | null; discount_value?: number | null }
+/** Montant de la ligne avant remise. */
+export const lineGross = (i: Priced) => (i.offered ? 0 : Math.round((Number(i.qty) || 0) * (Number(i.unit_price) || 0)))
+/** Remise de la ligne : en pourcentage (plafonné à 100 %) ou en montant (plafonné au montant de la ligne). */
+export function lineDiscount(i: Priced) {
+  const g = lineGross(i), v = Number(i.discount_value) || 0
+  if (!g || !v || !i.discount_type) return 0
+  return Math.min(g, Math.round(i.discount_type === 'pct' ? (g * Math.min(100, v)) / 100 : v))
+}
+export const lineTotal = (i: Priced) => lineGross(i) - lineDiscount(i)
+/** Libellé de la remise d'une ligne : « 10 % » ou « 5 000 ». */
+export const discountLabel = (i: Priced) => (!lineDiscount(i) ? '' : i.discount_type === 'pct' ? `${String(Math.min(100, Number(i.discount_value))).replace('.', ',')} %` : money(lineDiscount(i)))
 export function totals(items: QItem[], tva: number) {
-  const ht = items.reduce((s, i) => s + lineTotal(i), 0)
+  const gross = items.reduce((s, i) => s + lineGross(i), 0)
+  const discount = items.reduce((s, i) => s + lineDiscount(i), 0)
+  const ht = gross - discount
   const vat = Math.round((ht * (tva || 0)) / 100)
-  return { ht, vat, ttc: ht + vat }
+  return { gross, discount, ht, vat, ttc: ht + vat }
 }
 export const money = (n: number) => new Intl.NumberFormat('fr-FR').format(Math.round(n)).replace(/[  ]/g, ' ')
 

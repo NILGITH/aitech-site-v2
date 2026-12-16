@@ -63,7 +63,7 @@ export async function invoiceFromQuote(f: FormData) {
   const qid = str(f, 'quote_id')
   const { data: ex } = await db.from('acc_invoices').select('id').eq('quote_id', qid).neq('status', 'annulee').limit(1).maybeSingle()
   if (ex) done(f, '/admin/compta', 'Une facture existe déjà pour ce document.')
-  const { data: q } = await db.from('quotes').select('*, items:quote_items(qty, unit_price, offered)').eq('id', qid).maybeSingle()
+  const { data: q } = await db.from('quotes').select('*, items:quote_items(qty, unit_price, offered, discount_type, discount_value)').eq('id', qid).maybeSingle()
   if (!q) done(f, '/admin/compta', 'Document introuvable.')
   const ttc = totals((q!.items as QItem[]).map((i) => ({ ...i, designation: '', spec: null, period: null })), Number(q!.tva_rate) || 0).ttc
   const due = new Date(); due.setDate(due.getDate() + 30)

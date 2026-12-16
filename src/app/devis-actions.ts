@@ -4,13 +4,21 @@ import { redirect } from 'next/navigation'
 import { sessionClient } from '@/lib/supabase'
 import { can, getAccess } from '@/lib/access'
 import { loadConfig, sendEmail, sendWhatsApp } from '@/lib/notify'
+import { quotePdf } from '@/lib/quotepdf'
+import { getSignature, getStamp } from '@/lib/stamp'
 import { SITE_URL } from '@/lib/site'
-import { guessModel, kindOf, sectionsFor, type QItem, type QuoteKind, type QuoteModel, type Section } from '@/lib/quotes'
+import { guessModel, kindOf, sectionsFor, type Quote, type QItem, type QuoteKind, type QuoteModel, type Section } from '@/lib/quotes'
 
 const MODELS: QuoteModel[] = ['materiel', 'projet', 'service', 'formation', 'proforma']
 import type { FormState } from '@/app/actions'
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
+/** Remise d'une ligne : type (pourcentage ou montant) et valeur positive ; sans valeur, pas de remise. */
+const disc = (i: { discount_type?: unknown; discount_value?: unknown }): { discount_type: 'pct' | 'amount' | null; discount_value: number } => {
+  const type = i.discount_type === 'pct' || i.discount_type === 'amount' ? i.discount_type : null
+  const v = Math.max(0, num(i.discount_value))
+  return type && v > 0 ? { discount_type: type, discount_value: type === 'pct' ? Math.min(100, v) : v } : { discount_type: null, discount_value: 0 }
+}
 const num = (v: unknown) => { const n = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0 }
 
 async function need() {
@@ -43,7 +51,7 @@ async function insertQuote(db: NonNullable<Awaited<ReturnType<typeof sessionClie
     const { data, error } = await db.from('quotes').insert({ ...row, kind, number }).select('id').single()
     if (error?.code === '23505') continue
     if (error || !data) return null
-    if (items.length) await db.from('quote_items').insert(items.map((i, k) => ({ quote_id: data.id, position: k, qty: i.qty ?? 1, designation: i.designation ?? '', spec: i.spec ?? null, unit_price: i.unit_price ?? null, offered: i.offered ?? false, period: i.period ?? null, sheet: i.sheet ?? null })))
+    if (items.length) await db.from('quote_items').insert(items.map((i, k) => ({ quote_id: data.id, position: k, qty: i.qty ?? 1, designation: i.designation ?? '', spec: i.spec ?? null, unit_price: i.unit_price ?? null, offered: i.offered ?? false, period: i.period ?? null, sheet: i.sheet ?? null, discount_type: i.discount_type ?? null, discount_value: i.discount_value ?? 0 })))
     return data.id as string
   }
   return null
@@ -105,7 +113,7 @@ export async function saveQuote(_: FormState, f: FormData): Promise<FormState> {
   let items: QItem[] = [], sections: Section[] = []
   try { items = JSON.parse(str(f, 'items') || '[]') } catch { return { ok: false, message: 'Les lignes du tableau sont illisibles, rechargez la page.' } }
   try { sections = JSON.parse(str(f, 'sections') || '[]') } catch { sections = [] }
-  items = items.slice(0, 80).map((i) => ({ qty: Math.max(0, num(i.qty)), designation: String(i.designation ?? '').trim().slice(0, 200), spec: String(i.spec ?? '').trim().slice(0, 1200) || null, unit_price: i.unit_price === null || String(i.unit_price ?? '') === '' ? null : Math.max(0, num(i.unit_price)), offered: Boolean(i.offered), period: String(i.period ?? '').slice(0, 30) || null, sheet: String(i.sheet ?? '').trim().slice(0, 3000) || null })).filter((i) => i.designation)
+  items = items.slice(0, 80).map((i) => ({ qty: Math.max(0, num(i.qty)), designation: String(i.designation ?? '').trim().slice(0, 200), spec: String(i.spec ?? '').trim().slice(0, 1200) || null, unit_price: i.unit_price === null || String(i.unit_price ?? '') === '' ? null : Math.max(0, num(i.unit_price)), offered: Boolean(i.offered), period: String(i.period ?? '').slice(0, 30) || null, sheet: String(i.sheet ?? '').trim().slice(0, 3000) || null, ...disc(i) })).filter((i) => i.designation)
   if (items.length === 0) return { ok: false, message: 'Ajoutez au moins une ligne avec une désignation.' }
   sections = sections.slice(0, 12).map((s) => ({ title: String(s.title ?? '').trim().slice(0, 120), body: String(s.body ?? '').trim().slice(0, 4000) })).filter((s) => s.title || s.body)
   const email = str(f, 'email')
@@ -138,7 +146,7 @@ export async function convertToProforma(f: FormData) {
   const pid = await insertQuote(db, 'proforma', {
     request_id: q.request_id, parent_id: q.id, model: 'proforma', created_by: a.user_id, client_type: q.client_type, client_name: q.client_name, contact_name: q.contact_name,
     email: q.email, phone: q.phone, subject: q.subject, sections: [], validity_days: 15, delivery: q.delivery, payment_terms: q.payment_terms, tva_rate: q.tva_rate,
-  }, items.map((i) => ({ qty: i.qty, designation: i.designation, spec: i.spec, unit_price: i.unit_price, offered: i.offered, period: null, sheet: i.sheet ?? null })))
+  }, items.map((i) => ({ qty: i.qty, designation: i.designation, spec: i.spec, unit_price: i.unit_price, offered: i.offered, period: null, sheet: i.sheet ?? null, discount_type: i.discount_type ?? null, discount_value: i.discount_value ?? 0 })))
   if (!pid) redirect(`/admin/documents/${id}?erreur=conversion`)
   await db.from('quotes').update({ status: q.status === 'brouillon' ? 'brouillon' : 'accepte', accepted_at: q.accepted_at ?? (q.status === 'brouillon' ? null : new Date().toISOString()), updated_at: new Date().toISOString() }).eq('id', id)
   revalidatePath('/admin/documents')
@@ -163,13 +171,26 @@ export async function sendQuote(_: FormState & { link?: string }, f: FormData): 
   const c = await loadConfig()
   let mail = false, wa = false
   const lines = [`Bonjour${first ? ` ${first}` : ''},`, q.kind === 'devis' ? `Suite à votre demande, vous trouverez ${q.model === 'materiel' ? 'notre devis avec les fiches techniques' : q.model === 'service' ? 'notre offre de service' : q.model === 'formation' ? 'notre offre de formation' : 'notre offre technique et financière'}${q.subject ? ` pour « ${q.subject} »` : ''}.` : `Veuillez trouver votre facture proforma${q.subject ? ` pour « ${q.subject} »` : ''}.`, `Référence : ${q.number}. Valable ${q.validity_days} jours.`, 'Vous pouvez la consulter, l’imprimer ou l’enregistrer en PDF depuis le lien ci-dessous, et nous donner votre bon pour accord en ligne.']
-  if (c && q.email) mail = await sendEmail(c, q.email, `AITECH · ${label} ${q.number}`, q.kind === 'devis' ? 'Votre devis AITECH' : 'Votre facture proforma AITECH', lines, 'quote_sent', { label: q.kind === 'devis' ? 'Consulter le devis' : 'Consulter la proforma', url: link })
+  // Membres en copie (cases cochées + adresses saisies) ; la proforma part aussi en PDF joint.
+  const cc = [...new Set([...f.getAll('cc').map(String), ...str(f, 'cc_extra').split(/[,;\s]+/)].filter((x) => /^\S+@\S+\.\S+$/.test(x) && x.toLowerCase() !== String(q.email ?? '').toLowerCase()))].slice(0, 12)
+  let attachments: { filename: string; content: string }[] | undefined
+  if (q.kind === 'proforma') {
+    try {
+      const { data: full } = await db.from('quotes').select('*, items:quote_items(*)').eq('id', id).maybeSingle()
+      if (full) {
+        const fq = { ...full, items: [...(full.items ?? [])].sort((x: { position: number }, y: { position: number }) => x.position - y.position) } as Quote
+        const [stamp, sig] = await Promise.all([getStamp(), getSignature()])
+        attachments = [{ filename: `${q.number.replace(/[^A-Za-z0-9._-]+/g, '_')}.pdf`, content: Buffer.from(await quotePdf(fq, stamp, sig.name)).toString('base64') }]
+      }
+    } catch { /* le lien reste envoyé même si le PDF n'a pas pu être joint */ }
+  }
+  if (c && q.email) mail = await sendEmail(c, q.email, `AITECH · ${label} ${q.number}`, q.kind === 'devis' ? 'Votre devis AITECH' : 'Votre facture proforma AITECH', lines, 'quote_sent', { label: q.kind === 'devis' ? 'Consulter le devis' : 'Consulter la proforma', url: link }, undefined, { cc, attachments })
   if (c && !mail && q.phone) wa = await sendWhatsApp(c, q.phone, first || 'bonjour', `Votre ${label} AITECH ${q.number} est disponible : ${link}`, 'quote_sent')
   const via = mail ? 'e-mail' : wa ? 'WhatsApp' : null
   if (via) await db.from('quotes').update({ status: 'envoye', sent_at: new Date().toISOString(), sent_via: via, updated_at: new Date().toISOString() }).eq('id', id)
   revalidatePath(`/admin/documents/${id}`); revalidatePath('/admin/documents')
   return via
-    ? { ok: true, message: `Envoyé à ${mail ? q.email : q.phone} par ${via}.`, link }
+    ? { ok: true, message: `Envoyé à ${mail ? q.email : q.phone} par ${via}${mail && cc.length ? `, en copie : ${cc.join(', ')}` : ''}${mail && attachments ? ', avec le PDF joint' : ''}.`, link }
     : { ok: false, message: `L’envoi n’a pas pu partir (canal désactivé ou adresse refusée). Vous pouvez transmettre ce lien vous-même :`, link }
 }
 

@@ -26,6 +26,8 @@ export default async function DocumentPage({ params, searchParams }: { params: P
     q.request_id ? db.from('quote_requests').select('status').eq('id', q.request_id).maybeSingle() : Promise.resolve({ data: null }),
     canInvoice ? db.from('acc_invoices').select('id, number').eq('quote_id', id).neq('status', 'annulee').limit(1).maybeSingle() : Promise.resolve({ data: null }),
   ])
+  const { data: mem } = await db.from('admins').select('full_name, email').eq('active', true).order('full_name')
+  const members = ((mem ?? []) as { full_name: string | null; email: string | null }[]).filter((m) => m.email).map((m) => ({ name: m.full_name || m.email!, email: m.email! }))
   const closed = req?.status === 'done' || req?.status === 'archived'
   const locked = closed || q.status !== 'brouillon'
   const link = `${SITE_URL}/document/${q.token}`
@@ -49,6 +51,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
       {closed && <p className="notice" role="status">La demande liée est « Traitée » : ce document n’est plus modifiable. Pour le modifier, repassez d’abord la demande en « En cours » dans « Demandes de devis ».</p>}
       <div className="qe-bar">
         <Link className="btn small" href={`/admin/apercu/${q.id}`} target="_blank">Aperçu, impression et PDF</Link>
+        {q.kind === 'proforma' && <a className="btn small dark" href={`/api/documents/${q.id}/pdf`} download>Télécharger le PDF</a>}
         {q.kind === 'devis' && !child && !closed && <form action={convertToProforma}><input type="hidden" name="id" value={q.id} /><button className="btn small dark" type="submit">Convertir en proforma</button></form>}
         {q.kind === 'devis' && child && <Link className="btn small dark" href={`/admin/documents/${child.id}`}>Ouvrir la proforma</Link>}
         {q.kind === 'proforma' && canInvoice && !invoice && <form action={invoiceFromQuote}><input type="hidden" name="quote_id" value={q.id} /><button className="btn small" type="submit">Convertir en facture</button></form>}
@@ -59,7 +62,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
         {q.status !== 'brouillon' && <a className="btn small ghost" href={link} target="_blank" rel="noreferrer">Voir la page du client</a>}
         {q.status === 'brouillon' && !closed && <form action={deleteQuote}><input type="hidden" name="id" value={q.id} /><ConfirmButton message="Supprimer définitivement ce brouillon ?" className="btn small ghost">Supprimer le brouillon</ConfirmButton></form>}
       </div>
-      <QuoteEditor key={`${q.id}-${q.status}-${q.updated_at ?? ''}`} quote={q} locked={locked} />
+      <QuoteEditor key={`${q.id}-${q.status}-${q.updated_at ?? ''}`} quote={q} locked={locked} members={members} />
     </div>
   )
 }
