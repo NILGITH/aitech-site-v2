@@ -1271,7 +1271,7 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
 .tk-transfer{position:relative}
 .tk-tr-btn{width:34px;height:34px;border-radius:10px;border:1px solid var(--a-line-2);background:#fff;color:#1d4f9b;font-size:18px;line-height:1;cursor:pointer}
 .tk-tr-btn:hover,.tk-tr-btn[aria-expanded="true"]{background:#EAF2FE;border-color:#318CF7}
-.tk-tr-pop{position:absolute;right:0;top:40px;z-index:20;width:min(300px,calc(100vw - 48px));display:grid;gap:8px;padding:12px;border-radius:14px;background:#fff;border:1px solid #D6E4F7;box-shadow:0 10px 30px rgba(20,40,80,.18)}
+.tk-tr-pop{position:fixed;z-index:60;width:min(300px,calc(100vw - 24px));max-height:calc(100vh - 16px);overflow:auto;display:grid;gap:8px;padding:12px;border-radius:14px;background:#fff;border:1px solid #D6E4F7;box-shadow:0 10px 30px rgba(20,40,80,.18)}
 .tk-tr-pop select,.tk-tr-pop input{width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--a-line-2);font:inherit}
 .tk-tr-act{display:flex;gap:10px;align-items:center}
 @media (max-width:600px){.tk-task{grid-template-columns:auto 1fr auto}}
