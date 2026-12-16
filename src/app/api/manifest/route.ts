@@ -12,6 +12,7 @@ export async function GET(req: Request) {
   ]
   let m: Record<string, unknown>
   if (app === 'bo') m = { id: '/admin', name: 'AITECH Backoffice', short_name: 'AITECH BO', start_url: '/admin', scope: '/admin', theme_color: '#0B2545', background_color: '#0B2545' }
+  else if (app === 'equipe') m = { id: '/equipe', name: 'AITECH Mon espace', short_name: 'Mon espace', start_url: '/equipe', scope: '/equipe', theme_color: '#0B2545', background_color: '#0B2545' }
   else {
     let name = 'Assistance AITECH', start = '/assistance', color = '#318CF7'
     if (/^[a-z0-9][a-z0-9-]{1,60}$/.test(app) && app !== 'assistance') {

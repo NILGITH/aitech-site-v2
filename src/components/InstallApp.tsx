@@ -14,7 +14,7 @@ if (typeof window !== 'undefined') {
 }
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 const KEY = 'pwa-later'
-const WEEK = 7 * 24 * 3600 * 1000
+const WEEK = 24 * 3600 * 1000 // « Plus tard » : la fenêtre revient le lendemain
 
 /** Petite fenêtre « Installer l'application » : le bouton ouvre la fenêtre d'installation du navigateur. */
 export default function InstallApp({ title = 'Installer l’application' }: { className?: string; title?: string }) {
