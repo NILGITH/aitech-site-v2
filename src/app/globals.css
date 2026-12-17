@@ -1297,3 +1297,10 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
 .chat-pending button{border:0;background:#12315A;color:#fff;width:20px;height:20px;border-radius:50%;cursor:pointer;line-height:1}
 .chat-attach{border:1px solid #1A62BC;background:#fff;color:#1A62BC;border-radius:999px;padding:6px 14px;font:600 13.5px inherit;cursor:pointer}
 .chat-attach:disabled{opacity:.55;cursor:default}
+/* Zone de saisie des tickets d'infogérance (distincte du chat de l'assistant IA) */
+.tk-form{display:flex;flex-direction:column;gap:10px;margin:14px 0 0;width:100%;max-width:none;padding:0;border:0;background:none;box-shadow:none}
+.tk-form textarea{display:block;width:100%;box-sizing:border-box;min-height:84px;padding:12px 14px;border:1.5px solid #C5CEDB;border-radius:14px;font:16px/1.5 inherit;resize:vertical;background:#fff;color:#1F2937}
+.tk-form textarea:focus{outline:3px solid #9CC9FF;outline-offset:1px;border-color:#1A62BC}
+.tk-form .chat-act{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-start}
+.tk-form .chat-act .chat-send{margin-left:auto}
+.tk-form .chat-act label{margin-right:0;flex-basis:100%}

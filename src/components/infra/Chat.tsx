@@ -82,7 +82,7 @@ export function Composer({ action, id, internalOption = false, placeholder = 'É
     if (pick.current) pick.current.value = ''
   }
   return (
-    <form action={run} ref={form} className="chat-form">
+    <form action={run} ref={form} className="tk-form">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="files" value={JSON.stringify(files)} />
       <textarea name="body" rows={2} required={files.length === 0} maxLength={3000} placeholder={placeholder} aria-label="Votre message"
