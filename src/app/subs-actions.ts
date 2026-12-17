@@ -26,7 +26,7 @@ async function need(perm = 'compta.abonnements.ecrire') {
 function fields(f: FormData) {
   const cat = str(f, 'category'), per = str(f, 'period'), cur = str(f, 'currency')
   return {
-    name: str(f, 'name').slice(0, 120), category: cat in CATS ? cat : 'autre', provider: str(f, 'provider').slice(0, 120) || null, reference: str(f, 'reference').slice(0, 120) || null,
+    name: str(f, 'name').slice(0, 120), category: cat in CATS ? cat : 'autre', provider: str(f, 'provider').slice(0, 120) || null, reference: str(f, 'reference').slice(0, 120) || null, client_name: str(f, 'client_name').slice(0, 160) || null,
     amount: Math.max(0, num(f, 'amount')), currency: ['FCFA', 'EUR', 'USD'].includes(cur) ? cur : 'FCFA', period: per in PERIODS ? per : 'annuel', next_due: date(f, 'next_due'),
     auto_renew: f.get('auto_renew') === 'on', payment_method: str(f, 'payment_method').slice(0, 80) || null, owner_id: str(f, 'owner_id') || null,
     notes: str(f, 'notes').slice(0, 1000) || null,
