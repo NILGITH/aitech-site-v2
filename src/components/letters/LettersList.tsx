@@ -6,19 +6,27 @@ import { createLetter } from '@/app/letters-actions'
 import { LETTER_KIND, LETTER_STATUS, type Letter } from '@/lib/letters'
 import { day } from '@/lib/adminList'
 
-export default async function LettersList({ base, searchParams }: { base: string; searchParams: Promise<{ erreur?: string }> }) {
+export default async function LettersList({ base, searchParams }: { base: string; searchParams: Promise<{ erreur?: string; vue?: string }> }) {
   const a = await getAccess()
   if (!a) redirect('/admin/login')
   if (!(can(a, 'courriers') || can(a, 'courriers_valider'))) redirect('/admin?refus=courriers')
-  const { erreur } = await searchParams
+  const { erreur, vue = 'tous' } = await searchParams
   const db = (await sessionClient())!
   const { data } = await db.from('letters').select('id, number, kind, client_name, recipient_name, subject, status, created_at, sent_at').order('created_at', { ascending: false }).limit(300)
   const rows = (data ?? []) as Pick<Letter, 'id' | 'number' | 'kind' | 'client_name' | 'recipient_name' | 'subject' | 'status' | 'created_at' | 'sent_at'>[]
   const pending = rows.filter((r) => r.status === 'a_valider').length
+  const TABS: [string, string, (r: (typeof rows)[number]) => boolean][] = [
+    ['tous', 'Tous', () => true],
+    ['attente', 'Validation en attente', (r) => r.status === 'a_valider'],
+    ['valides', 'Validés et envoyés', (r) => r.status === 'valide' || r.status === 'envoye'],
+    ['brouillons', 'Brouillons et refusés', (r) => r.status === 'brouillon' || r.status === 'refuse'],
+  ]
+  const tab = TABS.find((t) => t[0] === vue) ?? TABS[0]
+  const shown = rows.filter(tab[2])
   return (
     <div className="stack">
       <div className="a-head"><div><h1 className="h2">Courriers</h1><p>Rédigez avec l’assistant IA, faites valider par le DG, puis le courrier part en PDF signé et cachété, avec les membres choisis en copie.</p></div></div>
-      {pending > 0 && can(a, 'courriers_valider') && <p className="notice" role="status"><strong>{pending}</strong> courrier{pending > 1 ? 's' : ''} attend{pending > 1 ? 'ent' : ''} votre validation.</p>}
+      {pending > 0 && can(a, 'courriers_valider') && <p className="notice" role="status"><strong>{pending}</strong> courrier{pending > 1 ? 's' : ''} attend{pending > 1 ? 'ent' : ''} votre validation. <Link href={`${base}?vue=attente`}>Voir la liste</Link></p>}
       {erreur && <p className="notice err" role="alert">Le courrier n’a pas pu être créé. Réessayez.</p>}
       <details className="a-card" style={{ padding: 16 }}>
         <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Nouveau courrier</summary>
@@ -38,9 +46,12 @@ export default async function LettersList({ base, searchParams }: { base: string
           <button className="btn small" type="submit">Créer et rédiger</button>
         </form>
       </details>
+      <nav className="tk-tabs" aria-label="Vues des courriers">
+        {TABS.map(([k, l, f]) => <Link key={k} href={`${base}?vue=${k}`} aria-current={tab[0] === k ? 'page' : undefined}>{l} ({rows.filter(f).length})</Link>)}
+      </nav>
       <div className="a-card"><div className="scroll"><table className="a-table">
         <thead><tr><th>Référence</th><th>Client</th><th>Objet</th><th>Statut</th><th>Date</th></tr></thead>
-        <tbody>{rows.map((r) => (
+        <tbody>{shown.map((r) => (
           <tr key={r.id}>
             <td className="nowrap"><Link href={`${base}/${r.id}`}><strong>{r.number}</strong></Link><span className="a-sub">{LETTER_KIND[r.kind]}</span></td>
             <td>{r.client_name}{r.recipient_name ? <span className="a-sub">{r.recipient_name}</span> : null}</td>
@@ -49,7 +60,7 @@ export default async function LettersList({ base, searchParams }: { base: string
             <td className="nowrap">{day(r.sent_at ?? r.created_at)}</td>
           </tr>
         ))}</tbody>
-      </table>{rows.length === 0 && <p className="a-empty">Aucun courrier pour le moment.</p>}</div></div>
+      </table>{shown.length === 0 && <p className="a-empty">{rows.length === 0 ? 'Aucun courrier pour le moment.' : 'Aucun courrier dans cette vue.'}</p>}</div></div>
     </div>
   )
 }

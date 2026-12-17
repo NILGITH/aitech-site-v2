@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { can, getAccess } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
@@ -37,6 +38,9 @@ export default async function Space({ searchParams }: { searchParams: Promise<{ 
   ])
   const horizon = addDays(day, 62)
   const { data: ahead } = await db.from('task_instances').select('*').is('transferred_to', null).eq('user_id', a.user_id).gt('day', day).lte('day', horizon).order('day').order('time_slot', { nullsFirst: false }).order('created_at')
+  const validator = can(a, 'courriers_valider')
+  const { data: toValidate } = validator ? await db.from('letters').select('id, number, client_name, subject, requested_at').eq('status', 'a_valider').order('requested_at') : { data: [] }
+  const { data: toSend } = validator ? await db.from('letters').select('id').eq('status', 'valide') : { data: [] }
   const { data: mailAcc } = await db.from('mail_accounts').select('email, host, provider, last_sync').maybeSingle()
   const byDay = new Map<string, Task[]>()
   for (const t of [...d.tasks, ...(await attachSteps(db, (ahead ?? []) as Task[]))]) byDay.set(t.day, [...(byDay.get(t.day) ?? []), t])
@@ -90,6 +94,16 @@ export default async function Space({ searchParams }: { searchParams: Promise<{ 
         const inc = [...d.tasks, ...d.late, ...((ahead ?? []) as Task[])].filter((t) => t.transfer_unseen)
         return inc.length > 0 ? <TransferAlert items={inc.map((t) => ({ id: t.id, title: t.title, by: t.transfer_by ?? '', note: t.transfer_note ?? '', day: t.day }))} /> : null
       })()}
+      {validator && ((toValidate?.length ?? 0) > 0 || (toSend?.length ?? 0) > 0) && (
+        <section className="notice" role="status" style={{ display: 'grid', gap: 6 }}>
+          {(toValidate?.length ?? 0) > 0 && <>
+            <strong>{toValidate!.length} courrier{toValidate!.length > 1 ? 's' : ''} en attente de votre validation</strong>
+            <ul style={{ margin: 0, paddingLeft: 18 }}>{(toValidate as { id: string; number: string; client_name: string; subject: string }[]).slice(0, 5).map((l) => <li key={l.id}><Link href={`/equipe/courriers/${l.id}`}>{l.number}</Link> · {l.client_name}{l.subject ? ` · ${l.subject.slice(0, 70)}` : ''}</li>)}</ul>
+          </>}
+          {(toSend?.length ?? 0) > 0 && <span>{toSend!.length} courrier{toSend!.length > 1 ? 's' : ''} validé{toSend!.length > 1 ? 's' : ''} dont l’envoi est à refaire.</span>}
+          <Link href="/equipe/courriers?vue=attente">Ouvrir les courriers en attente</Link>
+        </section>
+      )}
       <section className="tk-hero">
         <div>
           <h1>Bonjour {first}</h1>
