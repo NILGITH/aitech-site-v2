@@ -12,7 +12,7 @@ export const metadata = { title: 'Devis et proformas' }
 type Row = { model: QuoteModel; archived: boolean; id: string; kind: QuoteKind; number: string; status: QuoteStatus; client_name: string; subject: string | null; tva_rate: number; issued_on: string; sent_at: string | null; viewed_at: string | null; items: QItem[] }
 
 export default async function Documents({ searchParams }: { searchParams: Promise<{ type?: string; erreur?: string }> }) {
-  await requirePerm('devis')
+  await requirePerm('devis.documents.voir')
   const { type, erreur } = await searchParams
   const db = (await sessionClient())!
   const { data } = await db.from('quotes').select('id, kind, model, number, status, archived, client_name, subject, tva_rate, issued_on, sent_at, viewed_at, items:quote_items(qty, unit_price, offered, discount_type, discount_value)').order('created_at', { ascending: false }).limit(300)

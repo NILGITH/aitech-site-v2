@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Cachet des documents' }
 
 export default async function Cachet() {
-  await requirePerm('parametres')
+  await requirePerm('parametres.cachet')
   const url = await getStamp()
   const sig = await getSignature()
   return (

@@ -11,7 +11,7 @@ const OPTIONS: StatusOption[] = ACTION_STATUS.map((s) => ({ value: s, label: s, 
 const money = (n: number) => (n ? `${new Intl.NumberFormat('fr-FR').format(n).replace(/ /g, ' ')} FCFA` : '—')
 
 export default async function Plan({ searchParams }: { searchParams: Promise<{ axe?: string; statut?: string }> }) {
-  await requirePerm('taches_equipe')
+  await requirePerm('taches_equipe.plan')
   const { axe, statut } = await searchParams
   const db = (await sessionClient())!
   const { data } = await db.from('task_actions').select('*').order('n')

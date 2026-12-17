@@ -7,7 +7,7 @@ import { addDays, clock, dayScore, fmtNum, level, LEVEL_LABEL, longDate, metricP
 import NoteForm from './NoteForm'
 
 export default async function Person({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ jour?: string }> }) {
-  await requirePerm('taches_equipe')
+  await requirePerm('taches_equipe.suivi')
   const { id } = await params
   const { jour } = await searchParams
   const t = today()

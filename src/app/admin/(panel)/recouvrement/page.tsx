@@ -15,7 +15,7 @@ const KIND: Record<string, string> = { email: 'E-mail', whatsapp: 'WhatsApp', ap
 const today = () => new Date().toISOString().slice(0, 10)
 
 export default async function Recouvrement({ searchParams }: { searchParams: Promise<{ vue?: string; ok?: string; err?: string }> }) {
-  await requirePerm('recouvrement')
+  await requirePerm('recouvrement.impayes.voir')
   const { vue = 'impayees', ok, err } = await searchParams
   const db = (await sessionClient())!
   const [{ data: invs }, { data: duns }] = await Promise.all([

@@ -15,7 +15,7 @@ const OPTS: StatusOption[] = [
 ]
 
 export default async function Participants({ searchParams }: { searchParams: Promise<{ evenement?: string; statut?: string; q?: string }> }) {
-  await requirePerm('evenements')
+  await requirePerm('evenements.participants.voir')
   const { evenement, statut, q } = await searchParams
   const db = (await sessionClient())!
   const [{ data: events }, regsRes] = await Promise.all([

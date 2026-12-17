@@ -4,7 +4,8 @@ import { redirect } from 'next/navigation'
 import seed from '@/lib/seed.json'
 import { publicClient, sessionClient } from '@/lib/supabase'
 import { TABLES } from '@/lib/tables'
-import { onlyTeamSpace, permForTable, type Access, type Perm } from '@/lib/access'
+import { getAccess, onlyTeamSpace, permForTable, type Access, type Perm } from '@/lib/access'
+import { covers } from '@/lib/perms'
 import { accessHash, accessToken, activeKeys, decrypt, encrypt, encryptionReady, verifyTransaction, type Mode, type PaymentRow } from '@/lib/payment'
 import { fcfa, loadConfig, notify, payLink, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { SITE_URL } from '@/lib/site'
@@ -282,7 +283,7 @@ export async function lookupPayment(_: FormState, f: FormData): Promise<FormStat
 
 /** Backoffice : enregistre un paiement Kkiapay que le client n'a pas pu finaliser sur le site (page fermée trop tôt). */
 export async function adminVerifyPayment(_: FormState, f: FormData): Promise<FormState> {
-  await requireAdmin('parametres')
+  await requireAdmin('parametres.paiements')
   const reference = str(f, 'reference').toUpperCase(), tx = str(f, 'transaction')
   const kind = KIND_OF[reference.slice(0, 3)]
   if (!kind) return { ok: false, message: 'Référence non reconnue (AIT-, FOR- ou EVT-).' }
@@ -291,7 +292,7 @@ export async function adminVerifyPayment(_: FormState, f: FormData): Promise<For
 
 /** Backoffice : enregistre les réglages Kkiapay. Les clés privées et secrètes sont chiffrées avant d'être stockées. */
 export async function savePaymentSettings(_: FormState, f: FormData): Promise<FormState> {
-  const db = await requireAdmin('parametres')
+  const db = await requireAdmin('parametres.paiements')
   if (!encryptionReady()) return { ok: false, message: "La clé de chiffrement PAYMENT_ENCRYPTION_KEY n'est pas configurée dans Vercel : aucune clé n'a été enregistrée." }
   const { data: current } = await db.from('payment_settings').select('*').eq('id', 1).single()
   const row = (current ?? {}) as Partial<PaymentRow>
@@ -323,7 +324,7 @@ export async function savePaymentSettings(_: FormState, f: FormData): Promise<Fo
 
 /** Backoffice : règles du paiement en plusieurs fois, par module. */
 export async function saveInstallmentRules(_: FormState, f: FormData): Promise<FormState> {
-  const db = await requireAdmin('parametres')
+  const db = await requireAdmin('parametres.echeances')
   for (const kind of ['order', 'training', 'event']) {
     const n = (k: string, d: number) => { const v = Number(str(f, `${kind}_${k}`)); return Number.isFinite(v) && str(f, `${kind}_${k}`) !== '' ? Math.round(v) : d }
     const row = {
@@ -340,7 +341,7 @@ export async function saveInstallmentRules(_: FormState, f: FormData): Promise<F
 
 /** Backoffice : réglages des notifications. Les clés Resend et Kapso sont chiffrées comme celles de Kkiapay. */
 export async function saveNotificationSettings(_: FormState, f: FormData): Promise<FormState> {
-  const db = await requireAdmin('parametres')
+  const db = await requireAdmin('parametres.notifications')
   if (!encryptionReady()) return { ok: false, message: "La clé de chiffrement PAYMENT_ENCRYPTION_KEY n'est pas configurée dans Vercel." }
   const update: Record<string, unknown> = {
     email_enabled: f.get('email_enabled') === 'on', email_from: str(f, 'email_from') || null, email_reply_to: str(f, 'email_reply_to') || null, admin_emails: str(f, 'admin_emails') || null,
@@ -362,7 +363,7 @@ export async function saveNotificationSettings(_: FormState, f: FormData): Promi
 
 /** Backoffice : envoie un message de test sur un canal. */
 export async function sendTestNotification(_: FormState, f: FormData): Promise<FormState> {
-  await requireAdmin('parametres')
+  await requireAdmin('parametres.notifications')
   const c = await loadConfig()
   if (!c) return { ok: false, message: 'Enregistrez d’abord les réglages.' }
   const to = str(f, 'to'), channel = str(f, 'channel')
@@ -378,7 +379,7 @@ export async function sendTestNotification(_: FormState, f: FormData): Promise<F
 
 /** Invite une personne : un lien personnel (valable 7 jours) lui permet de choisir son mot de passe. */
 export async function inviteUser(_: FormState & { link?: string }, f: FormData): Promise<FormState & { link?: string }> {
-  const db = await requireAdmin('utilisateurs')
+  const db = await requireAdmin('utilisateurs.personnes')
   const email = str(f, 'email').toLowerCase(), full_name = str(f, 'full_name'), role_id = str(f, 'role_id')
   if (!/^\S+@\S+\.\S+$/.test(email) || !role_id) return { ok: false, message: 'Indiquez une adresse e-mail valide et un profil.' }
   const token = randomBytes(24).toString('base64url')
@@ -396,14 +397,14 @@ export async function inviteUser(_: FormState & { link?: string }, f: FormData):
 }
 
 export async function cancelInvite(f: FormData) {
-  const db = await requireAdmin('utilisateurs')
+  const db = await requireAdmin('utilisateurs.personnes')
   await db.from('staff_invites').delete().eq('id', str(f, 'id')).is('accepted_at', null)
   revalidatePath('/admin/parametres/utilisateurs')
 }
 
 /** Modifie le profil ou l'état (actif / suspendu) d'un membre de l'équipe. */
 export async function updateStaff(_: FormState, f: FormData): Promise<FormState> {
-  const db = await requireAdmin('utilisateurs')
+  const db = await requireAdmin('utilisateurs.personnes')
   const { error } = await db.from('admins').update({ role_id: str(f, 'role_id'), active: f.get('active') === 'on', full_name: str(f, 'full_name') || null }).eq('user_id', str(f, 'user_id'))
   if (error?.message?.includes('self_change')) return { ok: false, message: 'Vous ne pouvez pas modifier votre propre profil ni vous suspendre.' }
   if (error?.message?.includes('last_super')) return { ok: false, message: 'Il doit rester au moins un super administrateur actif.' }
@@ -414,17 +415,19 @@ export async function updateStaff(_: FormState, f: FormData): Promise<FormState>
 
 /** Retire l'accès au backoffice (le compte de connexion reste, sans aucun droit). */
 export async function removeStaff(f: FormData) {
-  const db = await requireAdmin('utilisateurs')
+  const db = await requireAdmin('utilisateurs.personnes')
   await db.from('admins').delete().eq('user_id', str(f, 'user_id'))
   revalidatePath('/admin/parametres/utilisateurs')
 }
 
 /** Crée ou modifie un profil (rôle) et ses autorisations. */
 export async function saveRole(_: FormState, f: FormData): Promise<FormState> {
-  const db = await requireAdmin('utilisateurs')
+  const db = await requireAdmin('utilisateurs.profils')
   const id = str(f, 'id'), name = str(f, 'name')
   if (!name) return { ok: false, message: 'Donnez un nom au profil.' }
-  const permissions = f.getAll('perm').map(String).filter((p) => /^[a-z]+$/.test(p))
+  const permissions = f.getAll('perm').map(String).filter((p) => /^[a-z_]+(\.[a-z_]+){0,2}$/.test(p))
+  const me = await getAccess()
+  if (!me || permissions.some((p) => !me.permissions.some((h) => covers(h, p)))) return { ok: false, message: 'Vous ne pouvez accorder que des droits que vous détenez vous-même.' }
   const row = { name, description: str(f, 'description') || null, permissions }
   const { data: cur } = id ? await db.from('roles').select('is_system').eq('id', id).single() : { data: null }
   if (cur?.is_system) return { ok: false, message: 'Le profil Super administrateur ne peut pas être modifié.' }
@@ -436,7 +439,7 @@ export async function saveRole(_: FormState, f: FormData): Promise<FormState> {
 }
 
 export async function deleteRole(_: FormState, f: FormData): Promise<FormState> {
-  const db = await requireAdmin('utilisateurs')
+  const db = await requireAdmin('utilisateurs.profils')
   const id = str(f, 'id')
   const { count } = await db.from('admins').select('user_id', { count: 'exact', head: true }).eq('role_id', id)
   if (count) return { ok: false, message: `Ce profil est attribué à ${count} personne${count > 1 ? 's' : ''} : changez d'abord leur profil.` }
@@ -507,7 +510,7 @@ type WaRow = { id: string; phone: string; name: string | null; direction: 'inbou
 const digits = (p: string) => p.replace(/\D/g, '')
 
 export async function inboxConversations(): Promise<InboxState> {
-  const db = await requireAdmin('messagerie')
+  const db = await requireAdmin('messagerie.whatsapp.voir')
   const { listConversations } = await import('@/lib/kapso')
   let convs: import('@/lib/kapso').Conversation[] = [], kapsoErr: string | null = null
   try { convs = await listConversations(60) } catch (e) { kapsoErr = (e as Error).message === 'not_configured' ? 'not_configured' : 'Impossible de joindre Kapso pour le moment.' }
@@ -533,7 +536,7 @@ export async function inboxConversations(): Promise<InboxState> {
 }
 
 export async function inboxThread(conversationId: string, phone = ''): Promise<InboxState> {
-  const db = await requireAdmin('messagerie')
+  const db = await requireAdmin('messagerie.whatsapp.voir')
   const { listMessages, markRead } = await import('@/lib/kapso')
   let messages: import('@/lib/kapso').Message[] = []
   if (!conversationId.startsWith('db:')) {
@@ -553,7 +556,7 @@ export async function inboxThread(conversationId: string, phone = ''): Promise<I
 
 /** Répond à un client. Mode « texte » dans les 24 h, sinon modèle approuvé. */
 export async function inboxReply(phone: string, name: string, text: string, mode: 'text' | 'template'): Promise<{ ok: boolean; message?: string }> {
-  const db = await requireAdmin('messagerie')
+  const db = await requireAdmin('messagerie.whatsapp.repondre')
   const body = text.trim()
   if (!body || !/\d{8,}/.test(phone.replace(/\D/g, ''))) return { ok: false, message: 'Message vide ou numéro invalide.' }
   if (body.length > 4000) return { ok: false, message: 'Message trop long (4 000 caractères maximum).' }
@@ -590,7 +593,7 @@ export async function signOut() {
 }
 
 export async function setQuoteStatus(f: FormData) {
-  const db = await requireAdmin('devis')
+  const db = await requireAdmin('devis.demandes.traiter')
   const id = str(f, 'id')
   const upd: Record<string, unknown> = {}
   if (f.has('status')) {
@@ -613,21 +616,21 @@ export async function setQuoteStatus(f: FormData) {
 }
 
 export async function setEnrollmentStatus(f: FormData) {
-  const db = await requireAdmin('formations')
+  const db = await requireAdmin('formations.inscriptions.confirmer')
   const status = str(f, 'status')
   await db.from('training_enrollments').update({ status, paid_at: status === 'paid' ? new Date().toISOString() : null }).eq('id', str(f, 'id'))
   revalidatePath('/admin/inscriptions')
 }
 
 export async function setRegistrationStatus(f: FormData) {
-  const db = await requireAdmin('evenements')
+  const db = await requireAdmin('evenements.participants.valider')
   await db.from('event_registrations').update({ status: str(f, 'status') }).eq('id', str(f, 'id'))
   revalidatePath('/admin/participants')
   revalidatePath('/evenements', 'layout')
 }
 
 export async function setOrderStatus(f: FormData) {
-  const db = await requireAdmin('boutique')
+  const db = await requireAdmin('boutique.commandes.traiter')
   const status = str(f, 'status')
   await db.from('orders').update({ status, paid_at: status === 'paid' ? new Date().toISOString() : null }).eq('id', str(f, 'id'))
   revalidatePath('/admin/commandes')
@@ -635,7 +638,7 @@ export async function setOrderStatus(f: FormData) {
 
 export async function saveRow(f: FormData) {
   const table = str(f, '_table')
-  const db = await requireAdmin(permForTable(table))
+  const db = await requireAdmin(permForTable(table, 'modifier'))
   const def = TABLES[table]
   if (!def) return
   const row: Record<string, unknown> = {}
@@ -658,7 +661,7 @@ export async function saveRow(f: FormData) {
 
 export async function deleteRow(f: FormData) {
   const table = str(f, '_table')
-  const db = await requireAdmin(permForTable(table))
+  const db = await requireAdmin(permForTable(table, 'supprimer'))
   const def = TABLES[table]
   if (!def) return
   await db.from(table).delete().eq(def.key, str(f, '_id'))

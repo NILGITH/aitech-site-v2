@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 /** Télécharge la facture proforma en PDF (réservé aux utilisateurs ayant accès aux devis). */
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const a = await getAccess()
-  if (!a || !can(a, 'devis')) return new Response('Accès refusé', { status: 403 })
+  if (!a || !can(a, 'devis.documents.voir')) return new Response('Accès refusé', { status: 403 })
   const { id } = await params
   if (!/^[0-9a-f-]{36}$/.test(id)) return new Response('Introuvable', { status: 404 })
   const db = await sessionClient()

@@ -1,4 +1,5 @@
-import { getAccess, MODULES, MODULE_INFO } from '@/lib/access'
+import { getAccess } from '@/lib/access'
+import { CATALOG, expand, labelOf, leaves } from '@/lib/perms'
 import { redirect } from 'next/navigation'
 import { isPoste, POSTES } from '@/lib/tasks'
 import ProfileForm from './ProfileForm'
@@ -9,8 +10,10 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
   const { reinit } = await searchParams
   const all = a.permissions.includes('*')
   const postes = (a.postes?.length ? a.postes : a.poste ? [a.poste] : []).filter(isPoste)
-  const mine = MODULES.filter((m) => all || a.permissions.includes(m.key))
-  const others = MODULES.filter((m) => !mine.includes(m))
+  const e = expand(a.permissions)
+  const mine = CATALOG.filter((m) => leaves(m).some((l) => e.has(l)))
+  const others = CATALOG.filter((m) => !mine.includes(m))
+  const detail = (m: (typeof CATALOG)[number]) => leaves(m).filter((l) => e.has(l)).map(labelOf)
   return (
     <div className="stack" style={{ gap: 20 }}>
       <div className="a-head"><div><h1 className="h2">Mon profil</h1><p>{a.full_name || a.email} · profil <strong>{a.role}</strong>{postes.length ? ` · ${postes.map((p) => POSTES[p]).join(', ')}` : ''}</p></div></div>
@@ -21,7 +24,7 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
         <p className="muted" style={{ margin: 0 }}>Ce que vous pouvez faire dépend de votre profil. Pour obtenir un droit supplémentaire, demandez-le à la direction (Paramètres › Utilisateurs).</p>
         <div className="me-rights">
           {mine.map((m) => (
-            <details key={m.key}><summary>{m.label}</summary><ul>{MODULE_INFO[m.key].can.map((c) => <li key={c}>{c}</li>)}</ul></details>
+            <details key={m.key}><summary>{m.label}</summary><ul>{(leaves(m).every((l) => e.has(l)) ? m.can : detail(m)).map((c) => <li key={c}>{c}</li>)}</ul></details>
           ))}
         </div>
         {others.length > 0 && <details className="me-off"><summary>Modules non accordés ({others.length})</summary><ul>{others.map((m) => <li key={m.key}>{m.label}</li>)}</ul></details>}

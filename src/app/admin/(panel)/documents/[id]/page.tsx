@@ -13,13 +13,13 @@ import ConfirmButton from '@/components/admin/ConfirmButton'
 export const dynamic = 'force-dynamic'
 
 export default async function DocumentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ erreur?: string }> }) {
-  const access = await requirePerm('devis')
+  const access = await requirePerm('devis.documents.voir')
   const [{ id }, { erreur }] = await Promise.all([params, searchParams])
   const db = (await sessionClient())!
   const { data } = await db.from('quotes').select('*, items:quote_items(*)').eq('id', id).maybeSingle()
   if (!data) notFound()
   const q = { ...data, items: [...(data.items ?? [])].sort((a: { position: number }, b: { position: number }) => a.position - b.position) } as Quote & { token: string }
-  const canInvoice = can(access, 'compta')
+  const canInvoice = can(access, 'compta.compta.ecrire')
   const [{ data: child }, { data: parent }, { data: req }, { data: invoice }] = await Promise.all([
     db.from('quotes').select('id, number').eq('parent_id', id).limit(1).maybeSingle(),
     q.parent_id ? db.from('quotes').select('id, number').eq('id', q.parent_id).maybeSingle() : Promise.resolve({ data: null }),

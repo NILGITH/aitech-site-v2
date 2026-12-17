@@ -7,7 +7,7 @@ type T = { id: string; poste: string; title: string; freq: string; per_week: num
 const FREQ: Record<string, string> = { quotidien: 'Chaque jour', semaine: 'Chaque semaine', mensuel: 'Chaque mois' }
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
-  await requirePerm('taches_equipe')
+  await requirePerm('taches_equipe.reglages')
   const { ok, err } = await searchParams
   const db = (await sessionClient())!
   const { data, error } = await db.from('task_templates').select('id, poste, title, freq, per_week, steps').eq('active', true).order('poste').order('position')

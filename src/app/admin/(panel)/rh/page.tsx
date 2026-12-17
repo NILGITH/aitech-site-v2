@@ -31,7 +31,7 @@ export default async function RH({ searchParams }: { searchParams: Promise<{ tab
     db.from('hr_employees').select('*').order('full_name'),
     db.from('hr_payslips').select('id, employee_id, base, bonus, deductions, status, paid_on').eq('year', year).eq('month', month),
     db.from('hr_leaves').select('*').order('starts_on', { ascending: false }).limit(300),
-    can(a, 'compta') ? db.from('acc_accounts').select('id, name').eq('active', true).order('name') : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+    can(a, 'compta.compta.ecrire') ? db.from('acc_accounts').select('id, name').eq('active', true).order('name') : Promise.resolve({ data: [] as { id: string; name: string }[] }),
   ])
   const { data: adm } = await db.from('admins').select('user_id, poste, postes')
   const postesByUser = new Map((adm ?? []).map((r: { user_id: string; poste: string | null; postes: string[] | null }) => [r.user_id, ((r.postes && r.postes.length ? r.postes : r.poste ? [r.poste] : []) as string[]).map((k) => POSTES[k as keyof typeof POSTES] ?? k)]))

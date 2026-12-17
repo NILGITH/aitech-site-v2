@@ -4,7 +4,7 @@ import { sessionClient } from '@/lib/supabase'
 import NotifForm, { TestForm } from './NotifForm'
 
 export default async function Notifications() {
-  await requirePerm('parametres')
+  await requirePerm('parametres.notifications')
   const db = (await sessionClient())!
   const [{ data }, { data: logs }] = await Promise.all([
     db.from('notification_settings').select('*').eq('id', 1).maybeSingle(),

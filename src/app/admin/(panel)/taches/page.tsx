@@ -10,7 +10,7 @@ import Trend, { type TrendPoint } from '@/components/Trend'
 type Goal = { id: string; label: string; v30: number; v90: number; v200: number; actual: number }
 
 export default async function Team({ searchParams }: { searchParams: Promise<{ jour?: string }> }) {
-  await requirePerm('taches_equipe')
+  await requirePerm('taches_equipe.suivi')
   const { jour } = await searchParams
   const t = today()
   const day = jour && /^\d{4}-\d{2}-\d{2}$/.test(jour) && jour <= t ? jour : t

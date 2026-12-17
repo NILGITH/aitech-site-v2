@@ -8,7 +8,7 @@ type Kpi = { id: string; domaine: string; label: string; definition: string | nu
 
 export default async function Goals({ searchParams }: { searchParams: Promise<{ t?: string }> }) {
   const { t } = await searchParams
-  await requirePerm('taches_equipe')
+  await requirePerm('taches_equipe.objectifs')
   const db = (await sessionClient())!
   const [{ data: goals }, { data: kpis }, { data: phases }] = await Promise.all([
     db.from('task_goals').select('*').order('position'), db.from('task_kpis').select('*').order('position'), db.from('task_phases').select('*').order('phase'),

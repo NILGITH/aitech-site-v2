@@ -8,7 +8,7 @@ import ResendInvite from './ResendInvite'
 import InviteMember from './InviteMember'
 
 export default async function Members() {
-  await requirePerm('taches_equipe')
+  await requirePerm('taches_equipe.membres')
   const db = (await sessionClient())!
   const { all } = await loadMembers(db)
   const { data: inv } = await db.from('staff_invites').select('id, email, full_name, poste, postes, phone, created_at, expires_at').is('accepted_at', null).order('created_at', { ascending: false })

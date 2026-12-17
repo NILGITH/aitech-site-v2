@@ -39,7 +39,7 @@ function Form({ s, people, back }: { s?: Sub; people: Person[]; back: string }) 
 }
 
 export default async function Abonnements({ searchParams }: { searchParams: Promise<{ vue?: string; ok?: string; err?: string }> }) {
-  await requirePerm('compta')
+  await requirePerm('compta.abonnements.voir')
   const { vue = 'avenir', ok, err } = await searchParams
   const db = (await sessionClient())!
   const [{ data: subs }, { data: pays }, { data: people }, { data: accounts }] = await Promise.all([

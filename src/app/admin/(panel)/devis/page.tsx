@@ -19,7 +19,7 @@ const OPTS: StatusOption[] = [
 const finished = (s: string) => s === 'done' || s === 'archived'
 
 export default async function Quotes({ searchParams }: { searchParams: Promise<{ statut?: string; q?: string }> }) {
-  await requirePerm('devis')
+  await requirePerm('devis.demandes.voir')
   const { statut, q } = await searchParams
   const db = (await sessionClient())!
   const { data } = await db.from('quote_requests').select('*').order('created_at', { ascending: false }).limit(500)

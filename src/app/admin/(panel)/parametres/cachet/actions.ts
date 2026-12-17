@@ -5,7 +5,7 @@ import { sessionClient } from '@/lib/supabase'
 
 export async function saveStamp(_: { ok: boolean; message: string }, f: FormData) {
   const a = await getAccess()
-  if (!a || !can(a, 'parametres')) return { ok: false, message: 'Action non autorisée.' }
+  if (!a || !can(a, 'parametres.cachet')) return { ok: false, message: 'Action non autorisée.' }
   const url = String(f.get('url') ?? '').trim()
   if (url && !/^https:\/\//.test(url)) return { ok: false, message: 'Adresse d’image invalide.' }
   const db = await sessionClient()
@@ -18,7 +18,7 @@ export async function saveStamp(_: { ok: boolean; message: string }, f: FormData
 
 export async function saveSignature(_: { ok: boolean; message: string }, f: FormData) {
   const a = await getAccess()
-  if (!a || !can(a, 'parametres')) return { ok: false, message: 'Action non autorisée.' }
+  if (!a || !can(a, 'parametres.cachet')) return { ok: false, message: 'Action non autorisée.' }
   const url = String(f.get('url') ?? '').trim()
   if (url && !/^https:\/\//.test(url)) return { ok: false, message: 'Adresse d’image invalide.' }
   const name = String(f.get('name') ?? '').trim().slice(0, 80)

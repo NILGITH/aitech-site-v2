@@ -18,7 +18,7 @@ const CATS = ['salaire', 'loyer', 'transport', 'fournitures', 'internet et tÃ©lÃ
 const today = () => new Date().toISOString().slice(0, 10)
 
 export default async function Compta({ searchParams }: { searchParams: Promise<{ tab?: string; statut?: string; q?: string; ok?: string; err?: string }> }) {
-  await requirePerm('compta')
+  await requirePerm('compta.compta.voir')
   const { tab = 'factures', statut, q, ok, err } = await searchParams
   const db = (await sessionClient())!
   const [{ data: invs }, { data: pays }, { data: accs }, { data: exps }, { data: quotes }, { data: invoiced }] = await Promise.all([

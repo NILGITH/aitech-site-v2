@@ -9,7 +9,7 @@ type Staff = { user_id: string; email: string; full_name: string | null; role_id
 const d = (s: string | null) => (s ? new Date(s).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Abidjan' }) : 'jamais')
 
 export default async function Users() {
-  const me = await requirePerm('utilisateurs')
+  const me = await requirePerm('utilisateurs.personnes')
   const db = (await sessionClient())!
   const [{ data: staff }, { data: roles }, { data: invites }] = await Promise.all([
     db.rpc('staff_list'),

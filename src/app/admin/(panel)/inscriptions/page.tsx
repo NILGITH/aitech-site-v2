@@ -14,7 +14,7 @@ const OPTS: StatusOption[] = [
 ]
 
 export default async function Enrollments({ searchParams }: { searchParams: Promise<{ statut?: string; q?: string }> }) {
-  await requirePerm('formations')
+  await requirePerm('formations.inscriptions.voir')
   const { statut, q } = await searchParams
   const db = (await sessionClient())!
   const { data } = await db.from('training_enrollments').select('*').order('created_at', { ascending: false }).limit(500)

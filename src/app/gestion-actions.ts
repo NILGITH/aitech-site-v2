@@ -50,7 +50,7 @@ async function createInvoice(db: NonNullable<Awaited<ReturnType<typeof sessionCl
 }
 
 export async function saveInvoice(f: FormData) {
-  const { a, db } = await need('compta')
+  const { a, db } = await need('compta.compta.ecrire')
   const client = str(f, 'client_name'), amount = num(f, 'amount')
   if (!client || amount <= 0) done(f, '/admin/compta', 'Indiquez le client et un montant supérieur à 0.')
   const id = await createInvoice(db, { client_name: client, client_email: str(f, 'client_email') || null, client_phone: str(f, 'client_phone') || null, subject: str(f, 'subject') || null, issued_on: date(f, 'issued_on') ?? new Date().toISOString().slice(0, 10), due_on: date(f, 'due_on'), amount, created_by: a.user_id })
@@ -59,7 +59,7 @@ export async function saveInvoice(f: FormData) {
 
 /** Proforma (ou devis) accepté → facture du même montant TTC. */
 export async function invoiceFromQuote(f: FormData) {
-  const { a, db } = await need('compta')
+  const { a, db } = await need('compta.compta.ecrire')
   const qid = str(f, 'quote_id')
   const { data: ex } = await db.from('acc_invoices').select('id').eq('quote_id', qid).neq('status', 'annulee').limit(1).maybeSingle()
   if (ex) done(f, '/admin/compta', 'Une facture existe déjà pour ce document.')
@@ -74,14 +74,14 @@ export async function invoiceFromQuote(f: FormData) {
 }
 
 export async function updateInvoiceDue(f: FormData) {
-  const { a, db } = await need('compta', 'recouvrement')
+  const { a, db } = await need('compta.compta.ecrire', 'recouvrement.impayes.relancer')
   await pwd(a, f, '/admin/compta')
   await db.from('acc_invoices').update({ due_on: date(f, 'due_on') }).eq('id', str(f, 'id'))
   done(f, '/admin/compta', 'Échéance mise à jour.')
 }
 
 export async function cancelInvoice(f: FormData) {
-  const { a, db } = await need('compta')
+  const { a, db } = await need('compta.compta.supprimer')
   await pwd(a, f, '/admin/compta')
   const id = str(f, 'id')
   const { count } = await db.from('acc_payments').select('id', { count: 'exact', head: true }).eq('invoice_id', id)
@@ -91,13 +91,13 @@ export async function cancelInvoice(f: FormData) {
 }
 
 export async function toggleLitigation(f: FormData) {
-  const { db } = await need('compta', 'recouvrement')
+  const { db } = await need('compta.compta.ecrire', 'recouvrement.impayes.relancer')
   await db.from('acc_invoices').update({ litigation: str(f, 'value') === '1' }).eq('id', str(f, 'id'))
   done(f, '/admin/recouvrement')
 }
 
 export async function addPayment(f: FormData) {
-  const { a, db } = await need('compta', 'recouvrement')
+  const { a, db } = await need('compta.compta.ecrire', 'recouvrement.impayes.relancer')
   const id = str(f, 'invoice_id'), amount = num(f, 'amount')
   const { data: inv } = await db.from('acc_invoice_balances').select('remaining').eq('id', id).maybeSingle()
   if (!inv || amount <= 0) done(f, '/admin/compta', 'Montant invalide.')
@@ -108,14 +108,14 @@ export async function addPayment(f: FormData) {
 }
 
 export async function deletePayment(f: FormData) {
-  const { a, db } = await need('compta')
+  const { a, db } = await need('compta.compta.supprimer')
   await pwd(a, f, '/admin/compta')
   await db.from('acc_payments').delete().eq('id', str(f, 'id'))
   done(f, '/admin/compta', 'Encaissement supprimé.')
 }
 
 export async function saveAccount(f: FormData) {
-  const { db } = await need('compta')
+  const { db } = await need('compta.compta.ecrire')
   const name = str(f, 'name')
   if (!name) done(f, '/admin/compta?tab=comptes', 'Indiquez le nom du compte.')
   const kind = ['caisse', 'banque', 'mobile_money'].includes(str(f, 'kind')) ? str(f, 'kind') : 'banque'
@@ -124,7 +124,7 @@ export async function saveAccount(f: FormData) {
 }
 
 export async function saveExpense(f: FormData) {
-  const { a, db } = await need('compta')
+  const { a, db } = await need('compta.compta.ecrire')
   const amount = num(f, 'amount')
   if (amount <= 0) done(f, '/admin/compta?tab=depenses', 'Indiquez un montant supérieur à 0.')
   const status = str(f, 'status') === 'a_payer' ? 'a_payer' : 'paye'
@@ -133,13 +133,13 @@ export async function saveExpense(f: FormData) {
 }
 
 export async function payExpense(f: FormData) {
-  const { db } = await need('compta')
+  const { db } = await need('compta.compta.ecrire')
   await db.from('acc_expenses').update({ status: 'paye', account_id: str(f, 'account_id') || null }).eq('id', str(f, 'id'))
   done(f, '/admin/compta?tab=depenses', 'Dépense marquée comme payée.')
 }
 
 export async function deleteExpense(f: FormData) {
-  const { a, db } = await need('compta')
+  const { a, db } = await need('compta.compta.supprimer')
   await pwd(a, f, '/admin/compta?tab=depenses')
   await db.from('acc_expenses').delete().eq('id', str(f, 'id'))
   done(f, '/admin/compta?tab=depenses', 'Dépense supprimée.')
@@ -148,7 +148,7 @@ export async function deleteExpense(f: FormData) {
 /* ───────── Recouvrement ───────── */
 /** Journalise une relance ; pour e-mail / WhatsApp, le message part aussi vraiment si la case « envoyer » est cochée. */
 export async function addDunning(f: FormData) {
-  const { a, db } = await need('compta', 'recouvrement')
+  const { a, db } = await need('compta.compta.ecrire', 'recouvrement.impayes.relancer')
   const id = str(f, 'invoice_id')
   const kind = ['email', 'whatsapp', 'appel', 'visite', 'mise_en_demeure'].includes(str(f, 'kind')) ? str(f, 'kind') : 'appel'
   const { data: inv } = await db.from('acc_invoice_balances').select('*').eq('id', id).maybeSingle()
@@ -172,7 +172,7 @@ export async function addDunning(f: FormData) {
 
 /* ───────── Ressources humaines ───────── */
 export async function saveEmployee(f: FormData) {
-  const { a, db } = await need('rh')
+  const { a, db } = await need('rh.employes.modifier')
   const id = str(f, 'id'), name = str(f, 'full_name')
   if (id) await pwd(a, f, `/admin/rh?edit=${id}`)
   if (!name) done(f, '/admin/rh', 'Indiquez le nom.')
@@ -185,7 +185,7 @@ export async function saveEmployee(f: FormData) {
 
 /** Génère les bulletins du mois pour tous les employés actifs (une seule fois par employé et par mois). */
 export async function generatePayslips(f: FormData) {
-  const { db } = await need('rh')
+  const { db } = await need('rh.paie.generer')
   const year = Number(str(f, 'year')), month = Number(str(f, 'month'))
   if (!year || month < 1 || month > 12) done(f, '/admin/rh?tab=paie')
   const { data: emps } = await db.from('hr_employees').select('id, salary').eq('status', 'actif')
@@ -195,7 +195,7 @@ export async function generatePayslips(f: FormData) {
 }
 
 export async function savePayslip(f: FormData) {
-  const { a, db } = await need('rh')
+  const { a, db } = await need('rh.paie.generer')
   await pwd(a, f, '/admin/rh?tab=paie')
   const id = str(f, 'id')
   await db.from('hr_payslips').update({ bonus: num(f, 'bonus'), deductions: num(f, 'deductions') }).eq('id', id).eq('status', 'brouillon')
@@ -204,18 +204,18 @@ export async function savePayslip(f: FormData) {
 
 /** Marque le bulletin payé et crée la dépense « salaire » correspondante (une seule fois). */
 export async function payPayslip(f: FormData) {
-  const { a, db } = await need('rh')
+  const { a, db } = await need('rh.paie.payer')
   const id = str(f, 'id')
   const { data: p } = await db.from('hr_payslips').select('*, emp:hr_employees(full_name)').eq('id', id).maybeSingle()
   if (!p || p.status === 'paye') done(f, '/admin/rh?tab=paie')
   const net = Number(p!.base) + Number(p!.bonus) - Number(p!.deductions)
   await db.from('hr_payslips').update({ status: 'paye', paid_on: new Date().toISOString().slice(0, 10) }).eq('id', id)
-  if (can(a, 'compta') && net > 0) await db.from('acc_expenses').insert({ category: 'salaire', beneficiary: (p!.emp as { full_name: string } | null)?.full_name ?? null, description: `Salaire ${String(p!.month).padStart(2, '0')}/${p!.year}`, amount: net, account_id: str(f, 'account_id') || null, status: 'paye', created_by: a.user_id })
+  if (can(a, 'compta.compta.ecrire') && net > 0) await db.from('acc_expenses').insert({ category: 'salaire', beneficiary: (p!.emp as { full_name: string } | null)?.full_name ?? null, description: `Salaire ${String(p!.month).padStart(2, '0')}/${p!.year}`, amount: net, account_id: str(f, 'account_id') || null, status: 'paye', created_by: a.user_id })
   done(f, back(f, '/admin/rh?tab=paie'), 'Salaire payé.')
 }
 
 export async function saveLeave(f: FormData) {
-  const { db } = await need('rh')
+  const { db } = await need('rh.conges.saisir')
   const s = date(f, 'starts_on'), e = date(f, 'ends_on')
   if (!str(f, 'employee_id') || !s || !e || e < s) done(f, '/admin/rh?tab=conges', 'Vérifiez l’employé et les dates.')
   await db.from('hr_leaves').insert({ employee_id: str(f, 'employee_id'), kind: ['conge', 'maladie', 'permission', 'autre'].includes(str(f, 'kind')) ? str(f, 'kind') : 'conge', starts_on: s, ends_on: e, note: str(f, 'note') || null })
@@ -223,7 +223,7 @@ export async function saveLeave(f: FormData) {
 }
 
 export async function decideLeave(f: FormData) {
-  const { db } = await need('rh')
+  const { db } = await need('rh.conges.decider')
   const st = str(f, 'status')
   if (!['accepte', 'refuse', 'en_attente'].includes(st)) return
   await db.from('hr_leaves').update({ status: st }).eq('id', str(f, 'id'))
@@ -232,7 +232,7 @@ export async function decideLeave(f: FormData) {
 
 /* ───────── Modifications et suppressions (mot de passe exigé) ───────── */
 export async function updateInvoice(f: FormData) {
-  const { a, db } = await need('compta')
+  const { a, db } = await need('compta.compta.ecrire')
   await pwd(a, f, '/admin/compta')
   const id = str(f, 'id'), client = str(f, 'client_name'), amount = num(f, 'amount')
   if (!client || amount <= 0) done(f, '/admin/compta', 'Indiquez le client et un montant supérieur à 0.', true)
@@ -243,14 +243,14 @@ export async function updateInvoice(f: FormData) {
 }
 
 export async function deleteInvoice(f: FormData) {
-  const { a, db } = await need('compta')
+  const { a, db } = await need('compta.compta.supprimer')
   await pwd(a, f, '/admin/compta')
   await db.from('acc_invoices').delete().eq('id', str(f, 'id'))
   done(f, '/admin/compta', 'Facture supprimée avec ses encaissements et relances.')
 }
 
 export async function updateExpense(f: FormData) {
-  const { a, db } = await need('compta')
+  const { a, db } = await need('compta.compta.ecrire')
   await pwd(a, f, '/admin/compta?tab=depenses')
   const amount = num(f, 'amount')
   if (amount <= 0) done(f, '/admin/compta?tab=depenses', 'Indiquez un montant supérieur à 0.', true)
@@ -259,7 +259,7 @@ export async function updateExpense(f: FormData) {
 }
 
 export async function updateAccount(f: FormData) {
-  const { a, db } = await need('compta')
+  const { a, db } = await need('compta.compta.ecrire')
   await pwd(a, f, '/admin/compta?tab=comptes')
   const name = str(f, 'name')
   if (!name) done(f, '/admin/compta?tab=comptes', 'Indiquez le nom du compte.', true)
@@ -269,35 +269,35 @@ export async function updateAccount(f: FormData) {
 }
 
 export async function deleteAccount(f: FormData) {
-  const { a, db } = await need('compta')
+  const { a, db } = await need('compta.compta.supprimer')
   await pwd(a, f, '/admin/compta?tab=comptes')
   await db.from('acc_accounts').delete().eq('id', str(f, 'id'))
   done(f, '/admin/compta?tab=comptes', 'Compte supprimé (les encaissements et dépenses restent, sans compte).')
 }
 
 export async function deleteDunning(f: FormData) {
-  const { a, db } = await need('compta', 'recouvrement')
+  const { a, db } = await need('compta.compta.supprimer', 'recouvrement.impayes.supprimer')
   await pwd(a, f, '/admin/recouvrement')
   await db.from('acc_dunning').delete().eq('id', str(f, 'id'))
   done(f, '/admin/recouvrement', 'Relance supprimée du journal.')
 }
 
 export async function deleteEmployee(f: FormData) {
-  const { a, db } = await need('rh')
+  const { a, db } = await need('rh.employes.supprimer')
   await pwd(a, f, '/admin/rh')
   await db.from('hr_employees').delete().eq('id', str(f, 'id'))
   done(f, '/admin/rh', 'Employé supprimé avec ses bulletins et congés.')
 }
 
 export async function deletePayslip(f: FormData) {
-  const { a, db } = await need('rh')
+  const { a, db } = await need('rh.paie.supprimer')
   await pwd(a, f, '/admin/rh?tab=paie')
   await db.from('hr_payslips').delete().eq('id', str(f, 'id')).eq('status', 'brouillon')
   done(f, back(f, '/admin/rh?tab=paie'), 'Bulletin supprimé.')
 }
 
 export async function deleteLeave(f: FormData) {
-  const { a, db } = await need('rh')
+  const { a, db } = await need('rh.conges.supprimer')
   await pwd(a, f, '/admin/rh?tab=conges')
   await db.from('hr_leaves').delete().eq('id', str(f, 'id'))
   done(f, '/admin/rh?tab=conges', 'Demande supprimée.')

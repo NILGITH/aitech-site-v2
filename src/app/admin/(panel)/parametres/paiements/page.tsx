@@ -7,7 +7,7 @@ import PaymentForm, { ManualVerify } from './PaymentForm'
 const KIND: Record<string, string> = { order: 'Commande', training: 'Formation', event: 'Événement' }
 
 export default async function Payments() {
-  await requirePerm('parametres')
+  await requirePerm('parametres.paiements')
   const db = (await sessionClient())!
   const [{ data }, { data: txs }] = await Promise.all([
     db.from('payment_settings').select('*').eq('id', 1).maybeSingle(),

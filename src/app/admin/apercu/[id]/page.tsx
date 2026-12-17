@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Aperçu du document', robots: { index: false } }
 
 export default async function Preview({ params }: { params: Promise<{ id: string }> }) {
-  await requirePerm('devis')
+  await requirePerm('devis.documents.voir')
   const { id } = await params
   const db = (await sessionClient())!
   const { data } = await db.from('quotes').select('*, items:quote_items(*)').eq('id', id).maybeSingle()

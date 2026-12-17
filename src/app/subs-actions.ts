@@ -15,10 +15,10 @@ const done = (f: FormData, msg: string, err = false): never => {
   revalidatePath(BASE); revalidatePath('/equipe')
   redirect(`${to}${to.includes('?') ? '&' : '?'}${err ? 'err' : 'ok'}=${encodeURIComponent(msg)}`)
 }
-async function need() {
+async function need(perm = 'compta.abonnements.ecrire') {
   const a = await getAccess()
   if (!a) redirect('/admin/login')
-  if (!can(a, 'compta')) redirect('/admin?refus=compta')
+  if (!can(a, perm)) redirect(`/admin?refus=${perm}`)
   const db = await sessionClient()
   if (!db) redirect('/admin/login')
   return { a, db }
@@ -75,7 +75,7 @@ export async function setSubscriptionStatus(f: FormData) {
 
 /** Suppression définitive : demande le mot de passe de la session. */
 export async function deleteSubscription(f: FormData) {
-  const { a, db } = await need()
+  const { a, db } = await need('compta.abonnements.supprimer')
   const password = String(f.get('password') ?? '')
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!password || !url || !anon || !a.email) done(f, 'Saisissez votre mot de passe pour confirmer la suppression.', true)

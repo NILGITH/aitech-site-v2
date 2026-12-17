@@ -117,7 +117,7 @@ export default async function ContentTable({ params, searchParams }: { params: P
   const { poste } = await searchParams
   const def = TABLES[table]
   if (!def) notFound()
-  await requirePerm(permForTable(table))
+  await requirePerm(permForTable(table, 'voir'))
   const db = (await sessionClient())!
   const hasPoste = def.fields.some((f) => f.name === 'poste')
   let q = db.from(table).select('*').order(def.order, { ascending: def.order !== 'starts_at' })

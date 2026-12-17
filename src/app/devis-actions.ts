@@ -21,10 +21,10 @@ const disc = (i: { discount_type?: unknown; discount_value?: unknown }): { disco
 }
 const num = (v: unknown) => { const n = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0 }
 
-async function need() {
+async function need(perm = 'devis.documents.modifier') {
   const a = await getAccess()
   if (!a) redirect('/admin/login')
-  if (!can(a, 'devis')) redirect('/admin?refus=devis')
+  if (!can(a, perm)) redirect(`/admin?refus=${perm}`)
   const db = await sessionClient()
   if (!db) redirect('/admin/login')
   return { a, db }
@@ -59,7 +59,7 @@ async function insertQuote(db: NonNullable<Awaited<ReturnType<typeof sessionClie
 
 /** Demande reçue du site → devis (offre technique et financière) prérempli, à compléter avec les prix. */
 export async function createQuoteFromRequest(f: FormData) {
-  const { a, db } = await need()
+  const { a, db } = await need('devis.demandes.traiter')
   const rid = str(f, 'id')
   const { data: ex } = await db.from('quotes').select('id').eq('request_id', rid).eq('kind', 'devis').order('created_at').limit(1).maybeSingle()
   if (ex) redirect(`/admin/documents/${ex.id}`)
@@ -85,7 +85,7 @@ export async function createQuoteFromRequest(f: FormData) {
 
 /** Devis ou proforma sans demande préalable (client rencontré, appel, etc.). */
 export async function createBlankQuote(f: FormData) {
-  const { a, db } = await need()
+  const { a, db } = await need('devis.documents.creer')
   const m = str(f, 'model') as QuoteModel
   const model: QuoteModel = MODELS.includes(m) ? m : str(f, 'kind') === 'devis' ? 'projet' : 'proforma'
   const kind = kindOf(model)
@@ -100,7 +100,7 @@ export async function createBlankQuote(f: FormData) {
 
 /** Enregistre le document et ses lignes (uniquement tant qu'il est en brouillon). */
 export async function saveQuote(_: FormState, f: FormData): Promise<FormState> {
-  const { db } = await need()
+  const { db } = await need('devis.documents.modifier')
   const id = str(f, 'id')
   const { data: cur } = await db.from('quotes').select('status, kind').eq('id', id).maybeSingle()
   if (!cur) return { ok: false, message: 'Document introuvable.' }
@@ -135,7 +135,7 @@ export async function saveQuote(_: FormState, f: FormData): Promise<FormState> {
 
 /** Devis → proforma : mêmes lignes et même client, nouveau numéro, prêt à envoyer. */
 export async function convertToProforma(f: FormData) {
-  const { a, db } = await need()
+  const { a, db } = await need('devis.documents.creer')
   const id = str(f, 'id')
   if (await closedDoc(db, id)) redirect(`/admin/documents/${id}?erreur=verrouille`)
   const { data: ex } = await db.from('quotes').select('id').eq('parent_id', id).eq('kind', 'proforma').order('created_at').limit(1).maybeSingle()
@@ -155,7 +155,7 @@ export async function convertToProforma(f: FormData) {
 
 /** Envoie le lien du document : e-mail d'abord ; WhatsApp seulement si l'e-mail est impossible. */
 export async function sendQuote(_: FormState & { link?: string }, f: FormData): Promise<FormState & { link?: string }> {
-  const { db } = await need()
+  const { db } = await need('devis.documents.envoyer')
   const id = str(f, 'id')
   const { data: q } = await db.from('quotes').select('*').eq('id', id).maybeSingle()
   if (!q) return { ok: false, message: 'Document introuvable.' }
@@ -196,14 +196,14 @@ export async function sendQuote(_: FormState & { link?: string }, f: FormData): 
 
 /** Marque le document « envoyé » sans envoi automatique (lien transmis à la main). */
 export async function markSent(f: FormData) {
-  const { db } = await need()
+  const { db } = await need('devis.documents.envoyer')
   if (await closedDoc(db, str(f, 'id'))) return
   await db.from('quotes').update({ status: 'envoye', sent_at: new Date().toISOString(), sent_via: 'manuel', updated_at: new Date().toISOString() }).eq('id', str(f, 'id')).eq('status', 'brouillon')
   revalidatePath(`/admin/documents/${str(f, 'id')}`); revalidatePath('/admin/documents')
 }
 
 export async function setQuoteState(f: FormData) {
-  const { db } = await need()
+  const { db } = await need('devis.documents.modifier')
   if (await closedDoc(db, str(f, 'id'))) return
   const status = str(f, 'status')
   if (!['brouillon', 'envoye', 'accepte', 'refuse', 'expire'].includes(status)) return
@@ -212,7 +212,7 @@ export async function setQuoteState(f: FormData) {
 }
 
 export async function deleteQuote(f: FormData) {
-  const { db } = await need()
+  const { db } = await need('devis.documents.supprimer')
   if (await closedDoc(db, str(f, 'id'))) redirect(`/admin/documents/${str(f, 'id')}?erreur=verrouille`)
   await db.from('quotes').delete().eq('id', str(f, 'id')).eq('status', 'brouillon')
   revalidatePath('/admin/documents')

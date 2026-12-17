@@ -14,7 +14,7 @@ const OPTS: StatusOption[] = [
 ]
 
 export default async function Orders({ searchParams }: { searchParams: Promise<{ statut?: string; q?: string }> }) {
-  await requirePerm('boutique')
+  await requirePerm('boutique.commandes.voir')
   const { statut, q } = await searchParams
   const db = (await sessionClient())!
   const { data } = await db.from('orders').select('*, order_items(name, quantity, unit_price_xof)').order('created_at', { ascending: false }).limit(500)

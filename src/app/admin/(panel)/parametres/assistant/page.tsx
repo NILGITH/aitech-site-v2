@@ -5,7 +5,7 @@ import AssistantForm from './AssistantForm'
 import { msConfigured, msRedirect } from '@/lib/ms'
 
 export default async function AssistantSettings() {
-  await requirePerm('parametres')
+  await requirePerm('parametres.assistant')
   const db = (await sessionClient())!
   const { data: n } = await db.from('notification_settings').select('*').eq('id', 1).maybeSingle()
   const st = (v: unknown) => (typeof v === 'string' && v ? (mask(decrypt(v)) ?? 'illisible : clé de chiffrement modifiée') : null)

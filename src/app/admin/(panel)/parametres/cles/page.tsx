@@ -6,7 +6,7 @@ import { sessionClient } from '@/lib/supabase'
 type Line = { name: string; where: string; ok: boolean; detail: string; href?: string }
 
 export default async function Keys() {
-  await requirePerm('parametres')
+  await requirePerm('parametres.cles')
   const db = (await sessionClient())!
   const [{ data: p }, { data: n }] = await Promise.all([
     db.from('payment_settings').select('*').eq('id', 1).maybeSingle(),
