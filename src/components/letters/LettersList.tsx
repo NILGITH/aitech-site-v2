@@ -24,6 +24,13 @@ export default async function LettersList({ base, searchParams }: { base: string
         <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Nouveau courrier</summary>
         <form action={createLetter} className="g-form" style={{ marginTop: 12 }}>
           <input type="hidden" name="base" value={base} />
+          <label className="wide">Partir d’un courrier existant (modèle)
+            <select name="model_id" defaultValue="">
+              <option value="">Courrier vierge</option>
+              {rows.map((r) => <option key={r.id} value={r.id}>{r.number} · {r.client_name}{r.subject ? ` · ${r.subject.slice(0, 60)}` : ''}</option>)}
+            </select>
+            <span className="a-sub">L’objet, le texte, l’en-tête et les copies sont repris ; indiquez le nouveau destinataire et modifiez ensuite.</span>
+          </label>
           <label>Entreprise ou client<input name="client_name" required maxLength={160} /></label>
           <label>Destinataire (nom)<input name="recipient_name" maxLength={120} /></label>
           <label>E-mail du destinataire<input name="email" type="email" /></label>

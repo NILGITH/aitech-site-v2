@@ -31,9 +31,13 @@ export async function createLetter(f: FormData) {
   const { a, db } = await need()
   const kind = ['relance', 'client'].includes(str(f, 'kind')) ? str(f, 'kind') : 'courrier'
   const ref = str(f, 'ref_id')
+  // Modèle : on reprend le contenu d'un courrier existant (objet, texte, en-tête, copies) pour un autre destinataire.
+  const mid = str(f, 'model_id')
+  const model = /^[0-9a-f-]{36}$/.test(mid) ? ((await db.from('letters').select('kind, subject, body, tag, cc_emails').eq('id', mid).maybeSingle()).data as Pick<Letter, 'kind' | 'subject' | 'body' | 'tag' | 'cc_emails'> | null) : null
   const { data, error } = await db.from('letters').insert({
-    kind, created_by: a.user_id, client_name: str(f, 'client_name').slice(0, 160), recipient_name: str(f, 'recipient_name').slice(0, 120) || null,
-    email: EMAIL.test(str(f, 'email')) ? str(f, 'email') : null, subject: str(f, 'subject').slice(0, 200), body: str(f, 'body').slice(0, 12000),
+    kind: model ? model.kind : kind, created_by: a.user_id, client_name: str(f, 'client_name').slice(0, 160), recipient_name: str(f, 'recipient_name').slice(0, 120) || null,
+    email: EMAIL.test(str(f, 'email')) ? str(f, 'email') : null, subject: (str(f, 'subject') || model?.subject || '').slice(0, 200), body: (str(f, 'body') || model?.body || '').slice(0, 12000),
+    ...(model ? { tag: model.tag ?? null, cc_emails: model.cc_emails ?? [] } : {}),
     ref_type: str(f, 'ref_type').slice(0, 30) || null, ref_id: /^[0-9a-f-]{36}$/.test(ref) ? ref : null,
   }).select('id').single()
   if (error || !data) redirect(`${base(f)}?erreur=1`)
