@@ -176,6 +176,26 @@ export async function addContact(f: FormData) {
   return error ? done(`${to}/${cid}?tab=contacts`, 'Contact non ajouté.', true) : done(`${to}/${cid}?tab=contacts`, `${name} peut maintenant se connecter par code.`)
 }
 
+export async function updateContact(f: FormData) {
+  const { admin } = await requireInfra()
+  const cid = clean(f.get('client_id'), 40), to = `/admin/infogerance/clients/${cid}?tab=contacts`
+  if (!admin) return done('/admin/infogerance/clients', 'Réservé au responsable.', true)
+  const name = clean(f.get('name'), 120), phone = clean(f.get('phone'), 40), email = clean(f.get('email'), 160)
+  if (!name || (!phone && !email)) return done(to, 'Indiquez le nom et au moins un numéro WhatsApp ou un e-mail.', true)
+  const db = (await sessionClient())!
+  const { error } = await db.from('infra_contacts').update({ name, phone: phone || null, email: email || null }).eq('id', clean(f.get('id'), 40)).eq('client_id', cid)
+  return done(to, error ? 'Modification impossible.' : `${name} : coordonnées mises à jour.`, !!error)
+}
+
+export async function deleteContact(f: FormData) {
+  const { admin } = await requireInfra()
+  const cid = clean(f.get('client_id'), 40), to = `/admin/infogerance/clients/${cid}?tab=contacts`
+  if (!admin) return done('/admin/infogerance/clients', 'Réservé au responsable.', true)
+  const db = (await sessionClient())!
+  const { error } = await db.from('infra_contacts').delete().eq('id', clean(f.get('id'), 40)).eq('client_id', cid)
+  return done(to, error ? 'Suppression impossible.' : 'Contact supprimé : il ne peut plus se connecter.', !!error)
+}
+
 export async function toggleContact(f: FormData) {
   const { admin } = await requireInfra()
   if (!admin) return done('/admin/infogerance/clients', 'Réservé au responsable.', true)
@@ -194,13 +214,20 @@ export async function sendClientLink(f: FormData) {
   const { data: c } = await db.from('infra_clients').select('name, slug, active').eq('id', cid).maybeSingle()
   if (!c) return done('/admin/infogerance/clients', 'Entreprise introuvable.', true)
   if (!c.active) return done(to, 'Le lien est désactivé : réactivez-le avant de l’envoyer.', true)
-  const { data: contacts } = await db.from('infra_contacts').select('name, phone, email').eq('client_id', cid).eq('active', true)
-  if (!contacts?.length) return done(`${to}?tab=contacts`, 'Ajoutez d’abord au moins un contact autorisé.', true)
+  const picked = f.getAll('contact').map((x) => clean(x, 40)).filter(Boolean)
+  const via = ['email', 'whatsapp', 'both'].includes(String(f.get('via'))) ? String(f.get('via')) : 'auto'
+  let q = db.from('infra_contacts').select('name, phone, email').eq('client_id', cid).eq('active', true)
+  if (picked.length) q = q.in('id', picked)
+  const { data: found } = await q
+  if (f.get('chosen') === '1' && !picked.length) return done(`${to}?tab=contacts`, 'Cochez au moins un contact.', true)
+  // Canal choisi : e-mail seul, WhatsApp seul, ou les deux ; sans choix, e-mail d'abord et WhatsApp à défaut.
+  const contacts = (found ?? []).map((k) => via === 'email' ? { ...k, phone: null } : via === 'whatsapp' ? { ...k, email: null } : k).filter((k) => k.email || k.phone)
+  if (!contacts.length) return done(`${to}?tab=contacts`, picked.length ? 'Les contacts cochés n’ont pas de coordonnée pour ce canal.' : 'Ajoutez d’abord au moins un contact autorisé.', true)
   const url = portal(c.slug)
   for (const k of contacts) {
-    tell({ name: k.name, email: k.email, phone: k.phone }, 'Votre espace assistance AITECH', 'Votre espace assistance est prêt', [`Voici l’espace dédié à ${c.name} pour demander de l’assistance, de la maintenance ou le dépannage de vos équipements, y compris la vidéosurveillance.`, 'Pour vous connecter, saisissez votre adresse e-mail professionnelle : vous recevez un code à 6 chiffres par e-mail. Ce lien est personnel à votre entreprise ; ne le partagez qu’avec vos collègues.'], 'infra_link', { label: 'Ouvrir mon espace assistance', url }, { facts: [['Entreprise', c.name], ['Votre lien', url]] })
+    tell({ name: k.name, email: k.email, phone: k.phone }, 'Votre espace assistance AITECH', 'Votre espace assistance est prêt', [`Voici l’espace dédié à ${c.name} pour demander de l’assistance, de la maintenance ou le dépannage de vos équipements, y compris la vidéosurveillance.`, 'Pour vous connecter, saisissez votre adresse e-mail professionnelle : vous recevez un code à 6 chiffres par e-mail. Ce lien est personnel à votre entreprise ; ne le partagez qu’avec vos collègues.'], 'infra_link', { label: 'Ouvrir mon espace assistance', url }, { facts: [['Entreprise', c.name], ['Votre lien', url]], ...(via === 'both' ? { wa: 'always' as const } : {}) })
   }
-  return done(to, `Lien envoyé à ${contacts.length} contact${contacts.length > 1 ? 's' : ''}.`)
+  return done(`${to}${picked.length ? '?tab=contacts' : ''}`, `Lien envoyé à ${contacts.length} contact${contacts.length > 1 ? 's' : ''}.`)
 }
 
 /** Nouveau lien : l'ancien cesse de fonctionner et toutes les connexions en cours sont coupées. */

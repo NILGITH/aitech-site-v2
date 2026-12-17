@@ -7,7 +7,7 @@ import { can, getAccess } from '@/lib/access'
 import { createLetter } from '@/app/letters-actions'
 import LinkPanel from '@/components/infra/LinkPanel'
 import ImageField from '@/components/ImageField'
-import { addContact, archiveClient, deleteClient, regenerateLink, saveClient, sendClientLink, toggleClient, toggleContact } from '@/app/infra-admin-actions'
+import { addContact, archiveClient, deleteClient, regenerateLink, saveClient, sendClientLink, toggleClient, toggleContact, updateContact, deleteContact } from '@/app/infra-admin-actions'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Entreprise cliente' }
@@ -86,15 +86,40 @@ export default async function Entreprise({ params, searchParams }: { params: Pro
       {tab === 'contacts' && (
         <div className="stack">
           <div className="a-card"><div className="scroll"><table className="a-table">
-            <thead><tr><th>Contact</th><th>WhatsApp</th><th>E-mail</th><th></th></tr></thead>
+            <thead><tr><th style={{ width: 36 }}></th><th>Contact</th><th>WhatsApp</th><th>E-mail</th><th></th></tr></thead>
             <tbody>
-              {contacts.length === 0 && <tr><td colSpan={4} className="muted" style={{ padding: 18 }}>Aucun contact enregistré. C’est facultatif : toute adresse e-mail du nom de domaine peut se connecter.</td></tr>}
+              {contacts.length === 0 && <tr><td colSpan={5} className="muted" style={{ padding: 18 }}>Aucun contact enregistré. C’est facultatif : toute adresse e-mail du nom de domaine peut se connecter.</td></tr>}
               {contacts.map((x) => (
-                <tr key={x.id} style={{ opacity: x.active ? 1 : 0.5 }}><td>{x.name}</td><td>{x.phone ?? '—'}</td><td>{x.email ?? '—'}</td>
-                  <td><form action={toggleContact}><input type="hidden" name="id" value={x.id} /><input type="hidden" name="client_id" value={id} /><input type="hidden" name="active" value={x.active ? '0' : '1'} /><button className="a-copy" type="submit">{x.active ? 'Retirer l’accès' : 'Rétablir'}</button></form></td></tr>
+                <tr key={x.id} style={{ opacity: x.active ? 1 : 0.6 }}>
+                  <td><input type="checkbox" name="contact" value={x.id} form="send-link" defaultChecked={x.active} disabled={!x.active} aria-label={`Envoyer le lien à ${x.name}`} style={{ width: 18, height: 18 }} /></td>
+                  <td>{x.name}</td><td>{x.phone ?? '—'}</td><td>{x.email ?? '—'}</td>
+                  <td>
+                    <details>
+                      <summary className="a-copy" style={{ cursor: 'pointer', display: 'inline-block' }}>Modifier</summary>
+                      <form action={updateContact} className="g-form" style={{ marginTop: 8, minWidth: 260 }}>
+                        <input type="hidden" name="id" value={x.id} /><input type="hidden" name="client_id" value={id} />
+                        <label>Nom *<input name="name" defaultValue={x.name} required /></label>
+                        <label>Numéro WhatsApp<input name="phone" type="tel" defaultValue={x.phone ?? ''} /></label>
+                        <label>E-mail<input name="email" type="email" defaultValue={x.email ?? ''} /></label>
+                        <button className="btn small" type="submit">Enregistrer</button>
+                      </form>
+                      <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                        <form action={toggleContact}><input type="hidden" name="id" value={x.id} /><input type="hidden" name="client_id" value={id} /><input type="hidden" name="active" value={x.active ? '0' : '1'} /><button className="a-copy" type="submit">{x.active ? 'Retirer l’accès' : 'Rétablir'}</button></form>
+                        <form action={deleteContact}><input type="hidden" name="id" value={x.id} /><input type="hidden" name="client_id" value={id} /><button className="a-danger" type="submit">Supprimer ce contact</button></form>
+                      </div>
+                    </details>
+                  </td></tr>
               ))}
             </tbody>
           </table></div></div>
+          {contacts.some((x) => x.active) && (
+            <form id="send-link" action={sendClientLink} className="a-card g-box g-form">
+              <input type="hidden" name="id" value={client.id} /><input type="hidden" name="chosen" value="1" />
+              <p className="wide" style={{ margin: 0 }}><b>Envoyer le lien d’accès</b> aux contacts cochés ci-dessus.</p>
+              <label>Envoyer par<select name="via" defaultValue="both"><option value="both">E-mail et WhatsApp</option><option value="email">E-mail seulement</option><option value="whatsapp">WhatsApp seulement</option></select></label>
+              <button className="btn small" type="submit">Envoyer le lien aux contacts cochés</button>
+            </form>
+          )}
           <form action={addContact} className="a-card g-box g-form">
             <input type="hidden" name="client_id" value={id} />
             <label>Nom *<input name="name" required /></label>
