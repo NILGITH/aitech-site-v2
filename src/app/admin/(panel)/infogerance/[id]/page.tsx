@@ -17,7 +17,7 @@ export default async function Ticket({ params, searchParams }: { params: Promise
   const db = (await sessionClient())!
   const [{ data }, { data: evs }, { data: techs }] = await Promise.all([
     db.from('infra_tickets').select(`${TICKET_COLS}, infra_clients(name, slug)`).eq('id', id).maybeSingle(),
-    db.from('infra_events').select('id, kind, side, author, body, internal, created_at').eq('ticket_id', id).order('created_at'),
+    db.from('infra_events').select('id, kind, side, author, body, internal, created_at, files').eq('ticket_id', id).order('created_at'),
     db.rpc('infra_techs'),
   ])
   if (!data) notFound()
@@ -29,7 +29,7 @@ export default async function Ticket({ params, searchParams }: { params: Promise
   const archived = Boolean(t.archived_at)
   const chat: ChatEvent[] = [
     { key: 'desc', kind: 'message', side: 'client', author: t.requester_name, body: t.description, at: t.created_at },
-    ...events.filter((e) => e.kind !== 'creation').map((e) => ({ key: e.id, kind: e.kind, side: e.side as 'client' | 'equipe', author: e.side === 'client' ? e.author : 'AITECH', body: e.body, at: e.created_at, internal: e.internal })),
+    ...events.filter((e) => e.kind !== 'creation').map((e) => ({ key: e.id, kind: e.kind, side: e.side as 'client' | 'equipe', author: e.side === 'client' ? e.author : 'AITECH', body: e.body, at: e.created_at, internal: e.internal, files: e.files })),
   ]
   const wait = t.first_response_at ? new Date(t.first_response_at).getTime() - new Date(t.created_at).getTime() : null
   const total = t.resolved_at ? new Date(t.resolved_at).getTime() - new Date(t.created_at).getTime() : null

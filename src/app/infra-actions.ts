@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { COOKIE, KINDS, getKinds, ticketPath, SESSION_HOURS, getSession, rpc, sessionToken, tell, type Brand } from '@/lib/infra'
 import { loadConfig, notify, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { SITE_URL } from '@/lib/site'
+import { parseFiles } from '@/lib/infra-files'
 
 export type OtpState = { step: 'target' | 'code'; target?: string; message?: string; error?: boolean }
 
@@ -112,12 +113,14 @@ export async function addComment(_: TicketState, f: FormData): Promise<TicketSta
   const t = await sessionToken()
   if (!t) return { message: 'Votre session a expiré. Reconnectez-vous.' }
   const id = clean(f.get('id'), 40)
-  const r = await rpc<{ ok: boolean; error?: string; number?: string; subject?: string; assigned_to?: string | null }>('infra_comment_add', { p_session: t, p_id: id, p_body: clean(f.get('body'), 3000) })
-  if (!r?.ok) return { message: r?.error === 'cloture' ? 'Cette demande est clôturée. Créez une nouvelle demande si besoin.' : 'Écrivez au moins quelques mots.' }
+  const files = parseFiles(f.get('files'), id)
+  const r = await rpc<{ ok: boolean; error?: string; number?: string; subject?: string; assigned_to?: string | null }>('infra_comment_add_v2', { p_session: t, p_id: id, p_body: clean(f.get('body'), 3000), p_files: files })
+  if (!r?.ok) return { message: r?.error === 'cloture' ? 'Cette demande est clôturée. Créez une nouvelle demande si besoin.' : 'Écrivez un message ou joignez un fichier.' }
+  const pj = files.length ? `${files.length} pièce${files.length > 1 ? 's' : ''} jointe${files.length > 1 ? 's' : ''}` : ''
   if (r.assigned_to) {
     const tech = await rpc<{ name: string; email: string | null; phone: string | null }>('infra_staff_contact', { p_user: r.assigned_to })
-    if (tech) tell(tech, `Réponse du client sur ${r.number}`, `Le client a répondu sur ${r.number}`, [`Ticket ${r.number} : ${r.subject}`, clean(f.get('body'), 300)], 'infra_tech_reply', { label: 'Répondre au client', url: `${SITE_URL}/admin/infogerance/${id}` }, { facts: [['Ticket', r.number ?? ''], ['Sujet', r.subject ?? '']] })
-  } else notify({ event: 'infra_reply', admin: { subject: `Réponse client sur ${r.number}`, lines: [`${r.subject}`, clean(f.get('body'), 300)] } })
+    if (tech) tell(tech, `Réponse du client sur ${r.number}`, `Le client a répondu sur ${r.number}`, [`Ticket ${r.number} : ${r.subject}`, clean(f.get('body'), 300), ...(pj ? [pj] : [])], 'infra_tech_reply', { label: 'Répondre au client', url: `${SITE_URL}/admin/infogerance/${id}` }, { facts: [['Ticket', r.number ?? ''], ['Sujet', r.subject ?? '']] })
+  } else notify({ event: 'infra_reply', admin: { subject: `Réponse client sur ${r.number}`, lines: [`${r.subject}`, clean(f.get('body'), 300), ...(pj ? [pj] : [])] } })
   revalidatePath(`/assistance/ticket/${id}`)
   return { ok: true, message: 'Message envoyé.' }
 }

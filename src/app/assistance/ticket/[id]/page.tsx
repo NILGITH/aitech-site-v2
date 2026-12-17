@@ -19,7 +19,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { ticket: t, events } = data
   const chat: ChatEvent[] = [
     { key: 'desc', kind: 'message', side: 'client', author: t.requester_name, body: t.description, at: t.created_at },
-    ...events.map((e, i) => ({ key: `e${i}`, kind: e.kind, side: e.side, author: e.author, body: e.body, at: e.created_at })),
+    ...events.map((e, i) => ({ key: `e${i}`, kind: e.kind, side: e.side, author: e.author, body: e.body, at: e.created_at, files: e.files })),
   ]
   const rank = ({ ouvert: 0, assigne: 1, en_cours: 2, en_attente: 2, resolu: 3, cloture: 4 } as Record<string, number>)[t.status] ?? 0
   const steps = ['Reçue', 'Prise en charge', 'En cours', 'Résolue', 'Clôturée']

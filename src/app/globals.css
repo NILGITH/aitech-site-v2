@@ -1288,3 +1288,12 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
 .voice-btn.on{background:#D9362B;border-color:#D9362B;color:#fff;animation:voice-pulse 1.2s infinite}
 @keyframes voice-pulse{0%{box-shadow:0 0 0 0 rgba(217,54,43,.5)}100%{box-shadow:0 0 0 12px rgba(217,54,43,0)}}
 @media (prefers-reduced-motion:reduce){.voice-btn.on{animation:none}}
+
+.chat-files{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.chat-files img{display:block;max-width:240px;max-height:180px;border-radius:10px;margin-bottom:4px;border:1px solid rgba(0,0,0,.12)}
+.chat-files a{color:inherit;text-decoration:underline;font-size:14px;word-break:break-all}.chat-files small{opacity:.75}
+.chat-pending{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.chat-pending li{background:#EAF2FA;color:#12315A;border-radius:999px;padding:3px 6px 3px 12px;font-size:13px;display:flex;align-items:center;gap:6px}
+.chat-pending button{border:0;background:#12315A;color:#fff;width:20px;height:20px;border-radius:50%;cursor:pointer;line-height:1}
+.chat-attach{border:1px solid #1A62BC;background:#fff;color:#1A62BC;border-radius:999px;padding:6px 14px;font:600 13.5px inherit;cursor:pointer}
+.chat-attach:disabled{opacity:.55;cursor:default}

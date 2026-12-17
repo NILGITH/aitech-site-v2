@@ -1,4 +1,5 @@
 'use server'
+import { parseFiles } from '@/lib/infra-files'
 import { redirect } from 'next/navigation'
 import { randomInt } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
@@ -95,18 +96,19 @@ export async function replyTicket(_: ChatState, f: FormData): Promise<ChatState>
   const id = clean(f.get('id'), 40)
   const body = clean(f.get('body'), 3000)
   const internal = f.get('internal') === 'on'
-  if (body.length < 2) return { message: 'Écrivez votre message.' }
+  const files = parseFiles(f.get('files'), id)
+  if (body.length < 2 && !files.length) return { message: 'Écrivez votre message ou joignez un fichier.' }
   const { db, t } = await load(id)
   if (!t) return { message: 'Ticket introuvable.' }
   if (t.status === 'cloture') return { message: 'La conversation est clôturée.' }
   if (!t.assigned_to) await db.rpc('infra_claim', { p_ticket: id })
-  const { error } = await db.from('infra_events').insert({ ticket_id: id, kind: internal ? 'note' : 'message', side: 'equipe', author: 'AITECH', body, internal })
+  const { error } = await db.from('infra_events').insert({ ticket_id: id, kind: internal ? 'note' : 'message', side: 'equipe', author: 'AITECH', body, internal, files })
   if (error) return { message: 'Message non enregistré.' }
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (!internal && !t.first_response_at) patch.first_response_at = new Date().toISOString()
   if (!internal && t.status === 'en_attente') patch.status = 'en_cours'
   await db.from('infra_tickets').update(patch).eq('id', id)
-  if (!internal) toClient(t, `Nouveau message sur votre demande ${t.number}`, [`« ${t.subject} »`, body.slice(0, 500), 'Répondez directement depuis votre espace : la conversation reste ouverte jusqu\'à la clôture.'], 'infra_client_reply')
+  if (!internal) toClient(t, `Nouveau message sur votre demande ${t.number}`, [`« ${t.subject} »`, ...(body ? [body.slice(0, 500)] : []), ...(files.length ? [`${files.length} pièce(s) jointe(s) à consulter dans votre espace.`] : []), 'Répondez directement depuis votre espace : la conversation reste ouverte jusqu\'à la clôture.'], 'infra_client_reply')
   revalidatePath(`/admin/infogerance/${id}`)
   return { ok: true }
 }

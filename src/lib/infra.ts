@@ -43,7 +43,8 @@ export type SubOpt = { id: string; label: string; description: string | null; hi
 export type Opt = { id: string; kind: string; label: string; description: string | null; hint: string | null; subs: SubOpt[] }
 export const ticketPath = (t: { kind: string; option_label?: string | null; suboption_label?: string | null }) => [KINDS[t.kind], t.option_label, t.suboption_label].filter(Boolean).join(' › ')
 export type TicketRow = { id: string; number: string; kind: string; option_label: string | null; suboption_label: string | null; priority: string; subject: string; status: string; created_at: string; updated_at: string; requester_name: string }
-export type TicketEvent = { kind: string; side: 'client' | 'equipe'; author: string | null; body: string | null; created_at: string }
+export type TicketEvent = { kind: string; side: 'client' | 'equipe'; author: string | null; body: string | null; created_at: string; files?: ChatFile[] }
+export type ChatFile = { name: string; path: string; size: number; type: string }
 export type TicketFull = { ticket: { id: string; number: string; kind: string; option_label: string | null; suboption_label: string | null; priority: string; subject: string; description: string; status: string; created_at: string; resolution: string | null; requester_name: string; technician: string | null }; events: TicketEvent[] }
 
 /** Appel d'une fonction protégée par la clé du serveur (les espaces clients ne sont pas des comptes Supabase). */
