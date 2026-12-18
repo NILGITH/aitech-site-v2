@@ -15,6 +15,11 @@ export const CATALOG: Module[] = [
     { key: 'demandes', label: 'Demandes de devis', can: 'Demandes reçues du site', actions: [A('voir', 'Voir les demandes'), A('traiter', 'Traiter (statut, créer un devis)'), A('supprimer', 'Supprimer une demande', 'Suppression définitive')] },
     { key: 'documents', label: 'Devis et proformas', can: 'Documents envoyés aux clients', actions: [A('voir', 'Voir et télécharger'), A('creer', 'Créer'), A('modifier', 'Modifier (lignes, remises, conditions)'), A('envoyer', 'Envoyer au client (avec copies)', 'Engage l’entreprise'), A('supprimer', 'Supprimer ou annuler', 'Suppression définitive')] },
   ] },
+  { key: 'commercial', label: 'Espace commercial', group: 'Clients et ventes', can: ['Pistes et pipeline', 'Prospection réseaux sociaux', 'Veille concurrentielle'], menus: [
+    { key: 'pipeline', label: 'Pipeline des pistes', can: 'Appels d’offres, entreprises, événements, recrutements', actions: [A('voir', 'Voir les pistes'), A('modifier', 'Créer, modifier, changer le statut, convertir en tâche'), A('supprimer', 'Supprimer une piste', 'Suppression définitive')] },
+    { key: 'prospection', label: 'Prospection réseaux sociaux', can: 'Startups et organisateurs à contacter', actions: [A('voir', 'Voir'), A('modifier', 'Créer et modifier')] },
+    { key: 'veille', label: 'Veille concurrentielle', can: 'Concurrents d’AITECH et signaux du marché', actions: [A('voir', 'Voir'), A('modifier', 'Créer et modifier')] },
+  ] },
   { key: 'messagerie', label: 'Messagerie WhatsApp', group: 'Clients et ventes', can: ['Lire les conversations WhatsApp', 'Répondre aux clients'], menus: [
     { key: 'whatsapp', label: 'Conversations', can: 'Boîte WhatsApp', actions: [A('voir', 'Lire les conversations'), A('repondre', 'Répondre aux clients')] },
   ] },

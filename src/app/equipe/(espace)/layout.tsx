@@ -30,7 +30,8 @@ export default async function Layout({ children }: { children: React.ReactNode }
           <Link href="/equipe/assistant">Assistance IA</Link>
           {(can(a, 'courriers') || can(a, 'courriers_valider')) && <Link href="/equipe/courriers">Courriers</Link>}
         </NavGroup>
-        <NavGroup title="Communication et outils" color="#5AA9FF" hrefs={['/equipe/reseaux', '/equipe/rapports', '/equipe/projets', '/equipe/importer']} exclusive>
+        <NavGroup title="Communication et outils" color="#5AA9FF" hrefs={['/equipe/commercial', '/equipe/reseaux', '/equipe/rapports', '/equipe/projets', '/equipe/importer']} exclusive>
+          {can(a, 'commercial') && <NavLink href="/equipe/commercial">Espace commercial</NavLink>}
           <NavLink href="/equipe/reseaux">Réseaux sociaux</NavLink>
           <NavLink href="/equipe/rapports">Rapports</NavLink>
           <NavLink href="/equipe/importer">Importer des tâches</NavLink>
