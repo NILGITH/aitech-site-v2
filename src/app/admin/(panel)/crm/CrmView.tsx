@@ -3,35 +3,33 @@ import { can, getAccess } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { today } from '@/lib/tasks'
 import { CLIENT_TYPES, LEAD_KINDS, LEAD_STATUS, PROSPECT_STATUS, type Lead } from '@/lib/commercial'
-import { addLeadNote, decideSuggestion, deleteLead, leadToTask, setLeadStatus, setProspectStatus } from '@/app/commercial-actions'
+import { addLeadNote, draftMailFromLead, decideSuggestion, deleteLead, leadToTask, setLeadStatus, setProspectStatus } from '@/app/commercial-actions'
 import { createQuoteFromLead } from '@/app/devis-actions'
 import Link from 'next/link'
 import { CompetitorForm, LeadForm, ProspectForm } from './Forms'
 
-export const metadata = { title: 'Espace commercial' }
 type Prospect = { client_type: string; origin_detail: string | null; id: string; name: string; platform: string | null; profile_url: string | null; contact_name: string | null; note: string | null; status: keyof typeof PROSPECT_STATUS; followup_on: string | null }
 type Competitor = { id: string; name: string; role: string | null; summary: string | null; threat: string | null; signal: string | null; signal_on: string | null }
 type Activity = { lead_id: string; kind: string; body: string; by_name: string | null; created_at: string }
-const VUES = { pipeline: 'Pipeline', prospection: 'Prospection réseaux sociaux', veille: 'Veille concurrentielle', methode: 'Méthode' } as const
+export type Vue = 'commercial' | 'suivi' | 'prospection' | 'veille'
+export const PATHS: Record<string, string> = { commercial: '/admin/crm', suivi: '/admin/crm/suivi', prospection: '/admin/crm/prospection', veille: '/admin/crm/veille', mails: '/admin/crm/mails' }
 const fr = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '')
 const tone = (s: string) => (s === 'gagne' || s === 'converti' ? 'fait' : s === 'a_relancer' ? 'late' : s === 'clos' || s === 'perdu' ? 'bloque' : 'en_cours')
 
-export default async function Commercial({ searchParams }: { searchParams: Promise<{ vue?: string; statut?: string; nature?: string; client?: string }> }) {
+export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: string; nature?: string; client?: string } }) {
   const a = await getAccess()
-  if (!a) redirect('/equipe/login')
-  if (!can(a, 'commercial')) redirect('/equipe')
-  const sp = await searchParams
-  const vue = (sp.vue && sp.vue in VUES ? sp.vue : 'pipeline') as keyof typeof VUES
+  if (!a) redirect('/admin/login')
+  if (!can(a, 'commercial')) redirect('/admin')
   const db = (await sessionClient())!
   const write = can(a, 'commercial.pipeline.modifier')
   const t = today()
-  const q = (o: Record<string, string | undefined>) => { const u = new URLSearchParams(); for (const [k, v] of Object.entries({ vue, ...sp, ...o })) if (v) u.set(k, v); return `/equipe/commercial?${u}` }
+  const q = (o: Record<string, string | undefined>) => { const u = new URLSearchParams(); for (const [k, v] of Object.entries({ ...sp, ...o })) if (v) u.set(k, v); const x = u.toString(); return `${PATHS[vue]}${x ? `?${x}` : ''}` }
 
   const [{ data: ls }, { data: ps }, { data: cs }, { data: acts }] = await Promise.all([
     can(a, 'commercial.pipeline.voir') ? db.from('crm_leads').select('*').order('followup_on', { ascending: true, nullsFirst: false }).order('deadline', { ascending: true, nullsFirst: false }).limit(500) : { data: [] },
     can(a, 'commercial.prospection.voir') ? db.from('crm_prospects').select('*').order('created_at', { ascending: false }).limit(300) : { data: [] },
     can(a, 'commercial.veille.voir') ? db.from('crm_competitors').select('*').order('name') : { data: [] },
-    vue === 'pipeline' && can(a, 'commercial.pipeline.voir') ? db.from('crm_activities').select('lead_id, kind, body, by_name, created_at').order('created_at', { ascending: false }).limit(400) : { data: [] },
+    vue === 'suivi' && can(a, 'commercial.pipeline.voir') ? db.from('crm_activities').select('lead_id, kind, body, by_name, created_at').order('created_at', { ascending: false }).limit(400) : { data: [] },
   ])
   const leads = (ls ?? []) as Lead[]
   const prospects = (ps ?? []) as Prospect[]
@@ -55,17 +53,10 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
 
   return (
     <div className="stack" style={{ gap: 22 }}>
-      <div className="a-head"><div><h1 className="h2">Espace commercial AITECH</h1>
-        <p>Pistes, relances, prospection sur les réseaux sociaux et veille sur les concurrents d’AITECH, au même endroit que vos tâches.</p></div></div>
-
-      <nav className="tk-tabs" aria-label="Sections">
-        {Object.entries(VUES).map(([k, v]) => <a key={k} href={`/equipe/commercial?vue=${k}`} aria-current={vue === k ? 'page' : undefined}>{v}</a>)}
-      </nav>
-
-      {vue === 'pipeline' && (<>
+      {vue === 'commercial' && (<>
         <div className="tk-grid">
           {([['a_relancer', 'À relancer'], ['brouillon', 'Brouillons prêts'], ['envoye', 'Envoyés'], ['repondu', 'Répondus'], ['qualifie', 'Qualifiées'], ['proposition', 'Devis envoyés'], ['gagne', 'Gagnés'], ['clos', 'Clos']] as const).map(([k, label]) => (
-            <a key={k} href={q({ statut: k })} className="a-card" style={{ padding: 14, textDecoration: 'none' }}><strong style={{ fontSize: 26 }}>{count(k)}</strong><p className="muted" style={{ margin: 0 }}>{label}</p></a>
+            <a key={k} href={`${PATHS.suivi}?statut=${k}`} className="a-card" style={{ padding: 14, textDecoration: 'none' }}><strong style={{ fontSize: 26 }}>{count(k)}</strong><p className="muted" style={{ margin: 0 }}>{label}</p></a>
           ))}
         </div>
         {due.length > 0 && <p className="notice"><strong>{due.length} relance{due.length > 1 ? 's' : ''} à faire aujourd’hui ou en retard</strong> : {due.slice(0, 4).map((l) => l.name.split(' — ')[0]).join(', ')}{due.length > 4 ? '…' : ''}</p>}
@@ -83,6 +74,9 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
           </div>
         )}
         {write && <LeadForm label="Ajouter une piste" />}
+      </>)}
+
+      {vue === 'suivi' && (<>
         <nav className="tk-tabs" aria-label="Statut">
           <a href={q({ statut: undefined })} aria-current={!sp.statut ? 'page' : undefined}>Tous les statuts</a>
           {Object.entries(LEAD_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <a key={k} href={q({ statut: k })} aria-current={sp.statut === k ? 'page' : undefined}>{v}</a>)}
@@ -118,6 +112,7 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
                         <input name="followup_on" type="date" aria-label="Prochaine relance" />
                         <button className="btn small" type="submit">Changer le statut</button>
                       </form>
+                      {can(a, 'commercial.mails.modifier') && <form action={draftMailFromLead}><input type="hidden" name="lead" value={l.id} /><button className="btn small" type="submit">Préparer un mail</button></form>}
                       {l.quote_id ? <Link className="btn small" href={`/admin/documents/${l.quote_id}`}>Voir le devis</Link> : can(a, 'devis.documents.creer') && <form action={createQuoteFromLead}><input type="hidden" name="lead" value={l.id} /><button className="btn small" type="submit">Créer le devis</button></form>}
                       {can(a, 'taches') && <form action={leadToTask}><input type="hidden" name="id" value={l.id} /><button className="btn small" type="submit">Convertir en tâche</button></form>}
                       {can(a, 'commercial.pipeline.supprimer') && <form action={deleteLead}><input type="hidden" name="id" value={l.id} /><button className="btn small dark" type="submit">Supprimer</button></form>}
@@ -188,7 +183,7 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
         </div>
       </>)}
 
-      {vue === 'methode' && (
+      {vue === 'commercial' && (
         <div className="a-card" style={{ padding: 16 }}>
           <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 8 }}>
             <li>La veille quotidienne repère des pistes (marchés publics, entreprises, événements, recrutements) pour AITECH.</li>

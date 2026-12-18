@@ -18,8 +18,14 @@ const SITE_KEYS = ['slides', 'services', 'solutions', 'projects', 'team_members'
 /** Menu regroupé par métier : ce qui demande une action au quotidien d’abord, les réglages en dernier. */
 const TOP: Item[] = [{ href: '/admin', label: 'Tableau de bord', primary: true }]
 const GROUPS: Group[] = [
+  { title: 'CRM', color: '#34D399', open: true, items: [
+    { href: '/admin/crm', label: 'Espace commercial', perm: 'commercial.pipeline' },
+    { href: '/admin/crm/suivi', label: 'Suivi des pistes', perm: 'commercial.pipeline' },
+    { href: '/admin/crm/prospection', label: 'Prospection réseaux sociaux', perm: 'commercial.prospection' },
+    { href: '/admin/crm/mails', label: 'E-mails de prospection', perm: 'commercial.mails' },
+    { href: '/admin/crm/veille', label: 'Veille concurrentielle', perm: 'commercial.veille' },
+  ] },
   { title: 'Clients et ventes', color: '#5AA9FF', open: true, items: [
-    { href: '/equipe/commercial', label: 'CRM commercial', perm: 'commercial' },
     { href: '/admin/devis', label: 'Demandes de devis', perm: 'devis.demandes' },
     { href: '/admin/documents', label: 'Devis et proformas', perm: 'devis.documents' },
     { href: '/admin/courriers', label: 'Courriers', perm: 'courriers' },

@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { sessionClient } from '@/lib/supabase'
 import { can, getAccess, type Perm } from '@/lib/access'
 import { today } from '@/lib/tasks'
+import { loadConfig, sendEmail } from '@/lib/notify'
 import { CLIENT_TYPES, LEAD_KINDS, LEAD_STATUS, PROSPECT_STATUS } from '@/lib/commercial'
 import type { FormState } from '@/app/actions'
 
@@ -18,7 +19,7 @@ async function need(perm: Perm) {
   if (!db) redirect('/equipe/login')
   return { a, db }
 }
-const refresh = () => revalidatePath('/equipe/commercial')
+const refresh = () => { revalidatePath('/admin/crm', 'layout') }
 
 async function log(db: Awaited<ReturnType<typeof need>>['db'], lead: string, kind: string, body: string, by: string) {
   await db.from('crm_activities').insert({ lead_id: lead, kind, body: body.slice(0, 1000), by_name: by })
@@ -146,4 +147,69 @@ export async function decideSuggestion(f: FormData) {
     }
   }
   refresh()
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const ccOf = (f: FormData) => [...new Set([...f.getAll('cc').map(String), ...str(f, 'cc_extra').split(/[,;\s]+/)].map((x) => x.trim()).filter((x) => EMAIL.test(x)))].slice(0, 12)
+
+/** Prépare un brouillon d'e-mail à partir d'une piste, puis ouvre la boîte d'envoi. */
+export async function draftMailFromLead(f: FormData) {
+  const { a, db } = await need('commercial.mails.modifier')
+  const { data: l } = await db.from('crm_leads').select('id, name, contact_name, contact_email').eq('id', str(f, 'lead')).maybeSingle()
+  if (!l) redirect('/admin/crm/suivi')
+  const first = String(l.contact_name ?? '').split(' ')[0]
+  const { data } = await db.from('crm_emails').insert({ lead_id: l.id, to_name: l.contact_name, to_email: l.contact_email, subject: `AITECH CI : ${String(l.name).split(' — ')[0]}`.slice(0, 200), body: `Bonjour${first ? ` ${first}` : ''},\n\n\n\nCordialement,\nL'équipe AITECH CI`, created_by: a.user_id }).select('id').single()
+  revalidatePath('/admin/crm/mails')
+  redirect(`/admin/crm/mails${data ? `?ouvert=${data.id}` : ''}`)
+}
+
+export async function saveMail(_: FormState, f: FormData): Promise<FormState> {
+  const { a, db } = await need('commercial.mails.modifier')
+  const to = str(f, 'to_email')
+  if (to && !EMAIL.test(to)) return { ok: false, message: "L'adresse du destinataire n'est pas valide." }
+  if (str(f, 'subject').length < 2) return { ok: false, message: "Donnez un objet à l'e-mail." }
+  const row = { to_name: str(f, 'to_name') || null, to_email: to || null, cc_emails: ccOf(f), subject: str(f, 'subject').slice(0, 200), body: str(f, 'body').slice(0, 12000), updated_at: new Date().toISOString() }
+  const id = str(f, 'id')
+  const { error } = id
+    ? await db.from('crm_emails').update(row).eq('id', id).neq('status', 'envoye')
+    : await db.from('crm_emails').insert({ ...row, lead_id: str(f, 'lead_id') || null, created_by: a.user_id })
+  if (error) return { ok: false, message: "Le brouillon n'a pas pu être enregistré." }
+  revalidatePath('/admin/crm/mails')
+  return { ok: true, message: 'Brouillon enregistré.' }
+}
+
+/** Envoi en un clic : enregistre les dernières modifications, envoie avec les copies, note l'envoi sur la piste (relance à J+5). */
+export async function sendMail(_: FormState, f: FormData): Promise<FormState> {
+  const { a, db } = await need('commercial.mails.envoyer')
+  const saved = await saveMail(_, f)
+  if (!saved.ok) return saved
+  const id = str(f, 'id')
+  const { data: m } = await db.from('crm_emails').select('*').eq('id', id).maybeSingle()
+  if (!m || m.status === 'envoye') return { ok: false, message: 'Cet e-mail est déjà parti.' }
+  if (!m.to_email) return { ok: false, message: 'Indiquez le destinataire avant d’envoyer.' }
+  const c = await loadConfig()
+  const lines = String(m.body).split(/\n+/).map((x) => x.trim()).filter(Boolean)
+  const ok = c ? await sendEmail(c, m.to_email, m.subject, m.subject, lines, 'crm_mail', undefined, undefined, { cc: m.cc_emails ?? [] }) : false
+  const now = new Date().toISOString()
+  if (!ok) {
+    await db.from('crm_emails').update({ status: 'echec', error: 'Envoi refusé : voir le journal des notifications (canal e-mail, clé Resend, expéditeur).', updated_at: now }).eq('id', id)
+    revalidatePath('/admin/crm/mails')
+    return { ok: false, message: "L'e-mail n'est pas parti. Vérifiez le canal e-mail dans les paramètres ; le brouillon est conservé." }
+  }
+  await db.from('crm_emails').update({ status: 'envoye', sent_at: now, sent_by: a.user_id, error: null, updated_at: now }).eq('id', id)
+  if (m.lead_id) {
+    const { data: l } = await db.from('crm_leads').select('status').eq('id', m.lead_id).maybeSingle()
+    const upd: Record<string, unknown> = { updated_at: now }
+    if (l && ['a_contacter', 'brouillon', 'a_relancer', 'propose'].includes(l.status as string)) { upd.status = 'envoye'; upd.followup_on = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10) }
+    await db.from('crm_leads').update(upd).eq('id', m.lead_id)
+    await log(db, m.lead_id as string, 'email', `E-mail envoyé à ${m.to_email} : ${m.subject}${(m.cc_emails ?? []).length ? ` (copie : ${(m.cc_emails as string[]).join(', ')})` : ''}`, a.full_name || a.email)
+  }
+  revalidatePath('/admin/crm/mails'); revalidatePath('/admin/crm/suivi')
+  return { ok: true, message: 'E-mail envoyé.' }
+}
+
+export async function deleteMail(f: FormData) {
+  const { db } = await need('commercial.mails.modifier')
+  await db.from('crm_emails').delete().eq('id', str(f, 'id')).neq('status', 'envoye')
+  revalidatePath('/admin/crm/mails')
 }
