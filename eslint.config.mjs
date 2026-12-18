@@ -5,6 +5,10 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    // Les images viennent du stockage Supabase / de SVG : l'optimiseur next/image n'apporte rien ici (déploiement VPS sans loader dédié).
+    rules: { '@next/next/no-img-element': 'off' },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

@@ -12,16 +12,17 @@ const init: FormState = { ok: false, message: '' }
 const uniq = (list: string[]) => [...new Set(list)]
 
 /** Catalogue des formations, filtrable par type et par niveau. */
+const Filter = ({ label, value, set, options }: { label: string; value: string; set: (v: string) => void; options: string[] }) => (
+  <div className="filter">
+    <span className="tag">{label}</span>
+    <div className="chips">{['Tous', ...options].map((o) => <button key={o} type="button" className="chip" aria-pressed={value === o} onClick={() => set(o)}>{o}</button>)}</div>
+  </div>
+)
+
 export function TrainingList({ trainings }: { trainings: Training[] }) {
   const [type, setType] = useState('Tous')
   const [level, setLevel] = useState('Tous')
   const shown = trainings.filter((t) => (type === 'Tous' || t.type === type) && (level === 'Tous' || t.level === level))
-  const Filter = ({ label, value, set, options }: { label: string; value: string; set: (v: string) => void; options: string[] }) => (
-    <div className="filter">
-      <span className="tag">{label}</span>
-      <div className="chips">{['Tous', ...options].map((o) => <button key={o} type="button" className="chip" aria-pressed={value === o} onClick={() => set(o)}>{o}</button>)}</div>
-    </div>
-  )
   return (
     <div className="stack" style={{ gap: 36 }}>
       <div className="filters">

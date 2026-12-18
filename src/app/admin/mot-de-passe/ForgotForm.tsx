@@ -1,7 +1,8 @@
 'use client'
 import Link from 'next/link'
 import { useActionState } from 'react'
-import { requestPasswordReset, type FormState } from '@/app/actions'
+import { requestPasswordReset } from '@/app/staff-actions'
+import { type FormState } from '@/app/actions'
 
 const init: FormState = { ok: false, message: '' }
 

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 export default function NavToggle() {
   const [hidden, setHidden] = useState(false)
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- lecture du choix gardé sur l'appareil (localStorage) après hydratation
     try { const h = localStorage.getItem('nav-hidden') === '1'; setHidden(h); document.querySelector('.admin')?.classList.toggle('nav-hidden', h) } catch {}
   }, [])
   function toggle() {

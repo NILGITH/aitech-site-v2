@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { requirePerm } from '@/lib/access'
 import Link from 'next/link'
-import { setQuoteStatus } from '@/app/actions'
+import { setQuoteStatus } from '@/app/admin-actions'
 import { createQuoteFromRequest } from '@/app/devis-actions'
 import { sessionClient } from '@/lib/supabase'
 import EyeLink from '@/components/admin/EyeLink'

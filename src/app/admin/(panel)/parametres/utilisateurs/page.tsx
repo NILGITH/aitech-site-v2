@@ -1,6 +1,6 @@
 import { requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
-import { cancelInvite, removeStaff } from '@/app/actions'
+import { cancelInvite, removeStaff } from '@/app/staff-actions'
 import { InviteForm, StaffRow } from './UserForms'
 import SendLink from '@/components/admin/SendLink'
 import ResendInvite from '../../taches/membres/ResendInvite'

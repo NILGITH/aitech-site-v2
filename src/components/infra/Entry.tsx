@@ -18,6 +18,7 @@ export default function Entry({ slug, brand }: { slug: string; brand: Brand }) {
   const [phase, setPhase] = useState<'splash' | 'login'>('splash')
   const key = `pt-welcomed-${slug || 'aitech'}`
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage n'existe que côté navigateur
     try { if (sessionStorage.getItem(key)) { setPhase('login'); return } } catch { /* stockage indisponible */ }
     const t = window.setTimeout(() => go(), 4200)
     return () => window.clearTimeout(t)

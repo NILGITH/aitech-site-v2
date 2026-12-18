@@ -24,6 +24,7 @@ export default function Header() {
   const [open, setOpen] = useState(false)
   const [sub, setSub] = useState(false)
   const subRef = useRef<HTMLDivElement>(null)
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- referme les menus à chaque changement de page
   useEffect(() => { setOpen(false); setSub(false) }, [path])
   useEffect(() => {
     if (!sub) return

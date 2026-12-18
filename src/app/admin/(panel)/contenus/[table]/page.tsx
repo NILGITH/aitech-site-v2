@@ -1,6 +1,6 @@
 import { permForTable, requirePerm } from '@/lib/access'
 import { notFound } from 'next/navigation'
-import { deleteRow, saveRow } from '@/app/actions'
+import { deleteRow, saveRow } from '@/app/admin-actions'
 import { sessionClient } from '@/lib/supabase'
 import ImageField from '@/components/ImageField'
 import GalleryField from '@/components/GalleryField'

@@ -1,6 +1,7 @@
 'use client'
 import { useActionState } from 'react'
-import { saveNotificationSettings, sendTestNotification, type FormState } from '@/app/actions'
+import { saveNotificationSettings, sendTestNotification } from '@/app/payment-admin-actions'
+import { type FormState } from '@/app/actions'
 
 type N = Record<string, unknown> & { resend: string | null; kapso: string | null }
 const init: FormState = { ok: false, message: '' }

@@ -16,6 +16,8 @@ const securityHeaders = [
 const pdfHeaders = securityHeaders.map((h) => (h.key === "Content-Security-Policy" ? { key: h.key, value: "frame-ancestors 'self'; base-uri 'self'; form-action 'self'" } : h));
 
 const nextConfig: NextConfig = {
+  // Image Docker / VPS : `BUILD_STANDALONE=1 npm run build` produit un serveur autonome (.next/standalone). Sans effet sur Vercel.
+  ...(process.env.BUILD_STANDALONE === "1" ? { output: "standalone" as const } : {}),
   // Modèle de cache classique : les pages publiques se régénèrent toutes les 60 s (export `revalidate`).
   cacheComponents: false,
   poweredByHeader: false,

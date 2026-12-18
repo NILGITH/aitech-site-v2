@@ -1,6 +1,7 @@
 'use client'
 import { useActionState } from 'react'
-import { signIn, type FormState } from '@/app/actions'
+import { signIn } from '@/app/staff-actions'
+import { type FormState } from '@/app/actions'
 
 const init: FormState = { ok: false, message: '' }
 

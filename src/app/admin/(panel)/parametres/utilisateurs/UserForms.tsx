@@ -1,6 +1,7 @@
 'use client'
 import { useActionState, useState } from 'react'
-import { inviteUser, updateStaff, type FormState } from '@/app/actions'
+import { inviteUser, updateStaff } from '@/app/staff-actions'
+import { type FormState } from '@/app/actions'
 
 type Role = { id: string; name: string }
 const init: FormState & { link?: string } = { ok: false, message: '' }

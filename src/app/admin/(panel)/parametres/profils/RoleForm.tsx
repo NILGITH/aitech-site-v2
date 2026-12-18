@@ -1,6 +1,7 @@
 'use client'
 import { useActionState, useEffect, useRef, useState } from 'react'
-import { deleteRole, saveRole, type FormState } from '@/app/actions'
+import { deleteRole, saveRole } from '@/app/staff-actions'
+import { type FormState } from '@/app/actions'
 import { CATALOG, compress, expand, leaves, type Module } from '@/lib/perms'
 
 type Role = { id: string; name: string; description: string | null; permissions: string[]; is_system: boolean; poste?: string | null }

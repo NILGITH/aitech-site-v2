@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { signOut } from '@/app/actions'
+import { signOut } from '@/app/staff-actions'
 import { can, getAccess, type Perm } from '@/lib/access'
 import { TABLES } from '@/lib/tables'
 import NavLink from '@/components/admin/NavLink'

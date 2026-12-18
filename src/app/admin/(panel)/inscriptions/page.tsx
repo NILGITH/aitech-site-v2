@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { requirePerm } from '@/lib/access'
-import { setEnrollmentStatus } from '@/app/actions'
+import { setEnrollmentStatus } from '@/app/admin-actions'
 import { sessionClient } from '@/lib/supabase'
 import PaymentCell from '@/components/PaymentCell'
 import StatusSelect, { type StatusOption } from '@/components/admin/StatusSelect'

@@ -1,6 +1,6 @@
 'use client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { inboxConversations, inboxReply, inboxThread } from '@/app/actions'
+import { inboxConversations, inboxReply, inboxThread } from '@/app/admin-actions'
 import type { Conversation, Message } from '@/lib/kapso'
 
 const H24 = 24 * 3600 * 1000
@@ -35,9 +35,11 @@ export default function Inbox() {
     if (r.ok) setMsgs(r.messages ?? [])
   }, [])
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- chargement initial puis rafraîchissement périodique
   useEffect(() => { loadConvs(); const t = setInterval(loadConvs, 10000); return () => clearInterval(t) }, [loadConvs])
   useEffect(() => {
     if (!sel) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- réinitialise l'affichage à chaque changement de conversation
     setMsgs(null); setNotice(''); loadThread(sel)
     const t = setInterval(() => loadThread(sel), 6000)
     return () => clearInterval(t)
@@ -46,6 +48,7 @@ export default function Inbox() {
 
   const current = convs?.find((c) => c.id === sel) ?? null
   const lastInbound = useMemo(() => [...(msgs ?? [])].reverse().find((m) => m.direction === 'inbound')?.at ?? current?.lastInboundAt ?? null, [msgs, current])
+  // eslint-disable-next-line react-hooks/purity -- la fenêtre WhatsApp de 24 h dépend de l'heure courante
   const windowOpen = !!lastInbound && Date.now() - new Date(lastInbound).getTime() < H24
   const shown = (convs ?? []).filter((c) => !q || `${c.name ?? ''} ${c.phone} ${c.lastText ?? ''}`.toLowerCase().includes(q.toLowerCase()))
   const awaiting = (c: Conversation) => !!c.lastInboundAt && (!c.lastOutboundAt || c.lastInboundAt > c.lastOutboundAt)

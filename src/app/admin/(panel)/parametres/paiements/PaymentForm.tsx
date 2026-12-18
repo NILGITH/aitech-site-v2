@@ -1,6 +1,7 @@
 'use client'
 import { useActionState } from 'react'
-import { adminVerifyPayment, savePaymentSettings, type FormState } from '@/app/actions'
+import { adminVerifyPayment, savePaymentSettings } from '@/app/payment-admin-actions'
+import { type FormState } from '@/app/actions'
 
 type KeyState = { public: string | null; private: string | null; secret: string | null }
 const init: FormState = { ok: false, message: '' }

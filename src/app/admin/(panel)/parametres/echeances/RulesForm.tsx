@@ -1,6 +1,7 @@
 'use client'
 import { useActionState } from 'react'
-import { saveInstallmentRules, type FormState } from '@/app/actions'
+import { saveInstallmentRules } from '@/app/payment-admin-actions'
+import { type FormState } from '@/app/actions'
 
 export type Rule = { kind: string; enabled: boolean; max_installments: number; min_amount_xof: number; deposit_percent: number; interval_days: number; deadline_days: number | null }
 const LABEL: Record<string, [string, string]> = {
