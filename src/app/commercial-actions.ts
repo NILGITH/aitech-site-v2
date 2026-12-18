@@ -5,7 +5,7 @@ import { sessionClient } from '@/lib/supabase'
 import { can, getAccess, type Perm } from '@/lib/access'
 import { today } from '@/lib/tasks'
 import { loadConfig, sendEmail } from '@/lib/notify'
-import { CLIENT_TYPES, LEAD_KINDS, LEAD_STATUS, PROSPECT_STATUS } from '@/lib/commercial'
+import { CLIENT_TYPES, LEAD_KINDS, LEAD_STATUS, PROSPECT_STATUS, RUN_KINDS } from '@/lib/commercial'
 import type { FormState } from '@/app/actions'
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
@@ -170,9 +170,13 @@ export async function saveMail(_: FormState, f: FormData): Promise<FormState> {
   if (str(f, 'subject').length < 2) return { ok: false, message: "Donnez un objet à l'e-mail." }
   const row = { to_name: str(f, 'to_name') || null, to_email: to || null, cc_emails: ccOf(f), subject: str(f, 'subject').slice(0, 200), body: str(f, 'body').slice(0, 12000), updated_at: new Date().toISOString() }
   const id = str(f, 'id')
-  const { error } = id
-    ? await db.from('crm_emails').update(row).eq('id', id).neq('status', 'envoye')
-    : await db.from('crm_emails').insert({ ...row, lead_id: str(f, 'lead_id') || null, created_by: a.user_id })
+  if (!id) {
+    const { data: created, error: e2 } = await db.from('crm_emails').insert({ ...row, lead_id: str(f, 'lead_id') || null, created_by: a.user_id }).select('id').single()
+    if (e2 || !created) return { ok: false, message: "Le brouillon n'a pas pu être enregistré." }
+    revalidatePath('/admin/crm/mails')
+    redirect(`/admin/crm/mails?ouvert=${created.id}`)
+  }
+  const { error } = await db.from('crm_emails').update(row).eq('id', id).neq('status', 'envoye')
   if (error) return { ok: false, message: "Le brouillon n'a pas pu être enregistré." }
   revalidatePath('/admin/crm/mails')
   return { ok: true, message: 'Brouillon enregistré.' }
@@ -212,4 +216,33 @@ export async function deleteMail(f: FormData) {
   const { db } = await need('commercial.mails.modifier')
   await db.from('crm_emails').delete().eq('id', str(f, 'id')).neq('status', 'envoye')
   revalidatePath('/admin/crm/mails')
+  redirect('/admin/crm/mails')
+}
+
+/** Demande de (re)lancement de la recherche automatique ou de la mise à jour des pistes. */
+export async function requestRun(_: FormState, f: FormData): Promise<FormState> {
+  const { a, db } = await need('commercial.pipeline.modifier')
+  const kind = str(f, 'kind') in RUN_KINDS ? str(f, 'kind') : 'les_deux'
+  const { data: open } = await db.from('crm_search_runs').select('id').in('status', ['demandee', 'en_cours']).limit(1)
+  if (open && open.length > 0) return { ok: false, message: 'Une exécution est déjà en attente ou en cours : attendez qu’elle se termine.' }
+  const { error } = await db.from('crm_search_runs').insert({ kind, status: 'demandee', trigger_by: a.full_name || 'Équipe' })
+  if (error) return { ok: false, message: 'La demande n’a pas pu être enregistrée.' }
+  refresh()
+  return { ok: true, message: 'Demande enregistrée. L’exécution démarre au prochain passage (au plus tard dans l’heure) ; les résultats arrivent en suggestions à valider.' }
+}
+
+/** Réglages de la prospection automatique (réseaux, cibles, mots-clés, plafond par jour). */
+export async function saveSearchSettings(_: FormState, f: FormData): Promise<FormState> {
+  const { a, db } = await need('commercial.prospection.modifier')
+  const pick = (k: string, ok: string[]) => f.getAll(k).map(String).filter((x) => ok.includes(x))
+  const max = Math.min(20, Math.max(1, Number(str(f, 'max_per_day')) || 8))
+  const { error } = await db.from('crm_search_settings').update({
+    enabled: f.get('enabled') === 'on',
+    networks: pick('networks', ['web', 'linkedin', 'facebook', 'x', 'instagram', 'tiktok']),
+    targets: pick('targets', ['entreprises', 'particuliers', 'marches', 'evenements', 'recrutements']),
+    keywords: str(f, 'keywords').slice(0, 600), max_per_day: max, updated_at: new Date().toISOString(), updated_by: a.full_name || null,
+  }).eq('id', 1)
+  if (error) return { ok: false, message: 'Les réglages n’ont pas pu être enregistrés.' }
+  refresh()
+  return { ok: true, message: 'Réglages enregistrés : la prochaine recherche les appliquera.' }
 }

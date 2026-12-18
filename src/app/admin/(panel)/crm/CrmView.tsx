@@ -2,11 +2,12 @@ import { redirect } from 'next/navigation'
 import { can, getAccess } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { today } from '@/lib/tasks'
-import { CLIENT_TYPES, LEAD_KINDS, LEAD_STATUS, PROSPECT_STATUS, type Lead } from '@/lib/commercial'
+import { CLIENT_TYPES, LEAD_KINDS, LEAD_STATUS, PROSPECT_STATUS, RUN_KINDS, RUN_STATUS, type Lead, type Run, type SearchSettings } from '@/lib/commercial'
 import { addLeadNote, draftMailFromLead, decideSuggestion, deleteLead, leadToTask, setLeadStatus, setProspectStatus } from '@/app/commercial-actions'
 import { createQuoteFromLead } from '@/app/devis-actions'
 import Link from 'next/link'
 import { CompetitorForm, LeadForm, ProspectForm } from './Forms'
+import { RunButtons, SettingsForm } from './Auto'
 
 type Prospect = { client_type: string; origin_detail: string | null; id: string; name: string; platform: string | null; profile_url: string | null; contact_name: string | null; note: string | null; status: keyof typeof PROSPECT_STATUS; followup_on: string | null }
 type Competitor = { id: string; name: string; role: string | null; summary: string | null; threat: string | null; signal: string | null; signal_on: string | null }
@@ -16,7 +17,7 @@ export const PATHS: Record<string, string> = { commercial: '/admin/crm', suivi: 
 const fr = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '')
 const tone = (s: string) => (s === 'gagne' || s === 'converti' ? 'fait' : s === 'a_relancer' ? 'late' : s === 'clos' || s === 'perdu' ? 'bloque' : 'en_cours')
 
-export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: string; nature?: string; client?: string } }) {
+export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: string; nature?: string; client?: string; q?: string } }) {
   const a = await getAccess()
   if (!a) redirect('/admin/login')
   if (!can(a, 'commercial')) redirect('/admin')
@@ -25,12 +26,19 @@ export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: st
   const t = today()
   const q = (o: Record<string, string | undefined>) => { const u = new URLSearchParams(); for (const [k, v] of Object.entries({ ...sp, ...o })) if (v) u.set(k, v); const x = u.toString(); return `${PATHS[vue]}${x ? `?${x}` : ''}` }
 
-  const [{ data: ls }, { data: ps }, { data: cs }, { data: acts }] = await Promise.all([
+  const [{ data: ls }, { data: ps }, { data: cs }, { data: acts }, { data: rs }, { data: cfgRow }] = await Promise.all([
     can(a, 'commercial.pipeline.voir') ? db.from('crm_leads').select('*').order('followup_on', { ascending: true, nullsFirst: false }).order('deadline', { ascending: true, nullsFirst: false }).limit(500) : { data: [] },
     can(a, 'commercial.prospection.voir') ? db.from('crm_prospects').select('*').order('created_at', { ascending: false }).limit(300) : { data: [] },
     can(a, 'commercial.veille.voir') ? db.from('crm_competitors').select('*').order('name') : { data: [] },
     vue === 'suivi' && can(a, 'commercial.pipeline.voir') ? db.from('crm_activities').select('lead_id, kind, body, by_name, created_at').order('created_at', { ascending: false }).limit(400) : { data: [] },
+    vue !== 'veille' ? db.from('crm_search_runs').select('*').order('requested_at', { ascending: false }).limit(6) : { data: [] },
+    vue === 'prospection' ? db.from('crm_search_settings').select('*').eq('id', 1).maybeSingle() : { data: null },
   ])
+  const runs = (rs ?? []) as Run[]
+  const cfg = cfgRow as SearchSettings | null
+  const busy = runs.some((r) => r.status === 'demandee' || r.status === 'en_cours')
+  const lastDone = runs.find((r) => r.status === 'terminee')
+  const when = (d: string) => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Abidjan' })
   const leads = (ls ?? []) as Lead[]
   const prospects = (ps ?? []) as Prospect[]
   const comps = (cs ?? []) as Competitor[]
@@ -49,64 +57,97 @@ export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: st
   const due = leads.filter((l) => l.followup_on && l.followup_on <= t && !['clos', 'gagne'].includes(l.status))
   const proposed = leads.filter((l) => l.status === 'propose')
   const proposedP = prospects.filter((p) => p.status === 'propose')
-  const shown = leads.filter((l) => l.status !== 'propose' && (!sp.statut || l.status === sp.statut) && (!sp.client || l.client_type === sp.client) && (!sp.nature || l.kind === sp.nature))
+  const shown = leads.filter((l) => l.status !== 'propose' && (!sp.statut || l.status === sp.statut) && (!sp.client || l.client_type === sp.client) && (!sp.nature || l.kind === sp.nature) && (!sp.q || `${l.name} ${l.note ?? ''} ${l.contact_name ?? ''} ${l.contact_email ?? ''}`.toLowerCase().includes(sp.q.toLowerCase())))
+
+  const RunPanel = write ? (
+    <section className="crm-run" aria-label="Recherche automatique">
+      <div className="crm-run-info">
+        <strong>{busy ? (runs.find((r) => r.status === 'en_cours') ? 'Exécution en cours…' : 'Exécution demandée, en attente de démarrage') : 'Recherche et mise à jour automatiques'}</strong>
+        <span>{lastDone ? `Dernière exécution terminée le ${when(lastDone.finished_at ?? lastDone.requested_at)} : ${lastDone.added} nouvelle${lastDone.added > 1 ? 's' : ''} piste${lastDone.added > 1 ? 's' : ''}, ${lastDone.updated} mise${lastDone.updated > 1 ? 's' : ''} à jour.` : 'Chaque jour ouvré, la recherche propose de nouvelles pistes et met à jour celles qui existent déjà.'}</span>
+      </div>
+      <RunButtons busy={busy} />
+    </section>
+  ) : null
 
   return (
-    <div className="stack" style={{ gap: 22 }}>
+    <div className="stack" style={{ gap: 18 }}>
       {vue === 'commercial' && (<>
-        <div className="tk-grid">
-          {([['a_relancer', 'À relancer'], ['brouillon', 'Brouillons prêts'], ['envoye', 'Envoyés'], ['repondu', 'Répondus'], ['qualifie', 'Qualifiées'], ['proposition', 'Devis envoyés'], ['gagne', 'Gagnés'], ['clos', 'Clos']] as const).map(([k, label]) => (
-            <a key={k} href={`${PATHS.suivi}?statut=${k}`} className="a-card" style={{ padding: 14, textDecoration: 'none' }}><strong style={{ fontSize: 26 }}>{count(k)}</strong><p className="muted" style={{ margin: 0 }}>{label}</p></a>
+        {RunPanel}
+        <div className="crm-kpis">
+          {([['a_relancer', 'À relancer', 'k-late'], ['brouillon', 'Brouillons prêts', 'k-info'], ['envoye', 'Envoyés', 'k-info'], ['repondu', 'Répondus', 'k-info'], ['qualifie', 'Qualifiées', 'k-warn'], ['proposition', 'Devis envoyés', 'k-warn'], ['gagne', 'Gagnés', 'k-ok'], ['clos', 'Clos', '']] as const).map(([k, label, c]) => (
+            <a key={k} href={`${PATHS.suivi}?statut=${k}`} className={`crm-kpi ${c}`}><strong>{count(k)}</strong><span>{label}</span></a>
           ))}
         </div>
         {due.length > 0 && <p className="notice"><strong>{due.length} relance{due.length > 1 ? 's' : ''} à faire aujourd’hui ou en retard</strong> : {due.slice(0, 4).map((l) => l.name.split(' — ')[0]).join(', ')}{due.length > 4 ? '…' : ''}</p>}
         {proposed.length > 0 && write && (
-          <div className="a-card" style={{ padding: 14 }}>
+          <section className="crm-sugg">
             <strong>{proposed.length} suggestion{proposed.length > 1 ? 's' : ''} des IA à valider</strong>
-            <div className="stack" style={{ gap: 10, marginTop: 8 }}>{proposed.map((l) => (
-              <div key={l.id} style={{ borderTop: '1px solid var(--line, #e5e5e5)', paddingTop: 8 }}>
-                <strong>{l.name}</strong> <span className="muted">· {CLIENT_TYPES[l.client_type]} · {LEAD_KINDS[l.kind]}{l.deadline ? ` · limite ${fr(l.deadline)}` : ''}</span>
-                {l.note && <p style={{ margin: '4px 0 0' }}>{l.note}</p>}
-                {(l.contact_name || l.contact_email || l.contact_phone) && <p className="muted" style={{ margin: '2px 0 0' }}>{[l.contact_name, l.contact_email, l.contact_phone].filter(Boolean).join(' · ')}</p>}
-                <p className="muted" style={{ margin: '2px 0 0' }}>Source : {l.origin_detail || 'IA'}{l.source_url && <> · <a href={l.source_url} target="_blank" rel="noopener noreferrer">voir</a></>}</p>
+            {proposed.map((l) => (
+              <article key={l.id}>
+                <span className="crm-title">{l.name}</span>
+                <div className="crm-meta"><span>{CLIENT_TYPES[l.client_type]}</span><span>{LEAD_KINDS[l.kind]}</span>{l.deadline && <span>limite {fr(l.deadline)}</span>}</div>
+                {l.note && <p style={{ margin: '6px 0 0' }}>{l.note}</p>}
+                {(l.contact_name || l.contact_email || l.contact_phone) && <p className="muted" style={{ margin: '4px 0 0' }}>{[l.contact_name, l.contact_email, l.contact_phone].filter(Boolean).join(' · ')}</p>}
+                <p className="muted" style={{ margin: '4px 0 0' }}>Source : {l.origin_detail || 'IA'}{l.source_url && <> · <a href={l.source_url} target="_blank" rel="noopener noreferrer">voir</a></>}</p>
                 <Decide id={l.id} table="lead" />
-              </div>))}</div>
-          </div>
+              </article>))}
+          </section>
         )}
         {write && <LeadForm label="Ajouter une piste" />}
       </>)}
 
       {vue === 'suivi' && (<>
-        <nav className="tk-tabs" aria-label="Statut">
-          <a href={q({ statut: undefined })} aria-current={!sp.statut ? 'page' : undefined}>Tous les statuts</a>
-          {Object.entries(LEAD_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <a key={k} href={q({ statut: k })} aria-current={sp.statut === k ? 'page' : undefined}>{v}</a>)}
-        </nav>
-        <nav className="tk-tabs" aria-label="Type de client">
-          <a href={q({ client: undefined })} aria-current={!sp.client ? 'page' : undefined}>Tous les clients</a>
-          {Object.entries(CLIENT_TYPES).map(([k, v]) => <a key={k} href={q({ client: k })} aria-current={sp.client === k ? 'page' : undefined}>{v}</a>)}
-        </nav>
-        <nav className="tk-tabs" aria-label="Nature">
-          <a href={q({ nature: undefined })} aria-current={!sp.nature ? 'page' : undefined}>Toutes les natures</a>
-          {Object.entries(LEAD_KINDS).map(([k, v]) => <a key={k} href={q({ nature: k })} aria-current={sp.nature === k ? 'page' : undefined}>{v}</a>)}
-        </nav>
-        <div className="stack" style={{ gap: 10 }}>
+        {RunPanel}
+        <div className="crm-kpis">
+          <a href={PATHS.suivi} className="crm-kpi" aria-current={!sp.statut ? 'page' : undefined}><strong>{leads.filter((l) => l.status !== 'propose').length}</strong><span>Toutes les pistes</span></a>
+          {([['a_relancer', 'À relancer', 'k-late'], ['brouillon', 'Brouillon prêt', 'k-info'], ['envoye', 'Envoyé', 'k-info'], ['repondu', 'Répondu', 'k-info'], ['qualifie', 'Qualifiée', 'k-warn'], ['proposition', 'Devis envoyé', 'k-warn'], ['gagne', 'Gagné', 'k-ok'], ['clos', 'Clos', '']] as const).map(([k, label, c]) => (
+            <a key={k} href={q({ statut: k })} className={`crm-kpi ${c}`} aria-current={sp.statut === k ? 'page' : undefined}><strong>{count(k)}</strong><span>{label}</span></a>
+          ))}
+        </div>
+        <form method="get" action={PATHS.suivi} className="crm-bar">
+          <label className="grow">Rechercher<input name="q" defaultValue={sp.q ?? ''} placeholder="Nom, contact, note…" /></label>
+          <label>Statut<select name="statut" defaultValue={sp.statut ?? ''}><option value="">Tous</option>{Object.entries(LEAD_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Client<select name="client" defaultValue={sp.client ?? ''}><option value="">Tous</option>{Object.entries(CLIENT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Nature<select name="nature" defaultValue={sp.nature ?? ''}><option value="">Toutes</option>{Object.entries(LEAD_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <button className="btn small" type="submit">Filtrer</button>
+          {(sp.q || sp.statut || sp.client || sp.nature) && <a className="btn small dark" href={PATHS.suivi}>Effacer</a>}
+        </form>
+        <p className="muted" style={{ margin: 0 }}>{shown.length} piste{shown.length > 1 ? 's' : ''}</p>
+        <div className="crm-list">
           {shown.length === 0 && <p className="a-empty a-card">Aucune piste pour ce filtre.</p>}
           {shown.map((l) => {
-            const late = l.followup_on && l.followup_on <= t && !['clos', 'gagne'].includes(l.status)
+            const late = !!l.followup_on && l.followup_on <= t && !['clos', 'gagne'].includes(l.status)
             const hist = actsBy.get(l.id) ?? []
+            const contact = [l.contact_name, l.contact_email, l.contact_phone].filter(Boolean).join(' · ')
             return (
-              <details key={l.id} className="a-card" style={{ padding: 12 }}>
-                <summary style={{ cursor: 'pointer' }}>
-                  <strong>{l.name}</strong><br />
-                  <span className={`tk-tag ${tone(l.status)}`}>{LEAD_STATUS[l.status]}</span> <span className="muted">· {CLIENT_TYPES[l.client_type]} · {LEAD_KINDS[l.kind]}{l.deadline ? ` · limite ${fr(l.deadline)}` : ''}{l.origin === 'ia' ? ' · trouvée par l’IA' : ''}</span>
-                  {l.followup_on && <span className={`tk-tag ${late ? 'late' : 'en_cours'}`} style={{ marginLeft: 6 }}>{late ? 'Relance due' : 'Relance'} {fr(l.followup_on)}</span>}
+              <details key={l.id} className={`crm-lead s-${l.status}${late ? ' late' : ''}`}>
+                <summary>
+                  <div>
+                    <span className="crm-title">{l.name}</span>
+                    <div className="crm-meta"><span>{CLIENT_TYPES[l.client_type]}</span><span>{LEAD_KINDS[l.kind]}</span>{l.deadline && <span>limite {fr(l.deadline)}</span>}{l.origin === 'ia' && <span>trouvée par l’IA</span>}</div>
+                  </div>
+                  <div className="crm-side">
+                    {l.followup_on && <span className={`tk-tag ${late ? 'late' : 'en_cours'}`}>{late ? 'Relance due' : 'Relance'} {fr(l.followup_on)}</span>}
+                    <span className={`tk-tag ${tone(l.status)}`}>{LEAD_STATUS[l.status]}</span>
+                  </div>
                 </summary>
-                <div className="stack" style={{ gap: 10, marginTop: 10 }}>
-                  {l.note && <p style={{ margin: 0 }}>{l.note}</p>}
-                  {(l.contact_name || l.contact_email || l.contact_phone || l.source_url) && <p className="muted" style={{ margin: 0 }}>{[l.contact_name, l.contact_email, l.contact_phone].filter(Boolean).join(' · ')}{l.source_url && <> · <a href={l.source_url} target="_blank" rel="noopener noreferrer">Voir l’avis</a></>}</p>}
+                <div className="crm-body">
+                  <div>
+                    {l.note && <><h4>Résumé</h4><p>{l.note}</p></>}
+                    {(contact || l.source_url) && <><h4>Contact et source</h4><p>{contact}{l.source_url && <>{contact ? ' · ' : ''}<a href={l.source_url} target="_blank" rel="noopener noreferrer">Voir l’avis</a></>}</p></>}
+                    {hist.length > 0 && <><h4>Historique</h4><ul className="crm-hist">{hist.slice(0, 8).map((x, i) => <li key={i}>{fr(x.created_at.slice(0, 10))} · {x.body}{x.by_name ? ` (${x.by_name})` : ''}</li>)}</ul></>}
+                    {write && <><h4>Ajouter au suivi</h4>
+                    <form action={addLeadNote} className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                      <input type="hidden" name="id" value={l.id} />
+                      <select name="kind" aria-label="Type"><option value="note">Note</option><option value="email">E-mail</option><option value="appel">Appel</option></select>
+                      <input name="body" required minLength={2} maxLength={1000} placeholder="Réponse reçue, appel…" style={{ flex: 1, minWidth: 180 }} />
+                      <button className="btn small" type="submit">Ajouter</button>
+                    </form></>}
+                  </div>
                   {write && (
-                    <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                      <form action={setLeadStatus} className="row" style={{ gap: 6 }}>
+                    <div className="crm-actions">
+                      <h4 style={{ margin: '12px 0 0' }}>Actions</h4>
+                      <form action={setLeadStatus}>
                         <input type="hidden" name="id" value={l.id} />
                         <select name="status" defaultValue={l.status} aria-label="Nouveau statut">{Object.entries(LEAD_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
                         <input name="followup_on" type="date" aria-label="Prochaine relance" />
@@ -115,19 +156,10 @@ export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: st
                       {can(a, 'commercial.mails.modifier') && <form action={draftMailFromLead}><input type="hidden" name="lead" value={l.id} /><button className="btn small" type="submit">Préparer un mail</button></form>}
                       {l.quote_id ? <Link className="btn small" href={`/admin/documents/${l.quote_id}`}>Voir le devis</Link> : can(a, 'devis.documents.creer') && <form action={createQuoteFromLead}><input type="hidden" name="lead" value={l.id} /><button className="btn small" type="submit">Créer le devis</button></form>}
                       {can(a, 'taches') && <form action={leadToTask}><input type="hidden" name="id" value={l.id} /><button className="btn small" type="submit">Convertir en tâche</button></form>}
+                      <LeadForm lead={l} label="Modifier la fiche" />
                       {can(a, 'commercial.pipeline.supprimer') && <form action={deleteLead}><input type="hidden" name="id" value={l.id} /><button className="btn small dark" type="submit">Supprimer</button></form>}
                     </div>
                   )}
-                  {write && <LeadForm lead={l} label="Modifier la fiche" />}
-                  {write && (
-                    <form action={addLeadNote} className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                      <input type="hidden" name="id" value={l.id} />
-                      <select name="kind" aria-label="Type"><option value="note">Note</option><option value="email">E-mail</option><option value="appel">Appel</option></select>
-                      <input name="body" required minLength={2} maxLength={1000} placeholder="Ce qui s’est passé (réponse reçue, appel…)" style={{ flex: 1, minWidth: 220 }} />
-                      <button className="btn small" type="submit">Ajouter au suivi</button>
-                    </form>
-                  )}
-                  {hist.length > 0 && <ul className="muted" style={{ margin: 0, paddingLeft: 18 }}>{hist.slice(0, 8).map((x, i) => <li key={i}>{fr(x.created_at.slice(0, 10))} · {x.body}{x.by_name ? ` (${x.by_name})` : ''}</li>)}</ul>}
                 </div>
               </details>
             )
@@ -136,25 +168,34 @@ export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: st
       </>)}
 
       {vue === 'prospection' && (<>
-        <div className="tk-grid">{Object.entries(PROSPECT_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <div key={k} className="a-card" style={{ padding: 14 }}><strong style={{ fontSize: 26 }}>{prospects.filter((p) => p.status === k).length}</strong><p className="muted" style={{ margin: 0 }}>{v}</p></div>)}</div>
+        {RunPanel}
+        {cfg && can(a, 'commercial.prospection.modifier') && <SettingsForm cfg={cfg} />}
+        {runs.length > 0 && (
+          <section className="crm-panel"><h3>Dernières exécutions</h3>
+            <ul className="crm-runs">{runs.map((r) => <li key={r.id}><span className={`tk-tag ${r.status === 'terminee' ? 'fait' : r.status === 'echec' ? 'late' : 'en_cours'}`}>{RUN_STATUS[r.status]}</span><strong>{RUN_KINDS[r.kind]}</strong><span className="muted">{when(r.requested_at)} · {r.trigger_by === 'planifie' ? 'planifiée' : `demandée par ${r.trigger_by}`}</span>{r.status === 'terminee' && <span>{r.added} ajoutée{r.added > 1 ? 's' : ''}, {r.updated} mise{r.updated > 1 ? 's' : ''} à jour</span>}{r.summary && <span className="muted">{r.summary}</span>}</li>)}</ul>
+          </section>
+        )}
+        <div className="crm-kpis">{Object.entries(PROSPECT_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <div key={k} className="crm-kpi"><strong>{prospects.filter((p) => p.status === k).length}</strong><span>{v}</span></div>)}</div>
         {proposedP.length > 0 && can(a, 'commercial.pipeline.modifier') && (
-          <div className="a-card" style={{ padding: 14 }}>
+          <section className="crm-sugg">
             <strong>{proposedP.length} prospect{proposedP.length > 1 ? 's' : ''} proposé{proposedP.length > 1 ? 's' : ''} par les IA à valider</strong>
-            <div className="stack" style={{ gap: 10, marginTop: 8 }}>{proposedP.map((p) => (
-              <div key={p.id}><strong>{p.name}</strong> <span className="muted">{[p.platform, p.contact_name].filter(Boolean).join(' · ')}</span>
-                {p.note && <p style={{ margin: '4px 0 0' }}>{p.note}</p>}
-                {p.profile_url && <p style={{ margin: '2px 0 0' }}><a href={p.profile_url} target="_blank" rel="noopener noreferrer">Voir le profil</a></p>}
-                <Decide id={p.id} table="prospect" /></div>))}</div>
-          </div>
+            {proposedP.map((p) => (
+              <article key={p.id}><span className="crm-title">{p.name}</span> <span className="muted">{[p.platform, p.contact_name].filter(Boolean).join(' · ')}</span>
+                {p.note && <p style={{ margin: '6px 0 0' }}>{p.note}</p>}
+                {p.profile_url && <p style={{ margin: '4px 0 0' }}><a href={p.profile_url} target="_blank" rel="noopener noreferrer">Voir le profil</a></p>}
+                <Decide id={p.id} table="prospect" /></article>))}
+          </section>
         )}
         {can(a, 'commercial.prospection.modifier') && <ProspectForm />}
-        <div className="stack" style={{ gap: 10 }}>
+        <div className="crm-list">
           {prospects.filter((p) => p.status !== 'propose').length === 0 && <p className="a-empty a-card">Aucun prospect pour le moment.</p>}
           {prospects.filter((p) => p.status !== 'propose').map((p) => (
-            <div key={p.id} className="a-card" style={{ padding: 12 }}>
-              <strong>{p.name}</strong> <span className="muted">{p.client_type === 'particulier' ? 'Particulier' : 'Entreprise'} ·</span> <span className={`tk-tag ${tone(p.status)}`}>{PROSPECT_STATUS[p.status]}</span> <span className="muted">{[p.platform, p.contact_name].filter(Boolean).join(' · ')}</span>
-              {p.followup_on && <span className={`tk-tag ${p.followup_on <= t ? 'late' : 'en_cours'}`} style={{ marginLeft: 6 }}>Relance {fr(p.followup_on)}</span>}
-              {p.note && <p style={{ margin: '6px 0 0' }}>{p.note}</p>}
+            <div key={p.id} className="crm-lead" style={{ padding: 12 }}>
+              <div className="crm-side" style={{ justifyContent: 'space-between' }}>
+                <div><span className="crm-title">{p.name}</span><div className="crm-meta"><span>{p.client_type === 'particulier' ? 'Particulier' : 'Entreprise'}</span>{p.platform && <span>{p.platform}</span>}{p.contact_name && <span>{p.contact_name}</span>}{p.origin_detail && <span>{p.origin_detail}</span>}</div></div>
+                <div className="crm-side">{p.followup_on && <span className={`tk-tag ${p.followup_on <= t ? 'late' : 'en_cours'}`}>Relance {fr(p.followup_on)}</span>}<span className={`tk-tag ${tone(p.status)}`}>{PROSPECT_STATUS[p.status]}</span></div>
+              </div>
+              {p.note && <p style={{ margin: '8px 0 0' }}>{p.note}</p>}
               {p.profile_url && <p style={{ margin: '4px 0 0' }}><a href={p.profile_url} target="_blank" rel="noopener noreferrer">Voir le profil</a></p>}
               {can(a, 'commercial.prospection.modifier') && (
                 <form action={setProspectStatus} className="row" style={{ gap: 6, marginTop: 8 }}>
