@@ -6,6 +6,7 @@ import { sessionClient } from '@/lib/supabase'
 import { can, getAccess, type Access, type Perm } from '@/lib/access'
 import { loadConfig, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { totals, type QItem } from '@/lib/quotes'
+import { parseProofs } from '@/lib/compta-files'
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const num = (f: FormData, k: string) => { const n = Number(str(f, k).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0 }
@@ -103,8 +104,13 @@ export async function addPayment(f: FormData) {
   if (!inv || amount <= 0) done(f, '/admin/compta', 'Montant invalide.')
   if (amount > Number(inv!.remaining)) done(f, '/admin/compta', `Le montant dépasse le reste à payer (${new Intl.NumberFormat('fr-FR').format(Number(inv!.remaining))} FCFA).`)
   const mode = ['especes', 'virement', 'cheque', 'mobile_money', 'carte', 'autre'].includes(str(f, 'mode')) ? str(f, 'mode') : 'virement'
-  await db.from('acc_payments').insert({ invoice_id: id, amount, paid_on: date(f, 'paid_on') ?? new Date().toISOString().slice(0, 10), mode, account_id: str(f, 'account_id') || null, reference: str(f, 'reference') || null, created_by: a.user_id })
-  done(f, '/admin/compta', 'Encaissement enregistré.')
+  // Chaque encaissement entre dans un compte de trésorerie (caisse, banque ou mobile money).
+  const accountId = str(f, 'account_id')
+  if (!accountId) done(f, '/admin/compta', 'Choisissez le compte sur lequel l’argent est encaissé (créez-en un dans l’onglet Comptes si besoin).', true)
+  const { error } = await db.from('acc_payments').insert({ invoice_id: id, amount, paid_on: date(f, 'paid_on') ?? new Date().toISOString().slice(0, 10), mode, account_id: accountId, reference: str(f, 'reference') || null, notes: str(f, 'notes') || null, files: parseProofs(str(f, 'files')), created_by: a.user_id })
+  if (error) done(f, '/admin/compta', 'Encaissement non enregistré : vérifiez le compte choisi.', true)
+  const left = Number(inv!.remaining) - amount
+  done(f, '/admin/compta', left > 0 ? `Encaissement enregistré. Reste à payer sur la facture : ${new Intl.NumberFormat('fr-FR').format(left)} FCFA (vous pouvez encaisser à nouveau).` : 'Encaissement enregistré : la facture est soldée.')
 }
 
 export async function deletePayment(f: FormData) {
@@ -128,14 +134,20 @@ export async function saveExpense(f: FormData) {
   const amount = num(f, 'amount')
   if (amount <= 0) done(f, '/admin/compta?tab=depenses', 'Indiquez un montant supérieur à 0.')
   const status = str(f, 'status') === 'a_payer' ? 'a_payer' : 'paye'
-  await db.from('acc_expenses').insert({ spent_on: date(f, 'spent_on') ?? new Date().toISOString().slice(0, 10), category: str(f, 'category') || 'autre', beneficiary: str(f, 'beneficiary') || null, description: str(f, 'description') || null, amount, account_id: str(f, 'account_id') || null, status, created_by: a.user_id })
-  done(f, '/admin/compta?tab=depenses', 'Dépense enregistrée.')
+  // Une dépense payée est retirée d'un compte de trésorerie.
+  if (status === 'paye' && !str(f, 'account_id')) done(f, '/admin/compta?tab=depenses', 'Choisissez le compte qui paie cette dépense, ou mettez-la « À payer ».', true)
+  const { error } = await db.from('acc_expenses').insert({ spent_on: date(f, 'spent_on') ?? new Date().toISOString().slice(0, 10), category: str(f, 'category') || 'autre', beneficiary: str(f, 'beneficiary') || null, description: str(f, 'description') || null, amount, account_id: str(f, 'account_id') || null, status, files: parseProofs(str(f, 'files')), created_by: a.user_id })
+  if (error) done(f, '/admin/compta?tab=depenses', 'Dépense non enregistrée.', true)
+  done(f, '/admin/compta?tab=depenses', status === 'paye' ? 'Dépense enregistrée et retirée du compte.' : 'Dépense enregistrée : elle sera retirée du compte quand vous la paierez.')
 }
 
 export async function payExpense(f: FormData) {
   const { db } = await need('compta.compta.ecrire')
-  await db.from('acc_expenses').update({ status: 'paye', account_id: str(f, 'account_id') || null }).eq('id', str(f, 'id'))
-  done(f, '/admin/compta?tab=depenses', 'Dépense marquée comme payée.')
+  if (!str(f, 'account_id')) done(f, '/admin/compta?tab=depenses', 'Choisissez le compte qui paie cette dépense.', true)
+  const proofs = parseProofs(str(f, 'files'))
+  const { data: cur } = await db.from('acc_expenses').select('files').eq('id', str(f, 'id')).maybeSingle()
+  const { error } = await db.from('acc_expenses').update({ status: 'paye', account_id: str(f, 'account_id'), ...(proofs.length ? { files: [...parseProofs(cur?.files), ...proofs].slice(0, 8) } : {}) }).eq('id', str(f, 'id'))
+  done(f, '/admin/compta?tab=depenses', error ? 'Paiement non enregistré.' : 'Dépense payée et retirée du compte.', !!error)
 }
 
 export async function deleteExpense(f: FormData) {
@@ -254,7 +266,9 @@ export async function updateExpense(f: FormData) {
   await pwd(a, f, '/admin/compta?tab=depenses')
   const amount = num(f, 'amount')
   if (amount <= 0) done(f, '/admin/compta?tab=depenses', 'Indiquez un montant supérieur à 0.', true)
-  await db.from('acc_expenses').update({ spent_on: date(f, 'spent_on') ?? undefined, category: str(f, 'category') || 'autre', beneficiary: str(f, 'beneficiary') || null, description: str(f, 'description') || null, amount, account_id: str(f, 'account_id') || null }).eq('id', str(f, 'id'))
+  const { data: cur } = await db.from('acc_expenses').select('status').eq('id', str(f, 'id')).maybeSingle()
+  if (cur?.status === 'paye' && !str(f, 'account_id')) done(f, '/admin/compta?tab=depenses', 'Une dépense payée doit être rattachée à un compte.', true)
+  await db.from('acc_expenses').update({ spent_on: date(f, 'spent_on') ?? undefined, category: str(f, 'category') || 'autre', beneficiary: str(f, 'beneficiary') || null, description: str(f, 'description') || null, amount, account_id: str(f, 'account_id') || null, files: parseProofs(str(f, 'files')) }).eq('id', str(f, 'id'))
   done(f, '/admin/compta?tab=depenses', 'Dépense modifiée.')
 }
 
@@ -271,8 +285,9 @@ export async function updateAccount(f: FormData) {
 export async function deleteAccount(f: FormData) {
   const { a, db } = await need('compta.compta.supprimer')
   await pwd(a, f, '/admin/compta?tab=comptes')
-  await db.from('acc_accounts').delete().eq('id', str(f, 'id'))
-  done(f, '/admin/compta?tab=comptes', 'Compte supprimé (les encaissements et dépenses restent, sans compte).')
+  const { error } = await db.from('acc_accounts').delete().eq('id', str(f, 'id'))
+  if (error) done(f, '/admin/compta?tab=comptes', 'Ce compte a des encaissements ou des dépenses : il ne peut pas être supprimé. Transférez-les d’abord vers un autre compte.', true)
+  done(f, '/admin/compta?tab=comptes', 'Compte supprimé.')
 }
 
 export async function deleteDunning(f: FormData) {

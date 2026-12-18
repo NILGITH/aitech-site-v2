@@ -3,15 +3,17 @@ import { requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
 import PwField from '@/components/admin/PwField'
+import ProofField from '@/components/ProofField'
+import { COMPTA_BUCKET, parseProofs, type ProofFile } from '@/lib/compta-files'
 import { addPayment, cancelInvoice, deleteAccount, deleteExpense, deleteInvoice, deletePayment, invoiceFromQuote, payExpense, saveAccount, saveExpense, saveInvoice, updateAccount, updateExpense, updateInvoice } from '@/app/gestion-actions'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Comptabilité' }
 
 type Inv = { client_email?: string | null; client_phone?: string | null; id: string; number: string; client_name: string; subject: string | null; issued_on: string; due_on: string | null; amount: number; status: string; paid: number; remaining: number; days_late: number; litigation: boolean }
-type Pay = { id: string; invoice_id: string; amount: number; paid_on: string; mode: string; reference: string | null }
+type Pay = { id: string; invoice_id: string; amount: number; paid_on: string; mode: string; reference: string | null; account_id: string | null; files: unknown }
 type Acc = { id: string; name: string; kind: string; number: string | null; balance: number; opening?: number }
-type Exp = { account_id?: string | null; id: string; spent_on: string; category: string; beneficiary: string | null; description: string | null; amount: number; status: string }
+type Exp = { account_id?: string | null; id: string; spent_on: string; category: string; beneficiary: string | null; description: string | null; amount: number; status: string; files: unknown }
 const MODES: Record<string, string> = { especes: 'Espèces', virement: 'Virement', cheque: 'Chèque', mobile_money: 'Mobile Money', carte: 'Carte', autre: 'Autre' }
 const KINDS: Record<string, string> = { caisse: 'Caisse', banque: 'Banque', mobile_money: 'Mobile Money' }
 const CATS = ['salaire', 'loyer', 'transport', 'fournitures', 'internet et téléphone', 'marketing', 'impôts et taxes', 'matériel', 'autre']
@@ -23,9 +25,9 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
   const db = (await sessionClient())!
   const [{ data: invs }, { data: pays }, { data: accs }, { data: exps }, { data: quotes }, { data: invoiced }] = await Promise.all([
     db.from('acc_invoice_balances').select('id, number, client_name, client_email, client_phone, subject, issued_on, due_on, amount, status, paid, remaining, days_late, litigation').order('created_at', { ascending: false }).limit(500),
-    db.from('acc_payments').select('id, invoice_id, amount, paid_on, mode, reference').order('paid_on', { ascending: false }).limit(2000),
+    db.from('acc_payments').select('id, invoice_id, amount, paid_on, mode, reference, account_id, files').order('paid_on', { ascending: false }).limit(2000),
     db.from('acc_account_balances').select('id, name, kind, number, balance, opening').eq('active', true).order('name'),
-    db.from('acc_expenses').select('id, spent_on, category, beneficiary, description, amount, status, account_id').order('spent_on', { ascending: false }).limit(500),
+    db.from('acc_expenses').select('id, spent_on, category, beneficiary, description, amount, status, account_id, files').order('spent_on', { ascending: false }).limit(500),
     db.from('quotes').select('id, number, kind, client_name, status').in('status', ['envoye', 'accepte']).order('created_at', { ascending: false }).limit(100),
     db.from('acc_invoices').select('quote_id').not('quote_id', 'is', null).neq('status', 'annulee'),
   ])
@@ -34,6 +36,12 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
   const payments = ((pays ?? []) as Pay[])
   const accounts = ((accs ?? []) as Acc[])
   const expenses = ((exps ?? []) as Exp[])
+  const accName = new Map(accounts.map((a) => [a.id, a.name]))
+  // Liens temporaires (1 h) vers les pièces justificatives, stockées dans un espace privé.
+  const proofPaths = [...payments, ...expenses].flatMap((x) => parseProofs(x.files).map((f) => f.path))
+  const signed = new Map<string, string>()
+  if (proofPaths.length) { const { data: su } = await db.storage.from(COMPTA_BUCKET).createSignedUrls(proofPaths, 3600); for (const s of su ?? []) if (s.path && s.signedUrl) signed.set(s.path, s.signedUrl) }
+  const proofLinks = (raw: unknown) => parseProofs(raw).map((f: ProofFile) => signed.get(f.path) ? <a key={f.path} href={signed.get(f.path)} target="_blank" rel="noopener" style={{ marginRight: 8 }}>📎 {f.name}</a> : <span key={f.path} style={{ marginRight: 8 }}>📎 {f.name}</span>)
   const ca = live.reduce((s, i) => s + i.amount, 0)
   const enc = live.reduce((s, i) => s + i.paid, 0)
   const reste = live.reduce((s, i) => s + i.remaining, 0)
@@ -45,7 +53,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
   const toInvoice = (quotes ?? []).filter((x) => !used.has(x.id))
   const tabHref = (t: string) => `/admin/compta?tab=${t}`
   const back = `/admin/compta${tab !== 'factures' ? `?tab=${tab}` : ''}`
-  const accountSelect = (name = 'account_id') => <select name={name} defaultValue=""><option value="">Sans compte</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+  const accountSelect = (name = 'account_id', required = true) => <select name={name} defaultValue={accounts.length === 1 ? accounts[0].id : ''} required={required}><option value="">Choisir un compte</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
   return (
     <div className="stack">
       <div className="a-head"><div><h1 className="h2">Comptabilité</h1><p>Facturation, encaissements, comptes de trésorerie et dépenses. Les impayés se suivent dans « Recouvrement ».</p></div></div>
@@ -114,9 +122,10 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
                       <label>Mode<select name="mode" defaultValue="virement">{Object.entries(MODES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
                       <label>Compte{accountSelect()}</label>
                       <label>Référence<input name="reference" /></label>
+                      <ProofField folder="encaissements" label="Justificatif de l’encaissement (reçu, bordereau, capture)" />
                       <button className="btn small" type="submit">Enregistrer l’encaissement</button>
                     </form>}
-                    {mine.length > 0 && <ul className="g-hist">{mine.map((p) => <li key={p.id}>{day(p.paid_on)} · {money(Number(p.amount))} · {MODES[p.mode]}{p.reference ? ` · ${p.reference}` : ''}
+                    {mine.length > 0 && <ul className="g-hist">{mine.map((p) => <li key={p.id}>{day(p.paid_on)} · {money(Number(p.amount))} · {MODES[p.mode]} · {p.account_id ? accName.get(p.account_id) ?? 'compte' : 'sans compte'}{p.reference ? ` · ${p.reference}` : ''} {proofLinks(p.files)}
                       <details className="g-sec danger" style={{ display: 'inline-block', marginLeft: 8 }}><summary>Supprimer</summary><form action={deletePayment} className="g-mini"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="back" value={back} /><PwField /><button className="btn small ghost" type="submit">Confirmer la suppression</button></form></details></li>)}</ul>}
                     <details className="g-sec"><summary>Modifier la facture</summary>
                       <form action={updateInvoice} className="g-form">
@@ -160,7 +169,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
         </details>
         <div className="a-card"><div className="scroll"><table className="a-table">
           <thead><tr><th>Compte</th><th>Type</th><th>Numéro</th><th className="num">Solde</th><th>Gérer</th></tr></thead>
-          <tbody>{accounts.map((a) => <tr key={a.id}><td><strong>{a.name}</strong></td><td>{KINDS[a.kind]}</td><td>{a.number || '—'}</td><td className="num"><strong>{money(Number(a.balance))}</strong></td>
+          <tbody>{accounts.map((a) => <tr key={a.id}><td><strong>{a.name}</strong></td><td>{KINDS[a.kind]}</td><td>{a.number || '—'}</td><td className="num"><strong style={Number(a.balance) < 0 ? { color: '#b42318' } : undefined}>{money(Number(a.balance))}</strong>{Number(a.balance) < 0 && <span className="a-sub">Solde négatif</span>}</td>
             <td><details className="g-sec"><summary>Modifier / supprimer</summary>
               <form className="g-form"><input type="hidden" name="id" value={a.id} /><input type="hidden" name="back" value={back} />
                 <label>Nom<input name="name" defaultValue={a.name} required /></label>
@@ -184,24 +193,26 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
             <label>Bénéficiaire<input name="beneficiary" /></label>
             <label>Montant (FCFA) *<input name="amount" inputMode="decimal" required /></label>
             <label>Statut<select name="status" defaultValue="paye"><option value="paye">Payée</option><option value="a_payer">À payer</option></select></label>
-            <label>Compte{accountSelect()}</label>
+            <label>Compte qui paie (si payée){accountSelect('account_id', false)}</label>
             <label className="wide">Description<input name="description" /></label>
+            <ProofField folder="depenses" label="Pièces justificatives (facture, reçu, photo, PDF)" />
             <button className="btn small" type="submit">Enregistrer</button>
           </form>
         </details>
         <div className="a-card"><div className="scroll"><table className="a-table">
-          <thead><tr><th>Date</th><th>Catégorie</th><th>Bénéficiaire</th><th>Description</th><th className="num">Montant</th><th>Statut</th><th></th></tr></thead>
+          <thead><tr><th>Date</th><th>Catégorie</th><th>Bénéficiaire</th><th>Description</th><th>Compte</th><th>Pièces</th><th className="num">Montant</th><th>Statut</th><th></th></tr></thead>
           <tbody>{expenses.map((e) => <tr key={e.id}>
-            <td className="nowrap">{day(e.spent_on)}</td><td>{e.category}</td><td>{e.beneficiary || '—'}</td><td>{e.description || '—'}</td><td className="num">{money(Number(e.amount))}</td>
-            <td>{e.status === 'paye' ? <span className="badge-q accepte">Payée</span> : <form action={payExpense} className="g-mini"><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={back} />{accountSelect()}<button className="btn small ghost" type="submit">Payer</button></form>}</td>
+            <td className="nowrap">{day(e.spent_on)}</td><td>{e.category}</td><td>{e.beneficiary || '—'}</td><td>{e.description || '—'}</td><td>{e.account_id ? accName.get(e.account_id) ?? '—' : e.status === 'paye' ? <span className="g-late">À rattacher à un compte</span> : '—'}</td><td>{proofLinks(e.files)}</td><td className="num">{money(Number(e.amount))}</td>
+            <td>{e.status === 'paye' ? <span className="badge-q accepte">Payée</span> : <details className="g-sec"><summary>Payer</summary><form action={payExpense} className="g-form"><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={back} /><label>Compte qui paie{accountSelect()}</label><ProofField folder="depenses" label="Justificatif du paiement" /><button className="btn small" type="submit">Payer et retirer du compte</button></form></details>}</td>
             <td><details className="g-sec"><summary>Modifier / supprimer</summary>
               <form className="g-form"><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={back} />
                 <label>Date<input name="spent_on" type="date" defaultValue={e.spent_on} /></label>
                 <label>Catégorie<select name="category" defaultValue={e.category}>{[...new Set([...CATS, e.category])].map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
                 <label>Bénéficiaire<input name="beneficiary" defaultValue={e.beneficiary ?? ''} /></label>
                 <label>Montant<input name="amount" inputMode="decimal" required defaultValue={Number(e.amount)} /></label>
-                <label>Compte<select name="account_id" defaultValue={e.account_id ?? ''}><option value="">Sans compte</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+                <label>Compte<select name="account_id" defaultValue={e.account_id ?? ''} required={e.status === 'paye'}><option value="">{e.status === 'paye' ? 'Choisir un compte' : 'Pas encore payée'}</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
                 <label className="wide">Description<input name="description" defaultValue={e.description ?? ''} /></label>
+                <ProofField folder="depenses" label="Pièces justificatives" initial={parseProofs(e.files)} />
                 <PwField />
                 <button className="btn small" formAction={updateExpense} type="submit">Enregistrer</button>
                 <button className="btn small ghost" formAction={deleteExpense} type="submit">Supprimer</button>

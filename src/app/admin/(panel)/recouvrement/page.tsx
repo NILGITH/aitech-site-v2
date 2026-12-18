@@ -3,6 +3,7 @@ import { requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
 import PwField from '@/components/admin/PwField'
+import ProofField from '@/components/ProofField'
 import { createLetter } from '@/app/letters-actions'
 import { addDunning, addPayment, deleteDunning, toggleLitigation } from '@/app/gestion-actions'
 
@@ -18,10 +19,12 @@ export default async function Recouvrement({ searchParams }: { searchParams: Pro
   await requirePerm('recouvrement.impayes.voir')
   const { vue = 'impayees', ok, err } = await searchParams
   const db = (await sessionClient())!
-  const [{ data: invs }, { data: duns }] = await Promise.all([
+  const [{ data: invs }, { data: duns }, { data: accs }] = await Promise.all([
     db.from('acc_invoice_balances').select('id, number, client_name, client_email, client_phone, due_on, amount, paid, remaining, days_late, litigation, status').eq('status', 'emise').order('due_on', { ascending: true, nullsFirst: false }).limit(500),
     db.from('acc_dunning').select('id, invoice_id, kind, note, promised_on, sent, done_at').order('done_at', { ascending: false }).limit(2000),
+    db.from('acc_accounts').select('id, name').eq('active', true).order('name'),
   ])
+  const accounts = (accs ?? []) as { id: string; name: string }[]
   const all = ((invs ?? []) as Inv[]).map((i) => ({ ...i, amount: Number(i.amount), paid: Number(i.paid), remaining: Number(i.remaining) }))
   const dunnings = (duns ?? []) as Dun[]
   const open = all.filter((i) => i.remaining > 0)
@@ -79,6 +82,8 @@ export default async function Recouvrement({ searchParams }: { searchParams: Pro
                       <label>Montant recouvré<input name="amount" inputMode="decimal" defaultValue={i.remaining} /></label>
                       <label>Date<input type="date" name="paid_on" defaultValue={today()} /></label>
                       <label>Mode<select name="mode" defaultValue="virement"><option value="virement">Virement</option><option value="especes">Espèces</option><option value="cheque">Chèque</option><option value="mobile_money">Mobile Money</option><option value="carte">Carte</option></select></label>
+                      <label>Compte encaissé<select name="account_id" required defaultValue={accounts.length === 1 ? accounts[0].id : ''}><option value="">Choisir un compte</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+                      <ProofField folder="encaissements" label="Justificatif (facultatif)" />
                       <button className="btn small ghost" type="submit">Enregistrer un encaissement</button>
                     </form>
                     <form action={createLetter} className="g-mini">
