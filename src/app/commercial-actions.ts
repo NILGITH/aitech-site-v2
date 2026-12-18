@@ -129,3 +129,21 @@ export async function saveCompetitor(_: FormState, f: FormData): Promise<FormSta
   refresh()
   return { ok: true, message: 'Concurrent enregistré.' }
 }
+
+/** Suggestions des IA : la personne qui prospecte valide (la piste entre dans le pipeline) ou écarte. */
+export async function decideSuggestion(f: FormData) {
+  const { a, db } = await need('commercial.pipeline.modifier')
+  const id = str(f, 'id'), table = str(f, 'table') === 'prospect' ? 'crm_prospects' : 'crm_leads'
+  if (!id) return
+  if (str(f, 'decision') === 'refuser') {
+    if (table === 'crm_leads') { await db.from('crm_leads').update({ status: 'clos', followup_on: null, note: 'Suggestion écartée.', updated_at: new Date().toISOString() }).eq('id', id); await log(db, id, 'statut', 'Suggestion écartée.', a.full_name || a.email) }
+    else await db.from('crm_prospects').update({ status: 'perdu', updated_at: new Date().toISOString() }).eq('id', id)
+  } else {
+    await db.from(table).update({ status: 'a_contacter', updated_at: new Date().toISOString() }).eq('id', id)
+    if (table === 'crm_leads') {
+      await log(db, id, 'statut', 'Suggestion validée : la piste entre dans le pipeline.', a.full_name || a.email)
+      if (str(f, 'decision') === 'tache') { const g = new FormData(); g.set('id', id); await leadToTask(g) }
+    }
+  }
+  refresh()
+}

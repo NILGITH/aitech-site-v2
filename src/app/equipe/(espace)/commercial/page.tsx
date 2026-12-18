@@ -3,11 +3,13 @@ import { can, getAccess } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { today } from '@/lib/tasks'
 import { LEAD_KINDS, LEAD_STATUS, PROSPECT_STATUS, type Lead } from '@/lib/commercial'
-import { addLeadNote, deleteLead, leadToTask, setLeadStatus, setProspectStatus } from '@/app/commercial-actions'
+import { addLeadNote, decideSuggestion, deleteLead, leadToTask, setLeadStatus, setProspectStatus } from '@/app/commercial-actions'
+import { createQuoteFromLead } from '@/app/devis-actions'
+import Link from 'next/link'
 import { CompetitorForm, LeadForm, ProspectForm } from './Forms'
 
 export const metadata = { title: 'Espace commercial' }
-type Prospect = { id: string; name: string; platform: string | null; profile_url: string | null; contact_name: string | null; note: string | null; status: keyof typeof PROSPECT_STATUS; followup_on: string | null }
+type Prospect = { origin_detail: string | null; id: string; name: string; platform: string | null; profile_url: string | null; contact_name: string | null; note: string | null; status: keyof typeof PROSPECT_STATUS; followup_on: string | null }
 type Competitor = { id: string; name: string; role: string | null; summary: string | null; threat: string | null; signal: string | null; signal_on: string | null }
 type Activity = { lead_id: string; kind: string; body: string; by_name: string | null; created_at: string }
 const VUES = { pipeline: 'Pipeline', prospection: 'Prospection réseaux sociaux', veille: 'Veille concurrentielle', methode: 'Méthode' } as const
@@ -38,8 +40,18 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
   for (const x of (acts ?? []) as Activity[]) actsBy.set(x.lead_id, [...(actsBy.get(x.lead_id) ?? []), x])
 
   const count = (s: string) => leads.filter((l) => l.status === s).length
+  const Decide = ({ id, table }: { id: string; table: 'lead' | 'prospect' }) => (
+    <form action={decideSuggestion} className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+      <input type="hidden" name="id" value={id} /><input type="hidden" name="table" value={table} />
+      <button className="btn small" name="decision" value="valider" type="submit">Valider</button>
+      {table === 'lead' && can(a, 'taches') && <button className="btn small" name="decision" value="tache" type="submit">Valider et créer la tâche</button>}
+      <button className="btn small dark" name="decision" value="refuser" type="submit">Écarter</button>
+    </form>
+  )
   const due = leads.filter((l) => l.followup_on && l.followup_on <= t && !['clos', 'gagne'].includes(l.status))
-  const shown = leads.filter((l) => (!sp.statut || l.status === sp.statut) && (!sp.nature || l.kind === sp.nature))
+  const proposed = leads.filter((l) => l.status === 'propose')
+  const proposedP = prospects.filter((p) => p.status === 'propose')
+  const shown = leads.filter((l) => l.status !== 'propose' && (!sp.statut || l.status === sp.statut) && (!sp.nature || l.kind === sp.nature))
 
   return (
     <div className="stack" style={{ gap: 22 }}>
@@ -52,15 +64,28 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
 
       {vue === 'pipeline' && (<>
         <div className="tk-grid">
-          {([['a_relancer', 'À relancer'], ['brouillon', 'Brouillons prêts'], ['envoye', 'Envoyés'], ['repondu', 'Répondus'], ['gagne', 'Gagnés'], ['clos', 'Clos']] as const).map(([k, label]) => (
+          {([['a_relancer', 'À relancer'], ['brouillon', 'Brouillons prêts'], ['envoye', 'Envoyés'], ['repondu', 'Répondus'], ['qualifie', 'Qualifiées'], ['proposition', 'Devis envoyés'], ['gagne', 'Gagnés'], ['clos', 'Clos']] as const).map(([k, label]) => (
             <a key={k} href={q({ statut: k })} className="a-card" style={{ padding: 14, textDecoration: 'none' }}><strong style={{ fontSize: 26 }}>{count(k)}</strong><p className="muted" style={{ margin: 0 }}>{label}</p></a>
           ))}
         </div>
         {due.length > 0 && <p className="notice"><strong>{due.length} relance{due.length > 1 ? 's' : ''} à faire aujourd’hui ou en retard</strong> : {due.slice(0, 4).map((l) => l.name.split(' — ')[0]).join(', ')}{due.length > 4 ? '…' : ''}</p>}
+        {proposed.length > 0 && write && (
+          <div className="a-card" style={{ padding: 14 }}>
+            <strong>{proposed.length} suggestion{proposed.length > 1 ? 's' : ''} des IA à valider</strong>
+            <div className="stack" style={{ gap: 10, marginTop: 8 }}>{proposed.map((l) => (
+              <div key={l.id} style={{ borderTop: '1px solid var(--line, #e5e5e5)', paddingTop: 8 }}>
+                <strong>{l.name}</strong> <span className="muted">· {LEAD_KINDS[l.kind]}{l.deadline ? ` · limite ${fr(l.deadline)}` : ''}</span>
+                {l.note && <p style={{ margin: '4px 0 0' }}>{l.note}</p>}
+                {(l.contact_name || l.contact_email || l.contact_phone) && <p className="muted" style={{ margin: '2px 0 0' }}>{[l.contact_name, l.contact_email, l.contact_phone].filter(Boolean).join(' · ')}</p>}
+                <p className="muted" style={{ margin: '2px 0 0' }}>Source : {l.origin_detail || 'IA'}{l.source_url && <> · <a href={l.source_url} target="_blank" rel="noopener noreferrer">voir</a></>}</p>
+                <Decide id={l.id} table="lead" />
+              </div>))}</div>
+          </div>
+        )}
         {write && <LeadForm label="Ajouter une piste" />}
         <nav className="tk-tabs" aria-label="Statut">
           <a href={q({ statut: undefined })} aria-current={!sp.statut ? 'page' : undefined}>Tous les statuts</a>
-          {Object.entries(LEAD_STATUS).map(([k, v]) => <a key={k} href={q({ statut: k })} aria-current={sp.statut === k ? 'page' : undefined}>{v}</a>)}
+          {Object.entries(LEAD_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <a key={k} href={q({ statut: k })} aria-current={sp.statut === k ? 'page' : undefined}>{v}</a>)}
         </nav>
         <nav className="tk-tabs" aria-label="Nature">
           <a href={q({ nature: undefined })} aria-current={!sp.nature ? 'page' : undefined}>Toutes les natures</a>
@@ -75,7 +100,7 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
               <details key={l.id} className="a-card" style={{ padding: 12 }}>
                 <summary style={{ cursor: 'pointer' }}>
                   <strong>{l.name}</strong><br />
-                  <span className={`tk-tag ${tone(l.status)}`}>{LEAD_STATUS[l.status]}</span> <span className="muted">· {LEAD_KINDS[l.kind]}{l.deadline ? ` · limite ${fr(l.deadline)}` : ''}</span>
+                  <span className={`tk-tag ${tone(l.status)}`}>{LEAD_STATUS[l.status]}</span> <span className="muted">· {LEAD_KINDS[l.kind]}{l.deadline ? ` · limite ${fr(l.deadline)}` : ''}{l.origin === 'ia' ? ' · trouvée par l’IA' : ''}</span>
                   {l.followup_on && <span className={`tk-tag ${late ? 'late' : 'en_cours'}`} style={{ marginLeft: 6 }}>{late ? 'Relance due' : 'Relance'} {fr(l.followup_on)}</span>}
                 </summary>
                 <div className="stack" style={{ gap: 10, marginTop: 10 }}>
@@ -85,10 +110,11 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
                     <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                       <form action={setLeadStatus} className="row" style={{ gap: 6 }}>
                         <input type="hidden" name="id" value={l.id} />
-                        <select name="status" defaultValue={l.status} aria-label="Nouveau statut">{Object.entries(LEAD_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+                        <select name="status" defaultValue={l.status} aria-label="Nouveau statut">{Object.entries(LEAD_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
                         <input name="followup_on" type="date" aria-label="Prochaine relance" />
                         <button className="btn small" type="submit">Changer le statut</button>
                       </form>
+                      {l.quote_id ? <Link className="btn small" href={`/admin/documents/${l.quote_id}`}>Voir le devis</Link> : can(a, 'devis.documents.creer') && <form action={createQuoteFromLead}><input type="hidden" name="lead" value={l.id} /><button className="btn small" type="submit">Créer le devis</button></form>}
                       {can(a, 'taches') && <form action={leadToTask}><input type="hidden" name="id" value={l.id} /><button className="btn small" type="submit">Convertir en tâche</button></form>}
                       {can(a, 'commercial.pipeline.supprimer') && <form action={deleteLead}><input type="hidden" name="id" value={l.id} /><button className="btn small dark" type="submit">Supprimer</button></form>}
                     </div>
@@ -111,11 +137,21 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
       </>)}
 
       {vue === 'prospection' && (<>
-        <div className="tk-grid">{Object.entries(PROSPECT_STATUS).map(([k, v]) => <div key={k} className="a-card" style={{ padding: 14 }}><strong style={{ fontSize: 26 }}>{prospects.filter((p) => p.status === k).length}</strong><p className="muted" style={{ margin: 0 }}>{v}</p></div>)}</div>
+        <div className="tk-grid">{Object.entries(PROSPECT_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <div key={k} className="a-card" style={{ padding: 14 }}><strong style={{ fontSize: 26 }}>{prospects.filter((p) => p.status === k).length}</strong><p className="muted" style={{ margin: 0 }}>{v}</p></div>)}</div>
+        {proposedP.length > 0 && can(a, 'commercial.pipeline.modifier') && (
+          <div className="a-card" style={{ padding: 14 }}>
+            <strong>{proposedP.length} prospect{proposedP.length > 1 ? 's' : ''} proposé{proposedP.length > 1 ? 's' : ''} par les IA à valider</strong>
+            <div className="stack" style={{ gap: 10, marginTop: 8 }}>{proposedP.map((p) => (
+              <div key={p.id}><strong>{p.name}</strong> <span className="muted">{[p.platform, p.contact_name].filter(Boolean).join(' · ')}</span>
+                {p.note && <p style={{ margin: '4px 0 0' }}>{p.note}</p>}
+                {p.profile_url && <p style={{ margin: '2px 0 0' }}><a href={p.profile_url} target="_blank" rel="noopener noreferrer">Voir le profil</a></p>}
+                <Decide id={p.id} table="prospect" /></div>))}</div>
+          </div>
+        )}
         {can(a, 'commercial.prospection.modifier') && <ProspectForm />}
         <div className="stack" style={{ gap: 10 }}>
-          {prospects.length === 0 && <p className="a-empty a-card">Aucun prospect pour le moment.</p>}
-          {prospects.map((p) => (
+          {prospects.filter((p) => p.status !== 'propose').length === 0 && <p className="a-empty a-card">Aucun prospect pour le moment.</p>}
+          {prospects.filter((p) => p.status !== 'propose').map((p) => (
             <div key={p.id} className="a-card" style={{ padding: 12 }}>
               <strong>{p.name}</strong> <span className={`tk-tag ${tone(p.status)}`}>{PROSPECT_STATUS[p.status]}</span> <span className="muted">{[p.platform, p.contact_name].filter(Boolean).join(' · ')}</span>
               {p.followup_on && <span className={`tk-tag ${p.followup_on <= t ? 'late' : 'en_cours'}`} style={{ marginLeft: 6 }}>Relance {fr(p.followup_on)}</span>}
@@ -124,7 +160,7 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
               {can(a, 'commercial.prospection.modifier') && (
                 <form action={setProspectStatus} className="row" style={{ gap: 6, marginTop: 8 }}>
                   <input type="hidden" name="id" value={p.id} />
-                  <select name="status" defaultValue={p.status} aria-label="Étape">{Object.entries(PROSPECT_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+                  <select name="status" defaultValue={p.status} aria-label="Étape">{Object.entries(PROSPECT_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
                   <button className="btn small" type="submit">Changer l’étape</button>
                 </form>
               )}
@@ -155,6 +191,8 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
             <li>Chaque piste est qualifiée, puis un brouillon d’e-mail est préparé : rien n’est jamais envoyé automatiquement.</li>
             <li>Vous validez, vous envoyez, puis passez la piste en « Envoyé » : la relance est fixée à J+5.</li>
             <li>Pour les réseaux sociaux : relance à J+3 après un premier contact, puis à J+7 une fois la discussion engagée.</li>
+            <li>Les IA proposent des pistes et des prospects : ils arrivent en « suggestions à valider », vous les validez ou les écartez avant qu’ils n’entrent dans le suivi.</li>
+            <li>Une fois la piste qualifiée, « Créer le devis » prépare le devis lié à la piste ; l’acceptation du devis et la facture restent suivies dans Devis et Comptabilité.</li>
             <li>Les réponses sont suivies à la main ; « Convertir en tâche » place la piste dans votre journée, à la date de relance ou à la date limite.</li>
           </ol>
         </div>
