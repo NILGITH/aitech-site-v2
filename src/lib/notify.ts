@@ -47,7 +47,7 @@ const FACT_ROWS = (facts: [string, string][]) => facts.map(([k, v]) => `<tr><td 
 const CODE = /^(?:Votre code(?: de connexion)?|Code)\s*:\s*(\d{4,8})$/i
 
 /** Modèle d'e-mail AITECH : bandeau marine, titre éditorial, encadré d'informations, bouton, pied de page avec coordonnées. */
-function html(title: string, lines: string[], cta?: { label: string; url: string }, facts?: [string, string][], contact?: Contact) {
+function html(title: string, lines: string[], cta?: { label: string; url: string }, facts?: [string, string][], contact?: Contact, signatureUrl?: string) {
   const body = lines.map((l) => {
     const m = CODE.exec(l.trim())
     if (m) return `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:22px auto"><tr><td style="background:#F3F7FD;border:1px solid #CFE0F7;border-radius:14px;padding:16px 34px;font-family:'Courier New',monospace;font-size:34px;font-weight:700;letter-spacing:10px;color:#0B2545">${m[1]}</td></tr></table>`
@@ -67,6 +67,7 @@ function html(title: string, lines: string[], cta?: { label: string; url: string
 <tr><td style="padding:38px 36px 8px">
 <h1 style="margin:0 0 20px;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.25;font-weight:700;color:#0B2545">${esc(title)}</h1>
 ${body}
+${signatureUrl ? `<p style="margin:18px 0 6px"><img src="${esc(signatureUrl)}" alt="Signature" style="display:block;max-width:100%;max-height:220px;height:auto;border:0"></p>` : ''}
 ${facts?.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 20px;background:#F7F9FC;border-radius:14px;padding:6px 20px"><tr><td style="padding:6px 20px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${FACT_ROWS(facts)}</table></td></tr></table>` : ''}
 ${cta ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0 12px"><tr><td style="border-radius:999px;background:#1A62BC"><a href="${cta.url}" style="display:inline-block;padding:15px 30px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px">${esc(cta.label)} &rarr;</a></td></tr></table>` : ''}
 </td></tr>
@@ -82,7 +83,7 @@ async function siteContact(): Promise<Contact | undefined> {
   try { const { getSettings } = await import('./data'); const s = await getSettings(); return { phones: s.phones ?? [], email: s.email ?? '', address: s.address ?? '' } } catch { return undefined }
 }
 
-export async function sendEmail(c: Config, to: string, subject: string, title: string, lines: string[], event: string, cta?: { label: string; url: string }, facts?: [string, string][], opts?: { cc?: string[]; attachments?: { filename: string; content: string }[] }) {
+export async function sendEmail(c: Config, to: string, subject: string, title: string, lines: string[], event: string, cta?: { label: string; url: string }, facts?: [string, string][], opts?: { cc?: string[]; attachments?: { filename: string; content: string }[]; signatureUrl?: string }) {
   if (!c.email_enabled || !c.resendKey || !c.email_from || !to) {
     const why = [!c.email_enabled && 'canal e-mail désactivé', !c.resendKey && 'clé Resend absente ou illisible (vérifier PAYMENT_ENCRYPTION_KEY)', !c.email_from && 'expéditeur non défini', !to && 'destinataire vide'].filter(Boolean).join(', ')
     await log('email', to || '(vide)', event, false, `non envoyé : ${why}`)
@@ -95,7 +96,7 @@ export async function sendEmail(c: Config, to: string, subject: string, title: s
       headers: { Authorization: `Bearer ${c.resendKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         from: c.email_from, to: [to], cc: opts?.cc?.length ? opts.cc : undefined, attachments: opts?.attachments?.length ? opts.attachments : undefined, subject, reply_to: c.email_reply_to || undefined,
-        html: html(title, lines, cta, facts, contact), text: [title, '', ...lines, ...(facts ?? []).map(([k, v]) => `${k} : ${v}`), cta ? `\n${cta.label} : ${cta.url}` : ''].join('\n'),
+        html: html(title, lines, cta, facts, contact, opts?.signatureUrl), text: [title, '', ...lines, ...(facts ?? []).map(([k, v]) => `${k} : ${v}`), cta ? `\n${cta.label} : ${cta.url}` : ''].join('\n'),
       }),
     })
     const body = await r.text()

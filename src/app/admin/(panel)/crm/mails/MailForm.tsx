@@ -7,7 +7,7 @@ const init: FormState = { ok: false, message: '' }
 export type MailRow = { id?: string; lead_id?: string | null; to_name: string | null; to_email: string | null; cc_emails: string[]; subject: string; body: string; status?: string; error?: string | null; sent_at?: string | null }
 type Member = { email: string; name: string }
 
-export default function MailForm({ mail, members, canSend, info }: { mail?: MailRow; members: Member[]; canSend: boolean; info?: string }) {
+export default function MailForm({ mail, members, canSend, info, signature }: { mail?: MailRow; members: Member[]; canSend: boolean; info?: string; signature?: string | null }) {
   const [saveState, save, saving] = useActionState(saveMail, init)
   const [sendState, send, sending] = useActionState(sendMail, init)
   const cc = mail?.cc_emails ?? []
@@ -30,6 +30,11 @@ export default function MailForm({ mail, members, canSend, info }: { mail?: Mail
         </div>
         <div className="field"><label>Objet</label><input name="subject" required defaultValue={mail?.subject ?? ''} disabled={sent} maxLength={200} /></div>
         <div className="field"><label>Message</label><textarea name="body" rows={12} defaultValue={mail?.body ?? ''} disabled={sent} maxLength={12000} /></div>
+        {signature && (
+          <div className="field"><label>Signature ajoutée automatiquement à la fin</label>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={signature} alt="Signature des e-mails" style={{ maxWidth: 320, maxHeight: 140, height: 'auto', border: '1px dashed var(--a-line)', borderRadius: 8, padding: 6, background: '#fff' }} /></div>
+        )}
         <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 8 }} disabled={sent}>
           <legend className="muted" style={{ padding: 0, marginBottom: 6 }}>Collègues en copie</legend>
           <div className="crm-checks">

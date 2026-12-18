@@ -5,6 +5,7 @@ import { sessionClient } from '@/lib/supabase'
 import { can, getAccess, type Perm } from '@/lib/access'
 import { today } from '@/lib/tasks'
 import { loadConfig, sendEmail } from '@/lib/notify'
+import { getMailSignature } from '@/lib/stamp'
 import { CLIENT_TYPES, LEAD_KINDS, LEAD_STATUS, PROSPECT_STATUS, RUN_KINDS } from '@/lib/commercial'
 import type { FormState } from '@/app/actions'
 
@@ -193,7 +194,7 @@ export async function sendMail(_: FormState, f: FormData): Promise<FormState> {
   if (!m.to_email) return { ok: false, message: 'Indiquez le destinataire avant d’envoyer.' }
   const c = await loadConfig()
   const lines = String(m.body).split(/\n+/).map((x) => x.trim()).filter(Boolean)
-  const ok = c ? await sendEmail(c, m.to_email, m.subject, m.subject, lines, 'crm_mail', undefined, undefined, { cc: m.cc_emails ?? [] }) : false
+  const ok = c ? await sendEmail(c, m.to_email, m.subject, m.subject, lines, 'crm_mail', undefined, undefined, { cc: m.cc_emails ?? [], signatureUrl: (await getMailSignature()) ?? undefined }) : false
   const now = new Date().toISOString()
   if (!ok) {
     await db.from('crm_emails').update({ status: 'echec', error: 'Envoi refusé : voir le journal des notifications (canal e-mail, clé Resend, expéditeur).', updated_at: now }).eq('id', id)

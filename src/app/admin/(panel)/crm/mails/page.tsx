@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { can, getAccess } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { loadMembers } from '@/lib/teamdata'
+import { getMailSignature } from '@/lib/stamp'
 import MailForm, { type MailRow } from './MailForm'
 
 export const dynamic = 'force-dynamic'
@@ -25,6 +26,7 @@ export default async function Mails({ searchParams }: { searchParams: Promise<{ 
   const term = (sp.q ?? '').toLowerCase()
   const shown = all.filter((m) => (vue === 'envoyes' ? m.status === 'envoye' : vue === 'echec' ? m.status === 'echec' : m.status === 'brouillon') && (!term || `${m.subject} ${m.to_email ?? ''} ${m.to_name ?? ''}`.toLowerCase().includes(term)))
   const mem = members.filter((m) => m.email).map((m) => ({ email: m.email as string, name: m.full_name || (m.email as string) }))
+  const sig = await getMailSignature()
   const send = can(a, 'commercial.mails.envoyer')
   const write = can(a, 'commercial.mails.modifier')
   const href = (o: Record<string, string | undefined>) => { const u = new URLSearchParams(); for (const [k, v] of Object.entries({ vue: vue === 'brouillons' ? undefined : vue, q: sp.q, ...o })) if (v) u.set(k, v); const x = u.toString(); return `/admin/crm/mails${x ? `?${x}` : ''}` }
@@ -58,8 +60,8 @@ export default async function Mails({ searchParams }: { searchParams: Promise<{ 
           </div>
         </aside>
         <section>
-          {creating && <MailForm key="new" members={mem} canSend={false} mail={{ to_name: null, to_email: null, cc_emails: [], subject: '', body: '' }} />}
-          {current && <MailForm key={current.id} mail={current} members={mem} canSend={send} info={`${ORIGIN[current.origin] ?? current.origin}${current.crm_leads ? ` · Piste : ${current.crm_leads.name}` : ''}`} />}
+          {creating && <MailForm key="new" signature={sig} members={mem} canSend={false} mail={{ to_name: null, to_email: null, cc_emails: [], subject: '', body: '' }} />}
+          {current && <MailForm key={current.id} signature={sig} mail={current} members={mem} canSend={send} info={`${ORIGIN[current.origin] ?? current.origin}${current.crm_leads ? ` · Piste : ${current.crm_leads.name}` : ''}`} />}
           {!creating && !current && <p className="a-empty a-card" style={{ padding: 20 }}>Choisissez un e-mail dans la liste pour le relire, le modifier et l’envoyer.</p>}
         </section>
       </div>
