@@ -141,61 +141,54 @@ export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: st
                   </div>
                 </summary>
                 <div className="crm-body">
-                  <div className="crm-col">
-                    {l.note && <section className="crm-box"><h4>Résumé</h4><p>{l.note}</p></section>}
-                    {(contact || l.source_url) && (
-                      <section className="crm-box"><h4>Contact et source</h4>
-                        <dl className="crm-dl">
-                          {l.contact_name && <><dt>Nom</dt><dd>{l.contact_name}</dd></>}
-                          {l.contact_email && <><dt>E-mail</dt><dd><a href={`mailto:${l.contact_email}`}>{l.contact_email}</a></dd></>}
-                          {l.contact_phone && <><dt>Téléphone</dt><dd><a href={`tel:${l.contact_phone}`}>{l.contact_phone}</a></dd></>}
-                          {l.source_url && <><dt>Source</dt><dd><a href={l.source_url} target="_blank" rel="noopener noreferrer">Voir l’avis</a>{l.origin_detail ? <span className="muted"> · {l.origin_detail}</span> : null}</dd></>}
-                        </dl>
-                      </section>
-                    )}
-                    <section className="crm-box"><h4>Historique</h4>
-                      {hist.length === 0 ? <p className="muted">Aucun échange enregistré.</p> : <ul className="crm-hist">{hist.slice(0, 8).map((x, i) => <li key={i}><time>{fr(x.created_at.slice(0, 10))}</time><span>{x.body}{x.by_name ? <em> · {x.by_name}</em> : null}</span></li>)}</ul>}
-                      {write && !done && (
-                        <form action={addLeadNote} className="crm-note">
-                          <input type="hidden" name="id" value={l.id} />
-                          <select name="kind" aria-label="Type"><option value="note">Note</option><option value="email">E-mail</option><option value="appel">Appel</option></select>
-                          <input name="body" required minLength={2} maxLength={1000} placeholder="Réponse reçue, appel, remarque…" />
-                          <button className="btn small" type="submit">Ajouter</button>
-                        </form>
+                  {(l.note || contact || l.source_url) && (
+                    <div className="crm-info">
+                      {l.note && <section className="crm-box"><h4>Résumé</h4><p>{l.note}</p></section>}
+                      {(contact || l.source_url) && (
+                        <section className="crm-box"><h4>Contact et source</h4>
+                          <dl className="crm-dl">
+                            {l.contact_name && <><dt>Nom</dt><dd>{l.contact_name}</dd></>}
+                            {l.contact_email && <><dt>E-mail</dt><dd><a href={`mailto:${l.contact_email}`}>{l.contact_email}</a></dd></>}
+                            {l.contact_phone && <><dt>Téléphone</dt><dd><a href={`tel:${l.contact_phone}`}>{l.contact_phone}</a></dd></>}
+                            {l.source_url && <><dt>Source</dt><dd><a href={l.source_url} target="_blank" rel="noopener noreferrer">Voir l’avis</a>{l.origin_detail ? <span className="muted"> · {l.origin_detail}</span> : null}</dd></>}
+                          </dl>
+                        </section>
                       )}
-                    </section>
-                  </div>
+                    </div>
+                  )}
                   {write && done && (
-                    <aside className="crm-actions">
-                      <section className="crm-box lock"><h4>{l.archived_at ? 'Archivée' : 'Piste clôturée'}</h4>
-                        <p>{l.archived_at ? `Archivée le ${fr(l.archived_at.slice(0, 10))}. Consultation seule.` : 'Cette piste n’est plus modifiable. Archivez-la pour la sortir du suivi courant.'}</p>
-                        {!l.archived_at && <form action={archiveLead}><input type="hidden" name="id" value={l.id} /><button className="btn" type="submit" style={{ width: '100%' }}>Archiver</button></form>}
-                      </section>
-                    </aside>
+                    <div className="crm-toolbar lock">
+                      <span>{l.archived_at ? `Archivée le ${fr(l.archived_at.slice(0, 10))} · consultation seule` : 'Piste clôturée : elle n’est plus modifiable.'}</span>
+                      {!l.archived_at && <form action={archiveLead}><input type="hidden" name="id" value={l.id} /><button className="btn small" type="submit">Archiver</button></form>}
+                    </div>
                   )}
                   {write && !done && (
-                    <aside className="crm-actions">
-                      <section className="crm-box"><h4>Statut et relance</h4>
-                        <form action={setLeadStatus} className="crm-status">
-                          <input type="hidden" name="id" value={l.id} />
-                          <label>Statut<select name="status" defaultValue={l.status}>{Object.entries(LEAD_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-                          <label>Prochaine relance<input name="followup_on" type="date" /></label>
-                          <button className="btn small" type="submit">Mettre à jour</button>
-                        </form>
-                      </section>
-                      <section className="crm-box"><h4>Passer à l’action</h4>
-                        <div className="crm-acts">
-                          {can(a, 'commercial.mails.modifier') && <form action={draftMailFromLead}><input type="hidden" name="lead" value={l.id} /><button className="crm-act" type="submit">Préparer un mail</button></form>}
-                          {l.quote_id ? <Link className="crm-act" href={`/admin/documents/${l.quote_id}`}>Voir le devis</Link> : can(a, 'devis.documents.creer') && <form action={createQuoteFromLead}><input type="hidden" name="lead" value={l.id} /><button className="crm-act" type="submit">Créer le devis</button></form>}
-                          {can(a, 'taches') && <form action={leadToTask}><input type="hidden" name="id" value={l.id} /><button className="crm-act" type="submit">Convertir en tâche</button></form>}
-                        </div>
-                      </section>
-                      <div className="crm-manage">
-                        <LeadForm lead={l} label="Modifier la fiche" />
-                        {can(a, 'commercial.pipeline.supprimer') && <form action={deleteLead}><input type="hidden" name="id" value={l.id} /><button className="crm-del" type="submit">Supprimer la piste</button></form>}
-                      </div>
-                    </aside>
+                    <div className="crm-toolbar">
+                      <form action={setLeadStatus} className="crm-status">
+                        <input type="hidden" name="id" value={l.id} />
+                        <select name="status" defaultValue={l.status} aria-label="Statut">{Object.entries(LEAD_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+                        <input name="followup_on" type="date" aria-label="Prochaine relance" title="Prochaine relance" />
+                        <button className="btn small" type="submit">Mettre à jour</button>
+                      </form>
+                      <span className="crm-sep" aria-hidden="true" />
+                      {can(a, 'commercial.mails.modifier') && <form action={draftMailFromLead}><input type="hidden" name="lead" value={l.id} /><button className="crm-act" type="submit">Préparer un mail</button></form>}
+                      {l.quote_id ? <Link className="crm-act" href={`/admin/documents/${l.quote_id}`}>Voir le devis</Link> : can(a, 'devis.documents.creer') && <form action={createQuoteFromLead}><input type="hidden" name="lead" value={l.id} /><button className="crm-act" type="submit">Créer le devis</button></form>}
+                      {can(a, 'taches') && <form action={leadToTask}><input type="hidden" name="id" value={l.id} /><button className="crm-act" type="submit">Convertir en tâche</button></form>}
+                      {can(a, 'commercial.pipeline.supprimer') && <form action={deleteLead} style={{ marginLeft: 'auto' }}><input type="hidden" name="id" value={l.id} /><button className="crm-del" type="submit">Supprimer</button></form>}
+                    </div>
                   )}
+                  <section className="crm-box"><h4>Historique</h4>
+                    {hist.length === 0 ? <p className="muted">Aucun échange enregistré.</p> : <ul className="crm-hist">{hist.slice(0, 8).map((x, i) => <li key={i}><time>{fr(x.created_at.slice(0, 10))}</time><span>{x.body}{x.by_name ? <em> · {x.by_name}</em> : null}</span></li>)}</ul>}
+                    {write && !done && (
+                      <form action={addLeadNote} className="crm-note">
+                        <input type="hidden" name="id" value={l.id} />
+                        <select name="kind" aria-label="Type"><option value="note">Note</option><option value="email">E-mail</option><option value="appel">Appel</option></select>
+                        <input name="body" required minLength={2} maxLength={1000} placeholder="Réponse reçue, appel, remarque…" />
+                        <button className="btn small" type="submit">Ajouter</button>
+                      </form>
+                    )}
+                  </section>
+                  {write && !done && <LeadForm lead={l} label="Modifier la fiche" />}
                 </div>
               </details>
             )

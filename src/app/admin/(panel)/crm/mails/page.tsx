@@ -41,7 +41,7 @@ export default async function Mails({ searchParams }: { searchParams: Promise<{ 
         <Link href={href({ vue: 'envoyes', ouvert: undefined })} className="crm-kpi k-ok" aria-current={vue === 'envoyes' ? 'page' : undefined}><strong>{count.envoyes}</strong><span>Envoyés</span></Link>
       </div>
       <div className="crm-split">
-        <aside className="stack" style={{ gap: 8 }} aria-label="Liste des e-mails">
+        <div className="stack" style={{ gap: 8 }} role="region" aria-label="Liste des e-mails">
           <form method="get" className="crm-bar" style={{ padding: 8 }}>
             {vue !== 'brouillons' && <input type="hidden" name="vue" value={vue} />}
             <label className="grow">Rechercher<input name="q" defaultValue={sp.q ?? ''} placeholder="Objet ou destinataire" /></label>
@@ -58,7 +58,7 @@ export default async function Mails({ searchParams }: { searchParams: Promise<{ 
               </Link>
             ))}
           </div>
-        </aside>
+        </div>
         <section>
           {creating && <MailForm key="new" signature={sig} members={mem} canSend={false} mail={{ to_name: null, to_email: null, cc_emails: [], subject: '', body: '' }} />}
           {current && <MailForm key={current.id} signature={sig} mail={current} members={mem} canSend={send} info={`${ORIGIN[current.origin] ?? current.origin}${current.crm_leads ? ` · Piste : ${current.crm_leads.name}` : ''}`} />}
