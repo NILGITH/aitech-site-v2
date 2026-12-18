@@ -20,6 +20,11 @@ async function need(perm: Perm) {
   if (!db) redirect('/equipe/login')
   return { a, db }
 }
+/** Une piste clôturée ou archivée n'est plus modifiable. */
+async function locked(db: Awaited<ReturnType<typeof need>>['db'], id: string) {
+  const { data } = await db.from('crm_leads').select('status, archived_at').eq('id', id).maybeSingle()
+  return !!data && (data.status === 'clos' || !!data.archived_at)
+}
 const refresh = () => { revalidatePath('/admin/crm', 'layout') }
 
 async function log(db: Awaited<ReturnType<typeof need>>['db'], lead: string, kind: string, body: string, by: string) {
@@ -40,6 +45,7 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   }
   const id = str(f, 'id')
   if (id) {
+    if (await locked(db, id)) return { ok: false, message: 'Cette piste est clôturée : elle n’est plus modifiable.' }
     const { error } = await db.from('crm_leads').update(row).eq('id', id)
     if (error) return { ok: false, message: "La piste n'a pas pu être modifiée." }
   } else {
@@ -54,7 +60,7 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
 export async function setLeadStatus(f: FormData) {
   const { a, db } = await need('commercial.pipeline.modifier')
   const id = str(f, 'id'), status = str(f, 'status')
-  if (!id || !(status in LEAD_STATUS)) return
+  if (!id || !(status in LEAD_STATUS) || await locked(db, id)) return
   const upd: Record<string, unknown> = { status, updated_at: new Date().toISOString() }
   const fu = date(f, 'followup_on')
   if (fu) upd.followup_on = fu
@@ -68,7 +74,7 @@ export async function setLeadStatus(f: FormData) {
 export async function addLeadNote(f: FormData) {
   const { a, db } = await need('commercial.pipeline.modifier')
   const id = str(f, 'id'), body = str(f, 'body')
-  if (!id || body.length < 2) return
+  if (!id || body.length < 2 || await locked(db, id)) return
   await log(db, id, ['email', 'appel'].includes(str(f, 'kind')) ? str(f, 'kind') : 'note', body, a.full_name || a.email)
   await db.from('crm_leads').update({ updated_at: new Date().toISOString() }).eq('id', id)
   refresh()
@@ -79,6 +85,7 @@ export async function leadToTask(f: FormData) {
   const { a, db } = await need('commercial.pipeline.modifier')
   if (!can(a, 'taches')) return
   const id = str(f, 'id')
+  if (await locked(db, id)) return
   const { data: l } = await db.from('crm_leads').select('name, kind, status, deadline, followup_on, note, contact_email, contact_phone').eq('id', id).maybeSingle()
   if (!l) return
   const t = today()
@@ -96,7 +103,19 @@ export async function leadToTask(f: FormData) {
 
 export async function deleteLead(f: FormData) {
   const { db } = await need('commercial.pipeline.supprimer')
+  if (await locked(db, str(f, 'id'))) return
   await db.from('crm_leads').delete().eq('id', str(f, 'id'))
+  refresh()
+}
+
+/** Archive une piste clôturée : elle disparaît du suivi courant et reste consultable dans « Archivées ». */
+export async function archiveLead(f: FormData) {
+  const { a, db } = await need('commercial.pipeline.modifier')
+  const id = str(f, 'id')
+  const { data: l } = await db.from('crm_leads').select('status, archived_at').eq('id', id).maybeSingle()
+  if (!l || l.status !== 'clos' || l.archived_at) return
+  await log(db, id, 'statut', 'Piste archivée.', a.full_name || a.email)
+  await db.from('crm_leads').update({ archived_at: new Date().toISOString() }).eq('id', id)
   refresh()
 }
 
@@ -156,8 +175,8 @@ const ccOf = (f: FormData) => [...new Set([...f.getAll('cc').map(String), ...str
 /** Prépare un brouillon d'e-mail à partir d'une piste, puis ouvre la boîte d'envoi. */
 export async function draftMailFromLead(f: FormData) {
   const { a, db } = await need('commercial.mails.modifier')
-  const { data: l } = await db.from('crm_leads').select('id, name, contact_name, contact_email').eq('id', str(f, 'lead')).maybeSingle()
-  if (!l) redirect('/admin/crm/suivi')
+  const { data: l } = await db.from('crm_leads').select('id, name, contact_name, contact_email, status, archived_at').eq('id', str(f, 'lead')).maybeSingle()
+  if (!l || l.status === 'clos' || l.archived_at) redirect('/admin/crm/suivi')
   const first = String(l.contact_name ?? '').split(' ')[0]
   const { data } = await db.from('crm_emails').insert({ lead_id: l.id, to_name: l.contact_name, to_email: l.contact_email, subject: `AITECH CI : ${String(l.name).split(' — ')[0]}`.slice(0, 200), body: `Bonjour${first ? ` ${first}` : ''},\n\n\n\nCordialement,\nL'équipe AITECH CI`, created_by: a.user_id }).select('id').single()
   revalidatePath('/admin/crm/mails')

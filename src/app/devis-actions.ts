@@ -87,8 +87,8 @@ export async function createQuoteFromRequest(f: FormData) {
 export async function createQuoteFromLead(f: FormData) {
   const { a, db } = await need('devis.documents.creer')
   const id = str(f, 'lead')
-  const { data: l } = await db.from('crm_leads').select('id, name, client_type, contact_name, contact_email, contact_phone, quote_id').eq('id', id).maybeSingle()
-  if (!l) redirect('/admin/crm/suivi')
+  const { data: l } = await db.from('crm_leads').select('id, name, client_type, contact_name, contact_email, contact_phone, quote_id, status, archived_at').eq('id', id).maybeSingle()
+  if (!l || ((l.status === 'clos' || l.archived_at) && !l.quote_id)) redirect('/admin/crm/suivi')
   if (l.quote_id) redirect(`/admin/documents/${l.quote_id}`)
   const qid = await insertQuote(db, 'devis', {
     model: 'projet', created_by: a.user_id, client_type: l.client_type === 'particulier' ? 'particulier' : 'entreprise', client_name: String(l.name).split(' — ')[0].slice(0, 120), contact_name: l.contact_name, email: l.contact_email, phone: l.contact_phone,

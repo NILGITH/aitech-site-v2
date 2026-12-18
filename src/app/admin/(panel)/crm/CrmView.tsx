@@ -3,7 +3,7 @@ import { can, getAccess } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { today } from '@/lib/tasks'
 import { CLIENT_TYPES, LEAD_KINDS, LEAD_STATUS, PROSPECT_STATUS, RUN_KINDS, RUN_STATUS, type Lead, type Run, type SearchSettings } from '@/lib/commercial'
-import { addLeadNote, draftMailFromLead, decideSuggestion, deleteLead, leadToTask, setLeadStatus, setProspectStatus } from '@/app/commercial-actions'
+import { addLeadNote, archiveLead, draftMailFromLead, decideSuggestion, deleteLead, leadToTask, setLeadStatus, setProspectStatus } from '@/app/commercial-actions'
 import { createQuoteFromLead } from '@/app/devis-actions'
 import Link from 'next/link'
 import { CompetitorForm, LeadForm, ProspectForm } from './Forms'
@@ -45,7 +45,8 @@ export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: st
   const actsBy = new Map<string, Activity[]>()
   for (const x of (acts ?? []) as Activity[]) actsBy.set(x.lead_id, [...(actsBy.get(x.lead_id) ?? []), x])
 
-  const count = (s: string) => leads.filter((l) => l.status === s).length
+  const count = (s: string) => leads.filter((l) => l.status === s && !l.archived_at).length
+  const nArch = leads.filter((l) => l.archived_at).length
   const Decide = ({ id, table }: { id: string; table: 'lead' | 'prospect' }) => (
     <form action={decideSuggestion} className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
       <input type="hidden" name="id" value={id} /><input type="hidden" name="table" value={table} />
@@ -54,10 +55,10 @@ export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: st
       <button className="btn small dark" name="decision" value="refuser" type="submit">Écarter</button>
     </form>
   )
-  const due = leads.filter((l) => l.followup_on && l.followup_on <= t && !['clos', 'gagne'].includes(l.status))
+  const due = leads.filter((l) => !l.archived_at && l.followup_on && l.followup_on <= t && !['clos', 'gagne'].includes(l.status))
   const proposed = leads.filter((l) => l.status === 'propose')
   const proposedP = prospects.filter((p) => p.status === 'propose')
-  const shown = leads.filter((l) => l.status !== 'propose' && (!sp.statut || l.status === sp.statut) && (!sp.client || l.client_type === sp.client) && (!sp.nature || l.kind === sp.nature) && (!sp.q || `${l.name} ${l.note ?? ''} ${l.contact_name ?? ''} ${l.contact_email ?? ''}`.toLowerCase().includes(sp.q.toLowerCase())))
+  const shown = leads.filter((l) => l.status !== 'propose' && (sp.statut === 'archivees' ? !!l.archived_at : !l.archived_at && (!sp.statut || l.status === sp.statut)) && (!sp.client || l.client_type === sp.client) && (!sp.nature || l.kind === sp.nature) && (!sp.q || `${l.name} ${l.note ?? ''} ${l.contact_name ?? ''} ${l.contact_email ?? ''}`.toLowerCase().includes(sp.q.toLowerCase())))
 
   const RunPanel = write ? (
     <section className="crm-run" aria-label="Recherche automatique">
@@ -99,14 +100,15 @@ export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: st
       {vue === 'suivi' && (<>
         {RunPanel}
         <div className="crm-kpis">
-          <a href={PATHS.suivi} className="crm-kpi" aria-current={!sp.statut ? 'page' : undefined}><strong>{leads.filter((l) => l.status !== 'propose').length}</strong><span>Toutes les pistes</span></a>
+          <a href={PATHS.suivi} className="crm-kpi" aria-current={!sp.statut ? 'page' : undefined}><strong>{leads.filter((l) => l.status !== 'propose' && !l.archived_at).length}</strong><span>Toutes les pistes</span></a>
           {([['a_relancer', 'À relancer', 'k-late'], ['brouillon', 'Brouillon prêt', 'k-info'], ['envoye', 'Envoyé', 'k-info'], ['repondu', 'Répondu', 'k-info'], ['qualifie', 'Qualifiée', 'k-warn'], ['proposition', 'Devis envoyé', 'k-warn'], ['gagne', 'Gagné', 'k-ok'], ['clos', 'Clos', '']] as const).map(([k, label, c]) => (
             <a key={k} href={q({ statut: k })} className={`crm-kpi ${c}`} aria-current={sp.statut === k ? 'page' : undefined}><strong>{count(k)}</strong><span>{label}</span></a>
           ))}
+          <a href={q({ statut: 'archivees' })} className="crm-kpi" aria-current={sp.statut === 'archivees' ? 'page' : undefined}><strong>{nArch}</strong><span>Archivées</span></a>
         </div>
         <form method="get" action={PATHS.suivi} className="crm-bar">
           <label className="grow">Rechercher<input name="q" defaultValue={sp.q ?? ''} placeholder="Nom, contact, note…" /></label>
-          <label>Statut<select name="statut" defaultValue={sp.statut ?? ''}><option value="">Tous</option>{Object.entries(LEAD_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Statut<select name="statut" defaultValue={sp.statut ?? ''}><option value="">Tous</option>{Object.entries(LEAD_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="archivees">Archivées</option></select></label>
           <label>Client<select name="client" defaultValue={sp.client ?? ''}><option value="">Tous</option>{Object.entries(CLIENT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label>Nature<select name="nature" defaultValue={sp.nature ?? ''}><option value="">Toutes</option>{Object.entries(LEAD_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <button className="btn small" type="submit">Filtrer</button>
@@ -116,7 +118,8 @@ export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: st
         <div className="crm-list">
           {shown.length === 0 && <p className="a-empty a-card">Aucune piste pour ce filtre.</p>}
           {shown.map((l) => {
-            const late = !!l.followup_on && l.followup_on <= t && !['clos', 'gagne'].includes(l.status)
+            const done = l.status === 'clos' || !!l.archived_at
+            const late = !done && !!l.followup_on && l.followup_on <= t && l.status !== 'gagne'
             const hist = actsBy.get(l.id) ?? []
             const contact = [l.contact_name, l.contact_email, l.contact_phone].filter(Boolean).join(' · ')
             return (
@@ -128,7 +131,7 @@ export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: st
                   </div>
                   <div className="crm-side">
                     {l.followup_on && <span className={`tk-tag ${late ? 'late' : 'en_cours'}`}>{late ? 'Relance due' : 'Relance'} {fr(l.followup_on)}</span>}
-                    <span className={`tk-tag ${tone(l.status)}`}>{LEAD_STATUS[l.status]}</span>
+                    <span className={`tk-tag ${tone(l.status)}`}>{l.archived_at ? 'Archivée' : LEAD_STATUS[l.status]}</span>
                   </div>
                 </summary>
                 <div className="crm-body">
@@ -136,7 +139,7 @@ export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: st
                     {l.note && <><h4>Résumé</h4><p>{l.note}</p></>}
                     {(contact || l.source_url) && <><h4>Contact et source</h4><p>{contact}{l.source_url && <>{contact ? ' · ' : ''}<a href={l.source_url} target="_blank" rel="noopener noreferrer">Voir l’avis</a></>}</p></>}
                     {hist.length > 0 && <><h4>Historique</h4><ul className="crm-hist">{hist.slice(0, 8).map((x, i) => <li key={i}>{fr(x.created_at.slice(0, 10))} · {x.body}{x.by_name ? ` (${x.by_name})` : ''}</li>)}</ul></>}
-                    {write && <><h4>Ajouter au suivi</h4>
+                    {write && !done && <><h4>Ajouter au suivi</h4>
                     <form action={addLeadNote} className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                       <input type="hidden" name="id" value={l.id} />
                       <select name="kind" aria-label="Type"><option value="note">Note</option><option value="email">E-mail</option><option value="appel">Appel</option></select>
@@ -144,7 +147,14 @@ export default async function CrmView({ vue, sp }: { vue: Vue; sp: { statut?: st
                       <button className="btn small" type="submit">Ajouter</button>
                     </form></>}
                   </div>
-                  {write && (
+                  {write && done && (
+                    <div className="crm-actions">
+                      <h4 style={{ margin: '12px 0 0' }}>{l.archived_at ? 'Archivée' : 'Piste clôturée'}</h4>
+                      <p className="muted" style={{ margin: 0 }}>{l.archived_at ? `Archivée le ${fr(l.archived_at.slice(0, 10))}. Consultation seule.` : 'Une piste clôturée n’est plus modifiable. Archivez-la pour la sortir du suivi courant.'}</p>
+                      {!l.archived_at && <form action={archiveLead}><input type="hidden" name="id" value={l.id} /><button className="btn" type="submit">Archiver</button></form>}
+                    </div>
+                  )}
+                  {write && !done && (
                     <div className="crm-actions">
                       <h4 style={{ margin: '12px 0 0' }}>Actions</h4>
                       <form action={setLeadStatus}>
