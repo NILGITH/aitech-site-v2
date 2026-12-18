@@ -19,6 +19,7 @@ const SITE_KEYS = ['slides', 'services', 'solutions', 'projects', 'team_members'
 const TOP: Item[] = [{ href: '/admin', label: 'Tableau de bord', primary: true }]
 const GROUPS: Group[] = [
   { title: 'Clients et ventes', color: '#5AA9FF', open: true, items: [
+    { href: '/equipe/commercial', label: 'CRM commercial', perm: 'commercial' },
     { href: '/admin/devis', label: 'Demandes de devis', perm: 'devis.demandes' },
     { href: '/admin/documents', label: 'Devis et proformas', perm: 'devis.documents' },
     { href: '/admin/courriers', label: 'Courriers', perm: 'courriers' },

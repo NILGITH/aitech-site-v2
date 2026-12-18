@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { sessionClient } from '@/lib/supabase'
 import { can, getAccess, type Perm } from '@/lib/access'
 import { today } from '@/lib/tasks'
-import { LEAD_KINDS, LEAD_STATUS, PROSPECT_STATUS } from '@/lib/commercial'
+import { CLIENT_TYPES, LEAD_KINDS, LEAD_STATUS, PROSPECT_STATUS } from '@/lib/commercial'
 import type { FormState } from '@/app/actions'
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
@@ -31,7 +31,7 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   if (name.length < 2) return { ok: false, message: 'Donnez un nom à la piste.' }
   const kind = str(f, 'kind'), status = str(f, 'status')
   const row = {
-    name: name.slice(0, 300), kind: kind in LEAD_KINDS ? kind : 'entreprise', status: status in LEAD_STATUS ? status : 'a_contacter',
+    name: name.slice(0, 300), client_type: str(f, 'client_type') in CLIENT_TYPES ? str(f, 'client_type') : 'entreprise', kind: kind in LEAD_KINDS ? kind : 'entreprise', status: status in LEAD_STATUS ? status : 'a_contacter',
     deadline: date(f, 'deadline'), followup_on: date(f, 'followup_on'),
     contact_name: str(f, 'contact_name') || null, contact_email: str(f, 'contact_email') || null, contact_phone: str(f, 'contact_phone') || null,
     source_url: str(f, 'source_url') || null, note: str(f, 'note').slice(0, 2000) || null, updated_at: new Date().toISOString(),
@@ -102,7 +102,7 @@ export async function saveProspect(_: FormState, f: FormData): Promise<FormState
   const { a, db } = await need('commercial.prospection.modifier')
   const name = str(f, 'name')
   if (name.length < 2) return { ok: false, message: 'Donnez un nom.' }
-  const row = { name: name.slice(0, 200), platform: str(f, 'platform') || null, profile_url: str(f, 'profile_url') || null, contact_name: str(f, 'contact_name') || null, note: str(f, 'note').slice(0, 1000) || null, followup_on: date(f, 'followup_on'), updated_at: new Date().toISOString() }
+  const row = { client_type: str(f, 'client_type') === 'particulier' ? 'particulier' : 'entreprise', name: name.slice(0, 200), platform: str(f, 'platform') || null, profile_url: str(f, 'profile_url') || null, contact_name: str(f, 'contact_name') || null, note: str(f, 'note').slice(0, 1000) || null, followup_on: date(f, 'followup_on'), updated_at: new Date().toISOString() }
   const { error } = await db.from('crm_prospects').insert({ ...row, owner_id: a.user_id })
   if (error) return { ok: false, message: "L'ajout a échoué." }
   refresh()

@@ -87,11 +87,11 @@ export async function createQuoteFromRequest(f: FormData) {
 export async function createQuoteFromLead(f: FormData) {
   const { a, db } = await need('devis.documents.creer')
   const id = str(f, 'lead')
-  const { data: l } = await db.from('crm_leads').select('id, name, contact_name, contact_email, contact_phone, quote_id').eq('id', id).maybeSingle()
+  const { data: l } = await db.from('crm_leads').select('id, name, client_type, contact_name, contact_email, contact_phone, quote_id').eq('id', id).maybeSingle()
   if (!l) redirect('/equipe/commercial')
   if (l.quote_id) redirect(`/admin/documents/${l.quote_id}`)
   const qid = await insertQuote(db, 'devis', {
-    model: 'projet', created_by: a.user_id, client_name: String(l.name).split(' — ')[0].slice(0, 120), contact_name: l.contact_name, email: l.contact_email, phone: l.contact_phone,
+    model: 'projet', created_by: a.user_id, client_type: l.client_type === 'particulier' ? 'particulier' : 'entreprise', client_name: String(l.name).split(' — ')[0].slice(0, 120), contact_name: l.contact_name, email: l.contact_email, phone: l.contact_phone,
     subject: null, sections: sectionsFor('projet'), validity_days: 30,
   }, [{ qty: 1, designation: '', spec: null, unit_price: null, offered: false, period: 'Unique' }])
   if (!qid) redirect('/equipe/commercial?erreur=devis')

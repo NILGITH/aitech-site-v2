@@ -1,7 +1,7 @@
 'use client'
 import { useActionState } from 'react'
 import { saveCompetitor, saveLead, saveProspect } from '@/app/commercial-actions'
-import { LEAD_KINDS, LEAD_STATUS, type Lead } from '@/lib/commercial'
+import { CLIENT_TYPES, LEAD_KINDS, LEAD_STATUS, type Lead } from '@/lib/commercial'
 import type { FormState } from '@/app/actions'
 
 const init: FormState = { ok: false, message: '' }
@@ -16,6 +16,7 @@ export function LeadForm({ lead, label }: { lead?: Lead; label: string }) {
         {lead && <input type="hidden" name="id" value={lead.id} />}
         <div className="field"><label>Intitulé</label><input name="name" required maxLength={300} defaultValue={lead?.name} placeholder="Ex. Appel d’offres, entreprise, événement" /></div>
         <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+          <div className="field"><label>Type de client</label><select name="client_type" defaultValue={lead?.client_type ?? 'entreprise'}>{Object.entries(CLIENT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
           <div className="field"><label>Nature</label><select name="kind" defaultValue={lead?.kind ?? 'entreprise'}>{Object.entries(LEAD_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
           <div className="field"><label>Statut</label><select name="status" defaultValue={lead?.status ?? 'a_contacter'}>{Object.entries(LEAD_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
           <div className="field"><label>Date limite</label><input name="deadline" type="date" defaultValue={lead?.deadline ?? ''} /></div>
@@ -43,6 +44,7 @@ export function ProspectForm() {
       <form action={action} className="tk-form" style={{ border: 0 }}>
         <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
           <div className="field"><label>Nom</label><input name="name" required maxLength={200} /></div>
+          <div className="field"><label>Type de client</label><select name="client_type" defaultValue="entreprise"><option value="entreprise">Entreprise</option><option value="particulier">Particulier</option></select></div>
           <div className="field"><label>Réseau</label><input name="platform" placeholder="LinkedIn, Facebook…" /></div>
           <div className="field"><label>Contact</label><input name="contact_name" /></div>
           <div className="field"><label>Prochaine relance</label><input name="followup_on" type="date" /></div>

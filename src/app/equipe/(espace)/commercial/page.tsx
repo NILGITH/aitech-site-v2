@@ -2,21 +2,21 @@ import { redirect } from 'next/navigation'
 import { can, getAccess } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { today } from '@/lib/tasks'
-import { LEAD_KINDS, LEAD_STATUS, PROSPECT_STATUS, type Lead } from '@/lib/commercial'
+import { CLIENT_TYPES, LEAD_KINDS, LEAD_STATUS, PROSPECT_STATUS, type Lead } from '@/lib/commercial'
 import { addLeadNote, decideSuggestion, deleteLead, leadToTask, setLeadStatus, setProspectStatus } from '@/app/commercial-actions'
 import { createQuoteFromLead } from '@/app/devis-actions'
 import Link from 'next/link'
 import { CompetitorForm, LeadForm, ProspectForm } from './Forms'
 
 export const metadata = { title: 'Espace commercial' }
-type Prospect = { origin_detail: string | null; id: string; name: string; platform: string | null; profile_url: string | null; contact_name: string | null; note: string | null; status: keyof typeof PROSPECT_STATUS; followup_on: string | null }
+type Prospect = { client_type: string; origin_detail: string | null; id: string; name: string; platform: string | null; profile_url: string | null; contact_name: string | null; note: string | null; status: keyof typeof PROSPECT_STATUS; followup_on: string | null }
 type Competitor = { id: string; name: string; role: string | null; summary: string | null; threat: string | null; signal: string | null; signal_on: string | null }
 type Activity = { lead_id: string; kind: string; body: string; by_name: string | null; created_at: string }
 const VUES = { pipeline: 'Pipeline', prospection: 'Prospection réseaux sociaux', veille: 'Veille concurrentielle', methode: 'Méthode' } as const
 const fr = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '')
 const tone = (s: string) => (s === 'gagne' || s === 'converti' ? 'fait' : s === 'a_relancer' ? 'late' : s === 'clos' || s === 'perdu' ? 'bloque' : 'en_cours')
 
-export default async function Commercial({ searchParams }: { searchParams: Promise<{ vue?: string; statut?: string; nature?: string }> }) {
+export default async function Commercial({ searchParams }: { searchParams: Promise<{ vue?: string; statut?: string; nature?: string; client?: string }> }) {
   const a = await getAccess()
   if (!a) redirect('/equipe/login')
   if (!can(a, 'commercial')) redirect('/equipe')
@@ -51,7 +51,7 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
   const due = leads.filter((l) => l.followup_on && l.followup_on <= t && !['clos', 'gagne'].includes(l.status))
   const proposed = leads.filter((l) => l.status === 'propose')
   const proposedP = prospects.filter((p) => p.status === 'propose')
-  const shown = leads.filter((l) => l.status !== 'propose' && (!sp.statut || l.status === sp.statut) && (!sp.nature || l.kind === sp.nature))
+  const shown = leads.filter((l) => l.status !== 'propose' && (!sp.statut || l.status === sp.statut) && (!sp.client || l.client_type === sp.client) && (!sp.nature || l.kind === sp.nature))
 
   return (
     <div className="stack" style={{ gap: 22 }}>
@@ -74,7 +74,7 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
             <strong>{proposed.length} suggestion{proposed.length > 1 ? 's' : ''} des IA à valider</strong>
             <div className="stack" style={{ gap: 10, marginTop: 8 }}>{proposed.map((l) => (
               <div key={l.id} style={{ borderTop: '1px solid var(--line, #e5e5e5)', paddingTop: 8 }}>
-                <strong>{l.name}</strong> <span className="muted">· {LEAD_KINDS[l.kind]}{l.deadline ? ` · limite ${fr(l.deadline)}` : ''}</span>
+                <strong>{l.name}</strong> <span className="muted">· {CLIENT_TYPES[l.client_type]} · {LEAD_KINDS[l.kind]}{l.deadline ? ` · limite ${fr(l.deadline)}` : ''}</span>
                 {l.note && <p style={{ margin: '4px 0 0' }}>{l.note}</p>}
                 {(l.contact_name || l.contact_email || l.contact_phone) && <p className="muted" style={{ margin: '2px 0 0' }}>{[l.contact_name, l.contact_email, l.contact_phone].filter(Boolean).join(' · ')}</p>}
                 <p className="muted" style={{ margin: '2px 0 0' }}>Source : {l.origin_detail || 'IA'}{l.source_url && <> · <a href={l.source_url} target="_blank" rel="noopener noreferrer">voir</a></>}</p>
@@ -86,6 +86,10 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
         <nav className="tk-tabs" aria-label="Statut">
           <a href={q({ statut: undefined })} aria-current={!sp.statut ? 'page' : undefined}>Tous les statuts</a>
           {Object.entries(LEAD_STATUS).filter(([k]) => k !== 'propose').map(([k, v]) => <a key={k} href={q({ statut: k })} aria-current={sp.statut === k ? 'page' : undefined}>{v}</a>)}
+        </nav>
+        <nav className="tk-tabs" aria-label="Type de client">
+          <a href={q({ client: undefined })} aria-current={!sp.client ? 'page' : undefined}>Tous les clients</a>
+          {Object.entries(CLIENT_TYPES).map(([k, v]) => <a key={k} href={q({ client: k })} aria-current={sp.client === k ? 'page' : undefined}>{v}</a>)}
         </nav>
         <nav className="tk-tabs" aria-label="Nature">
           <a href={q({ nature: undefined })} aria-current={!sp.nature ? 'page' : undefined}>Toutes les natures</a>
@@ -100,7 +104,7 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
               <details key={l.id} className="a-card" style={{ padding: 12 }}>
                 <summary style={{ cursor: 'pointer' }}>
                   <strong>{l.name}</strong><br />
-                  <span className={`tk-tag ${tone(l.status)}`}>{LEAD_STATUS[l.status]}</span> <span className="muted">· {LEAD_KINDS[l.kind]}{l.deadline ? ` · limite ${fr(l.deadline)}` : ''}{l.origin === 'ia' ? ' · trouvée par l’IA' : ''}</span>
+                  <span className={`tk-tag ${tone(l.status)}`}>{LEAD_STATUS[l.status]}</span> <span className="muted">· {CLIENT_TYPES[l.client_type]} · {LEAD_KINDS[l.kind]}{l.deadline ? ` · limite ${fr(l.deadline)}` : ''}{l.origin === 'ia' ? ' · trouvée par l’IA' : ''}</span>
                   {l.followup_on && <span className={`tk-tag ${late ? 'late' : 'en_cours'}`} style={{ marginLeft: 6 }}>{late ? 'Relance due' : 'Relance'} {fr(l.followup_on)}</span>}
                 </summary>
                 <div className="stack" style={{ gap: 10, marginTop: 10 }}>
@@ -153,7 +157,7 @@ export default async function Commercial({ searchParams }: { searchParams: Promi
           {prospects.filter((p) => p.status !== 'propose').length === 0 && <p className="a-empty a-card">Aucun prospect pour le moment.</p>}
           {prospects.filter((p) => p.status !== 'propose').map((p) => (
             <div key={p.id} className="a-card" style={{ padding: 12 }}>
-              <strong>{p.name}</strong> <span className={`tk-tag ${tone(p.status)}`}>{PROSPECT_STATUS[p.status]}</span> <span className="muted">{[p.platform, p.contact_name].filter(Boolean).join(' · ')}</span>
+              <strong>{p.name}</strong> <span className="muted">{p.client_type === 'particulier' ? 'Particulier' : 'Entreprise'} ·</span> <span className={`tk-tag ${tone(p.status)}`}>{PROSPECT_STATUS[p.status]}</span> <span className="muted">{[p.platform, p.contact_name].filter(Boolean).join(' · ')}</span>
               {p.followup_on && <span className={`tk-tag ${p.followup_on <= t ? 'late' : 'en_cours'}`} style={{ marginLeft: 6 }}>Relance {fr(p.followup_on)}</span>}
               {p.note && <p style={{ margin: '6px 0 0' }}>{p.note}</p>}
               {p.profile_url && <p style={{ margin: '4px 0 0' }}><a href={p.profile_url} target="_blank" rel="noopener noreferrer">Voir le profil</a></p>}
