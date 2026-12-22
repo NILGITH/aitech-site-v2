@@ -5,6 +5,8 @@ import { askAssistant, type Turn } from '@/app/tasks-actions'
 import Rich from './Rich'
 import VoiceButton from '@/components/VoiceButton'
 
+const ACCEPT = '.pdf,.docx,.eml,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp'
+
 function CopyAll({ text }: { text: string }) {
   const [ok, setOk] = useState(false)
   return <button type="button" className="btn small dark" onClick={async () => { await navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1500) }}>{ok ? 'Copié ✓' : 'Copier la réponse'}</button>
@@ -16,14 +18,21 @@ export default function Chat({ ideas, conversationId, initial }: { ideas: string
   const [cid, setCid] = useState<string | null>(conversationId)
   const [text, setText] = useState('')
   const [auto, setAuto] = useState(false)
+  const [file, setFile] = useState<File | null>(null)
+  const [fileErr, setFileErr] = useState('')
+  const pick = useRef<HTMLInputElement>(null)
   const [pending, start] = useTransition()
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [turns, pending])
   const send = (q: string) => {
-    q = q.trim(); if (!q || pending) return
-    setTurns((t) => [...t, { role: 'user', content: q }]); setText('')
+    q = q.trim(); if ((!q && !file) || pending) return
+    const f = file
+    setTurns((t) => [...t, { role: 'user', content: `${f ? `📎 ${f.name}\n` : ''}${q || (f ? 'Analyse ce document.' : '')}` }]); setText(''); setFile(null); setFileErr('')
+    if (pick.current) pick.current.value = ''
     start(async () => {
-      const r = await askAssistant(cid, q)
+      let fd: FormData | undefined
+      if (f) { fd = new FormData(); fd.set('file', f) }
+      const r = await askAssistant(cid, q, fd)
       setTurns((t) => [...t, { role: 'assistant', content: r.answer, provider: r.ok ? r.provider : undefined, error: !r.ok }])
       if (r.ok && r.conversationId && r.conversationId !== cid) { setCid(r.conversationId); window.history.replaceState(null, '', `/equipe/assistant?c=${r.conversationId}`) }
       if (r.ok) router.refresh()
@@ -58,13 +67,20 @@ export default function Chat({ ideas, conversationId, initial }: { ideas: string
           <label htmlFor="q" className="sr-only">Votre question</label>
           <textarea id="q" rows={1} value={text} onChange={(e) => { setText(e.target.value); grow(e.target) }} maxLength={4000} placeholder="Posez votre question à l’assistant…"
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text) } }} />
+          <input ref={pick} type="file" hidden accept={ACCEPT} aria-label="Joindre un fichier"
+            onChange={(e) => { const f = e.target.files?.[0] ?? null; if (f && f.size > 3.8 * 1024 * 1024) { setFileErr('Fichier trop lourd (3,8 Mo maximum).'); e.target.value = ''; return } setFileErr(''); setFile(f) }} />
+          <button type="button" className="send" style={{ background: 'transparent', color: 'inherit', border: '1px solid currentColor', opacity: 0.8 }} onClick={() => pick.current?.click()} disabled={pending} aria-label="Joindre un fichier" title="Joindre un fichier (PDF, image, Word, e-mail, texte)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21.4 11.1l-9.2 9.2a6 6 0 01-8.5-8.5l9.2-9.2a4 4 0 015.7 5.7l-9.2 9.2a2 2 0 01-2.8-2.8l8.5-8.5" /></svg>
+          </button>
           <VoiceButton value={text} onChange={setText} disabled={pending} onDone={(v) => { if (auto) send(v) }} />
-          <button className="send" type="submit" disabled={pending || !text.trim()} aria-label="Envoyer">
+          <button className="send" type="submit" disabled={pending || (!text.trim() && !file)} aria-label="Envoyer">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
           </button>
         </form>
+        {file && <p className="chat-note" role="status">📎 {file.name} <button type="button" className="btn small dark" onClick={() => { setFile(null); if (pick.current) pick.current.value = '' }}>Retirer</button></p>}
+        {fileErr && <p className="chat-note" role="alert" style={{ color: 'crimson' }}>{fileErr}</p>}
         <label className="chat-note" style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} style={{ width: 'auto', minHeight: 0 }} /> Envoyer automatiquement quand j’arrête de dicter (micro)</label>
-        <p className="chat-note">Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Relisez toujours avant d’envoyer, ne collez ni mot de passe ni données de clients. 40 questions par jour.</p>
+        <p className="chat-note">Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Joignez un PDF, une image, un Word, un e-mail ou un texte (3,8 Mo max). Relisez toujours avant d’envoyer, ne collez ni mot de passe ni données de clients. 40 questions par jour.</p>
       </div>
     </div>
   )

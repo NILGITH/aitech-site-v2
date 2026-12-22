@@ -4,6 +4,7 @@ import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
 import PwField from '@/components/admin/PwField'
 import ProofField from '@/components/ProofField'
+import AiFillBox from '@/components/admin/AiFillBox'
 import { COMPTA_BUCKET, parseProofs, type ProofFile } from '@/lib/compta-files'
 import { addPayment, cancelInvoice, deleteAccount, deleteExpense, deleteInvoice, deletePayment, invoiceFromQuote, payExpense, saveAccount, saveExpense, saveInvoice, updateAccount, updateExpense, updateInvoice } from '@/app/gestion-actions'
 
@@ -74,6 +75,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
         <details className="a-card g-box"><summary>Nouvelle facture</summary>
           <form action={saveInvoice} className="g-form" style={{ marginTop: 12 }}>
             <input type="hidden" name="back" value={back} />
+            <AiFillBox kind="facture" />
             <label>Client *<input name="client_name" required /></label>
             <label>E-mail<input name="client_email" type="email" /></label>
             <label>Téléphone<input name="client_phone" /></label>
@@ -188,6 +190,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
         <details className="a-card g-box"><summary>Nouvelle dépense</summary>
           <form action={saveExpense} className="g-form" style={{ marginTop: 12 }}>
             <input type="hidden" name="back" value={back} />
+            <AiFillBox kind="depense" />
             <label>Date<input name="spent_on" type="date" defaultValue={today()} /></label>
             <label>Catégorie<select name="category" defaultValue="autre">{CATS.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
             <label>Bénéficiaire<input name="beneficiary" /></label>

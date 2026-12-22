@@ -11,7 +11,7 @@ export type Provider = 'claude' | 'gemini' | 'deepseek' | 'openai'
 export const PROVIDERS: { id: Provider; label: string }[] = [
   { id: 'claude', label: 'Claude' }, { id: 'gemini', label: 'Gemini' }, { id: 'deepseek', label: 'DeepSeek' }, { id: 'openai', label: 'ChatGPT' },
 ]
-export type AiDoc = { kind: 'pdf'; base64: string; name: string } | { kind: 'text'; text: string }
+export type AiDoc = { kind: 'pdf'; base64: string; name: string } | { kind: 'image'; base64: string; mime: string; name: string } | { kind: 'text'; text: string }
 export type AiReq = { system?: string; messages: { role: 'user' | 'assistant'; content: string }[]; doc?: AiDoc; maxTokens?: number }
 export type AiRes = { ok: boolean; text: string; provider?: Provider; tried: { provider: Provider; reason: string }[]; message: string }
 
@@ -38,21 +38,25 @@ const post = async (url: string, headers: Record<string, string>, body: unknown)
 const withText = (req: AiReq) => req.messages.map((m, i) => (i === req.messages.length - 1 && req.doc?.kind === 'text' ? { ...m, content: `${req.doc.text}\n\n${m.content}` } : m))
 
 async function callClaude(key: string, model: string | null | undefined, req: AiReq): Promise<string> {
-  const msgs = withText(req).map((m, i, a) => (i === a.length - 1 && req.doc?.kind === 'pdf'
-    ? { role: m.role, content: [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: req.doc.base64 } }, { type: 'text', text: m.content }] } : m))
+  const d = req.doc
+  const part = d?.kind === 'pdf' ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: d.base64 } }
+    : d?.kind === 'image' ? { type: 'image', source: { type: 'base64', media_type: d.mime, data: d.base64 } } : null
+  const msgs = withText(req).map((m, i, a) => (i === a.length - 1 && part ? { role: m.role, content: [part, { type: 'text', text: m.content }] } : m))
   const j = await post('https://api.anthropic.com/v1/messages', { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, { model: model || 'claude-sonnet-5-5', max_tokens: req.maxTokens ?? 2000, system: req.system, messages: msgs }) as { content?: { type: string; text?: string }[] }
   return (j.content ?? []).filter((x) => x.type === 'text').map((x) => x.text).join('\n').trim()
 }
 async function callGemini(key: string, req: AiReq): Promise<string> {
   const msgs = withText(req)
-  const contents = msgs.map((m, i) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [...(i === msgs.length - 1 && req.doc?.kind === 'pdf' ? [{ inlineData: { mimeType: 'application/pdf', data: req.doc.base64 } }] : []), { text: m.content }] }))
+  const contents = msgs.map((m, i) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [...(i === msgs.length - 1 && (req.doc?.kind === 'pdf' || req.doc?.kind === 'image') ? [{ inlineData: { mimeType: req.doc.kind === 'pdf' ? 'application/pdf' : req.doc.mime, data: req.doc.base64 } }] : []), { text: m.content }] }))
   const j = await post(`https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || 'gemini-2.5-flash'}:generateContent`, { 'x-goog-api-key': key },
     { systemInstruction: req.system ? { parts: [{ text: req.system }] } : undefined, contents, generationConfig: { maxOutputTokens: req.maxTokens ?? 2000 } }) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
   return (j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('').trim()
 }
 async function callChat(url: string, key: string, model: string, req: AiReq, pdf: boolean): Promise<string> {
-  const msgs = withText(req).map((m, i, a) => (i === a.length - 1 && req.doc?.kind === 'pdf' && pdf
-    ? { role: m.role, content: [{ type: 'file', file: { filename: req.doc.name || 'document.pdf', file_data: `data:application/pdf;base64,${req.doc.base64}` } }, { type: 'text', text: m.content }] } : m))
+  const d = req.doc
+  const part = !pdf ? null : d?.kind === 'pdf' ? { type: 'file', file: { filename: d.name || 'document.pdf', file_data: `data:application/pdf;base64,${d.base64}` } }
+    : d?.kind === 'image' ? { type: 'image_url', image_url: { url: `data:${d.mime};base64,${d.base64}` } } : null
+  const msgs = withText(req).map((m, i, a) => (i === a.length - 1 && part ? { role: m.role, content: [part, { type: 'text', text: m.content }] } : m))
   const j = await post(url, { authorization: `Bearer ${key}` }, { model, max_tokens: req.maxTokens ?? 2000, messages: [...(req.system ? [{ role: 'system', content: req.system }] : []), ...msgs] }) as { choices?: { message?: { content?: string } }[] }
   return (j.choices?.[0]?.message?.content ?? '').trim()
 }
@@ -62,7 +66,7 @@ export async function aiComplete(req: AiReq): Promise<AiRes> {
   const k = await keys(); const tried: AiRes['tried'] = []
   for (const { id } of PROVIDERS) {
     const key = k[id]; if (!key) continue
-    if (req.doc?.kind === 'pdf' && id === 'deepseek') { tried.push({ provider: id, reason: 'ne lit pas les PDF' }); continue }
+    if ((req.doc?.kind === 'pdf' || req.doc?.kind === 'image') && id === 'deepseek') { tried.push({ provider: id, reason: 'ne lit ni les PDF ni les images' }); continue }
     try {
       const text = id === 'claude' ? await callClaude(key, k.claudeModel, req)
         : id === 'gemini' ? await callGemini(key, req)

@@ -1,5 +1,5 @@
 'use client'
-import { useActionState, useState } from 'react'
+import { startTransition, useActionState, useRef, useState } from 'react'
 import { aiDraftLetter, requestValidation, saveLetter, type LState } from '@/app/letters-actions'
 import VoiceButton from '@/components/VoiceButton'
 import { letterTag, type Letter } from '@/lib/letters'
@@ -12,6 +12,9 @@ export default function LetterEditor({ letter, members, locked, context, base }:
   const [subject, setSubject] = useState(letter.subject)
   const [body, setBody] = useState(letter.body)
   const [tag, setTag] = useState(letter.tag ?? '')
+  const [file, setFile] = useState<File | null>(null)
+  const [fileErr, setFileErr] = useState('')
+  const pick = useRef<HTMLInputElement>(null)
   const [ins, setIns] = useState(context ? 'Rédige le courrier adapté au contexte.' : '')
   const listed = new Set(members.map((m) => m.email))
   const extra = letter.cc_emails.filter((e) => !listed.has(e)).join(', ')
@@ -34,7 +37,15 @@ export default function LetterEditor({ letter, members, locked, context, base }:
           <h2 className="h3">Rédaction avec l’assistant IA</h2>
           <div className="field"><label htmlFor="l-ins">Que doit dire le courrier ?</label><textarea id="l-ins" name="instruction" rows={3} value={ins} onChange={(e) => setIns(e.target.value)} placeholder="ex. Relancer poliment le paiement de la facture, rappeler l’échéance dépassée et proposer un échéancier." /></div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}><VoiceButton value={ins} onChange={setIns} disabled={locked} /><span className="muted">Dictez votre demande à la voix</span></div>
-          <button type="submit" className="btn small" formAction={aiAction} disabled={drafting || locked} style={{ alignSelf: 'flex-start' }}>{drafting ? 'Rédaction…' : 'Rédiger avec l’IA'}</button>
+          <div className="field">
+            <label htmlFor="l-file">ou déposez le courrier reçu / un document pour y répondre (PDF, image, Word, e-mail .eml, texte — 3,8 Mo max)</label>
+            <input id="l-file" ref={pick} type="file" accept=".pdf,.docx,.eml,.txt,.md,.csv,.html,.htm,.png,.jpg,.jpeg,.webp"
+              onChange={(e) => { const f = e.target.files?.[0] ?? null; if (f && f.size > 3.8 * 1024 * 1024) { setFileErr('Fichier trop lourd (3,8 Mo maximum).'); e.target.value = ''; setFile(null); return } setFileErr(''); setFile(f) }} />
+            {fileErr && <p role="alert" className="notice err">{fileErr}</p>}
+          </div>
+          <button type="button" className="btn small" disabled={drafting || locked} style={{ alignSelf: 'flex-start' }}
+            onClick={(e) => { const form = e.currentTarget.closest('form'); if (!form) return; const fd = new FormData(); for (const [k, v] of new FormData(form)) if (typeof v === 'string') fd.set(k, v); fd.delete('id'); fd.set('id', letter.id); if (file) fd.set('file', file); startTransition(() => aiAction(fd)) }}>
+            {drafting ? 'Rédaction…' : file ? 'Rédiger la réponse avec l’IA' : 'Rédiger avec l’IA'}</button>
           {ai.message && <p role="status" className={ai.ok ? 'notice' : 'notice err'}>{ai.message}</p>}
           {ai.ok && ai.body && (
             <div className="tk-steps"><strong>{ai.subject}</strong><p style={{ whiteSpace: 'pre-wrap' }}>{ai.body}</p>
