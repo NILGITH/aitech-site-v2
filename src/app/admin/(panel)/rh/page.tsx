@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import LiveFilter from '@/components/admin/LiveFilter'
 import { requirePerm, can } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
@@ -116,6 +117,7 @@ export default async function RH({ searchParams }: { searchParams: Promise<{ tab
         </form>
         <form action={generatePayslips} className="g-mini"><input type="hidden" name="year" value={year} /><input type="hidden" name="month" value={month} />
           <button className="btn small" type="submit">Générer les bulletins de {MOIS[month - 1]} {year}</button><span className="a-sub">Un bulletin par employé actif, au salaire de base.</span></form>
+      <LiveFilter placeholder="Rechercher un bulletin ou un employé…">
         <div className="a-card"><div className="scroll"><table className="a-table">
           <thead><tr><th>Employé</th><th className="num">Base</th><th>Primes</th><th>Retenues</th><th className="num">Net à payer</th><th>Statut</th></tr></thead>
           <tbody>{slipList.map((s) => {
@@ -133,6 +135,7 @@ export default async function RH({ searchParams }: { searchParams: Promise<{ tab
             </tr>
           })}</tbody>
         </table>{slipList.length === 0 && <p className="a-empty">Aucun bulletin pour {MOIS[month - 1]} {year}. Cliquez sur « Générer les bulletins ».</p>}</div></div>
+      </LiveFilter>
         {slipList.length > 0 && <p className="a-sub" style={{ whiteSpace: 'normal' }}>Total net du mois : {money(slipList.reduce((s, x) => s + x.base + x.bonus - x.deductions, 0))}. Modifiez primes et retenues avant de payer : un bulletin payé ne se modifie plus.</p>}
       </>}
 
@@ -147,6 +150,7 @@ export default async function RH({ searchParams }: { searchParams: Promise<{ tab
             <button className="btn small" type="submit">Enregistrer</button>
           </form>
         </details>
+      <LiveFilter placeholder="Rechercher une demande de congé…">
         <div className="a-card"><div className="scroll"><table className="a-table">
           <thead><tr><th>Employé</th><th>Type</th><th>Période</th><th>Note</th><th>Décision</th></tr></thead>
           <tbody>{((leaves ?? []) as Leave[]).map((l) => <tr key={l.id}><td><strong>{byId.get(l.employee_id)?.full_name ?? '—'}</strong></td><td>{LK[l.kind]}</td><td className="nowrap">{day(l.starts_on)} → {day(l.ends_on)}</td><td>{l.note || '—'}</td>
@@ -154,6 +158,7 @@ export default async function RH({ searchParams }: { searchParams: Promise<{ tab
               {l.status !== 'accepte' && <button className="btn small ghost" name="status" value="accepte" type="submit">Accepter</button>}{l.status !== 'refuse' && <button className="btn small ghost" name="status" value="refuse" type="submit">Refuser</button>}</form>
               <details className="g-sec danger" style={{ marginTop: 6 }}><summary>Supprimer</summary><form action={deleteLeave} className="g-mini"><input type="hidden" name="id" value={l.id} /><PwField /><button className="btn small ghost" type="submit">Confirmer</button></form></details></td></tr>)}</tbody>
         </table>{(leaves ?? []).length === 0 && <p className="a-empty">Aucune demande de congé.</p>}</div></div>
+      </LiveFilter>
       </>}
     </div>
   )

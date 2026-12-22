@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import LiveFilter from '@/components/admin/LiveFilter'
 import { requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { day } from '@/lib/adminList'
@@ -85,11 +86,14 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
         {[['avenir', `À venir (${actifs.length})`], ['retard', `En retard (${late.length})`], ['paiements', 'Historique des paiements'], ['archives', 'Suspendus et résiliés']].map(([k, l]) => <Link key={k} href={`/admin/abonnements?vue=${k}${client ? `&client=${encodeURIComponent(client)}` : ''}`} aria-current={vue === k ? 'page' : undefined}>{l}</Link>)}
       </nav>
       {vue === 'paiements' ? (
+      <LiveFilter placeholder="Rechercher un paiement…">
         <div className="a-card"><div className="scroll"><table className="a-table">
           <thead><tr><th>Payé le</th><th>Abonnement</th><th>Échéance réglée</th><th className="num">Montant</th><th>Mode</th><th>Référence</th></tr></thead>
           <tbody>{payments.map((p) => { const s = byId.get(p.subscription_id); return <tr key={p.id}><td className="nowrap">{day(p.paid_on)}</td><td><strong>{s?.name ?? '—'}</strong><span className="a-sub">{s?.provider}</span></td><td className="nowrap">{day(p.due_on)}</td><td className="num">{amountText(p.amount, s?.currency ?? 'FCFA')}</td><td>{p.method || '—'}</td><td>{p.reference || '—'}{p.note ? <span className="a-sub">{p.note}</span> : null}</td></tr> })}</tbody>
         </table>{payments.length === 0 && <p className="a-empty">Aucun paiement enregistré pour le moment.</p>}</div></div>
+      </LiveFilter>
       ) : (
+      <LiveFilter placeholder="Rechercher un abonnement ou un client…">
         <div className="a-card"><div className="scroll"><table className="a-table">
           <thead><tr><th>Service</th><th>Catégorie</th><th className="num">Montant</th><th>Périodicité</th><th>Prochaine échéance</th></tr></thead>
           <tbody>{rows.map((s) => {
@@ -134,6 +138,7 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
               </td></tr>)
           })}</tbody>
         </table>{rows.length === 0 && <p className="a-empty">{vue === 'retard' ? 'Aucun abonnement en retard.' : vue === 'archives' ? 'Aucun abonnement suspendu ou résilié.' : 'Aucun abonnement pour le moment : ajoutez le premier avec le bouton ci-dessus.'}</p>}</div></div>
+      </LiveFilter>
       )}
     </div>
   )

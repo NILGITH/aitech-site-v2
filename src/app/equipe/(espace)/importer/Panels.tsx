@@ -107,7 +107,7 @@ export function MailPanel({ account, msReady, msStatus }: { account: { email: st
   async function read() { setBusy(true); setMsg({ t: 'Lecture des e-mails et analyse par l’IA… (jusqu’à une minute)' }); const r = await readMail(); setBusy(false); setMsg({ t: r.message, err: !r.ok }); const it = r.items ?? []; setItems(it); setSel(Object.fromEntries(it.map((x) => [x.uid, true]))) }
   const upd = (i: number, k: 'title' | 'due', v: string) => setItems((d) => d.map((t, j) => (j === i ? { ...t, [k]: v } : t)))
   async function add() {
-    setBusy(true); const r = await importMyTasks(items.filter((x) => sel[x.uid]).map((x) => ({ title: x.title, detail: `${x.detail}\nE-mail de ${x.from} · ${x.subject}`.trim(), due: x.due, ref: x.uid })), 'mail')
+    setBusy(true); const r = await importMyTasks(items.filter((x) => sel[x.uid]).map((x) => ({ title: x.title, detail: `${x.detail}\nE-mail de ${x.from} · ${x.subject}`.trim(), due: x.due, ref: x.uid, mail: { from: x.from, subject: x.subject, text: x.text ?? '' } })), 'mail')
     setBusy(false); setMsg({ t: r.message, err: !r.ok }); if (r.ok) setItems([])
   }
   return (

@@ -1449,3 +1449,18 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
 .ex-info dd{margin:0;font-size:13.5px;overflow-wrap:anywhere}
 .ex-actions{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:640px){.ex-head{display:none}.ex-row{grid-template-columns:1fr auto;gap:6px}.ex-row>span:nth-child(1){grid-column:1/-1;font-size:12px;color:var(--a-muted)}}
+
+/* Recherche et filtres dynamiques */
+.live-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:0 0 10px}
+.live-f{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:var(--a-muted)}
+.live-f select{min-height:36px;padding:6px 9px;border:1px solid var(--a-line);border-radius:8px;background:#fff;font:inherit;font-size:13.5px}
+.live-bar .a-search{flex:1;min-width:200px}
+[data-row][hidden],tbody>tr[hidden]{display:none!important}
+.sp-box{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px dashed var(--a-line);border-radius:10px;background:#FAFBFC}
+.sp-list{list-style:none;margin:0;padding:0;max-height:210px;overflow:auto;border:1px solid var(--a-line-2);border-radius:8px;background:#fff}
+.sp-list li{border-bottom:1px solid var(--a-line-2);padding:0}
+.sp-list li:last-child{border-bottom:0}
+.sp-list li.a-sub{padding:8px 10px}
+.sp-list button{width:100%;text-align:left;background:none;border:0;padding:8px 10px;cursor:pointer;font:inherit;font-size:13.5px}
+.sp-list button:hover,.sp-list button:focus-visible{background:#EEF4FB}
+.sp-t{display:inline-block;min-width:62px;font-size:11.5px;font-weight:700;color:var(--a-muted)}

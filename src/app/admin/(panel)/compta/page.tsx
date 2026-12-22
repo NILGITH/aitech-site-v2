@@ -6,6 +6,7 @@ import PwField from '@/components/admin/PwField'
 import ProofField from '@/components/ProofField'
 import AiFillBox from '@/components/admin/AiFillBox'
 import Logistique from '@/components/admin/Logistique'
+import LiveFilter from '@/components/admin/LiveFilter'
 import { COMPTA_BUCKET, parseProofs, type ProofFile } from '@/lib/compta-files'
 import { addPayment, cancelInvoice, deleteAccount, deleteExpense, deleteInvoice, deletePayment, invoiceFromQuote, payExpense, saveAccount, saveExpense, saveInvoice, updateAccount, updateExpense, updateInvoice } from '@/app/gestion-actions'
 
@@ -101,19 +102,14 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
             <button className="btn small ghost" type="submit">Créer la facture</button>
           </form>}
         </details>
-        <form className="g-mini" method="get">
-          <input type="hidden" name="tab" value="factures" />
-          <input className="g-in" style={{ width: 240 }} name="q" defaultValue={q} placeholder="N° de facture ou client…" />
-          <select className="g-in" style={{ width: 190 }} name="statut" defaultValue={statut ?? ''}><option value="">Tous les statuts</option><option value="impayees">Impayées</option><option value="retard">En retard</option><option value="payees">Payées</option><option value="annulees">Annulées</option></select>
-          <button className="btn small ghost" type="submit">Filtrer</button>
-        </form>
+        <LiveFilter placeholder="Rechercher une facture : numéro, client, objet, montant…" filters={[{ key: 'statut', label: 'Statut', options: [['impayees', 'Impayées'], ['retard', 'En retard'], ['payees', 'Payées'], ['annulees', 'Annulées']] }]}>
         <div className="a-card"><div className="scroll"><table className="a-table">
           <thead><tr><th>Facture</th><th>Client</th><th>Émission</th><th className="num">Montant TTC</th><th className="num">Payé</th><th className="num">Reste</th><th>Statut</th></tr></thead>
           <tbody>{shown.map((i) => {
             const mine = payments.filter((p) => p.invoice_id === i.id)
             const st = i.status === 'annulee' ? 'Annulée' : i.remaining <= 0 ? 'Payée' : i.paid > 0 ? 'Partielle' : 'Émise'
             return (
-              <tr key={i.id}><td colSpan={7} style={{ padding: 0 }}>
+              <tr key={i.id} data-f-statut={[i.status === 'emise' && i.remaining > 0 ? 'impayees' : '', i.status === 'emise' && i.days_late > 0 ? 'retard' : '', i.status === 'emise' && i.remaining <= 0 ? 'payees' : '', i.status === 'annulee' ? 'annulees' : ''].filter(Boolean).join('|')}><td colSpan={7} style={{ padding: 0 }}>
                 <details>
                   <summary style={{ display: 'grid', gridTemplateColumns: 'minmax(120px,1fr) minmax(140px,1.4fr) 110px 130px 120px 120px 110px', gap: 8, alignItems: 'center', padding: '12px 14px', cursor: 'pointer', fontSize: 13.5, minWidth: 900 }}>
                     <span><strong>{i.number}</strong>{i.days_late > 0 && <span className="g-late">Retard {i.days_late} j</span>}</span>
@@ -166,6 +162,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
         </table>
         {shown.length === 0 && <p className="a-empty">Aucune facture. Créez-en une ci-dessus ou facturez un devis accepté.</p>}
         </div></div>
+        </LiveFilter>
       </>}
 
       {tab === 'logistique' && <Logistique a={(await getAccess())!} invoiceId={uid(invoice)} expenseId={uid(expense)} quoteId={uid(quote)} blExpenseId={uid(bl_expense)} />}
@@ -181,6 +178,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
             <button className="btn small" type="submit">Ajouter</button>
           </form>
         </details>
+        <LiveFilter placeholder="Rechercher un compte…">
         <div className="a-card"><div className="scroll"><table className="a-table">
           <thead><tr><th>Compte</th><th>Type</th><th>Numéro</th><th className="num">Solde</th><th>Gérer</th></tr></thead>
           <tbody>{accounts.map((a) => <tr key={a.id}><td><strong>{a.name}</strong></td><td>{KINDS[a.kind]}</td><td>{a.number || '—'}</td><td className="num"><strong style={Number(a.balance) < 0 ? { color: '#b42318' } : undefined}>{money(Number(a.balance))}</strong>{Number(a.balance) < 0 && <span className="a-sub">Solde négatif</span>}</td>
@@ -195,6 +193,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
                 <button className="btn small ghost" formAction={deleteAccount} type="submit">Supprimer</button>
               </form></details></td></tr>)}</tbody>
         </table>{accounts.length === 0 && <p className="a-empty">Aucun compte. Ajoutez la caisse et le compte bancaire pour suivre la trésorerie.</p>}</div></div>
+        </LiveFilter>
         <p className="a-sub" style={{ whiteSpace: 'normal' }}>Le solde = solde d’ouverture + encaissements − dépenses payées sur ce compte.</p>
       </>}
 
@@ -214,10 +213,11 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
             <button className="btn small" type="submit">Enregistrer</button>
           </form>
         </details>
+        <LiveFilter placeholder="Rechercher une dépense : bénéficiaire, description, montant…" filters={[{ key: 'statut', label: 'Statut', options: [['paye', 'Payées'], ['a_payer', 'À payer']] }, { key: 'categorie', label: 'Catégorie', options: [...new Set([...CATS, ...expenses.map((e) => e.category)])].map((c) => [c, c] as [string, string]) }]}>
         <div className="a-card ex-list">
           <div className="ex-head"><span>Date</span><span>Catégorie et bénéficiaire</span><span style={{ textAlign: 'right' }}>Montant</span><span>Statut</span></div>
           {expenses.map((e) => (
-            <details key={e.id} className="ex-item">
+            <details key={e.id} className="ex-item" data-row data-f-statut={e.status} data-f-categorie={e.category}>
               <summary className="ex-row">
                 <span className="nowrap">{day(e.spent_on)}</span>
                 <span><strong>{e.category}</strong><span className="a-sub">{e.beneficiary || 'Sans bénéficiaire'}</span></span>
@@ -254,6 +254,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
           ))}
           {expenses.length === 0 && <p className="a-empty">Aucune dépense enregistrée.</p>}
         </div>
+        </LiveFilter>
       </>}
     </div>
   )

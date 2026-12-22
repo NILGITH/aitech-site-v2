@@ -39,6 +39,9 @@ export default function TaskRow({ t, late = false, today, canLetter = false }: {
           {canLetter && !done && t.ref_type && ['facture_echeance', 'facture_relance', 'devis_relance'].includes(t.ref_type) && (
             <form action={letterFromTask}><input type="hidden" name="id" value={t.id} /><input type="hidden" name="base" value="/equipe/courriers" /><button className="btn small" type="submit">{t.ref_type === 'facture_echeance' ? 'Rédiger le courrier de rappel avant échéance' : 'Rédiger le courrier de relance'}</button></form>
           )}
+          {canLetter && !done && t.ref_type === 'mail' && (
+            <form action={letterFromTask}><input type="hidden" name="id" value={t.id} /><input type="hidden" name="base" value="/equipe/courriers" /><button className="btn small" type="submit">Rédiger la réponse à ce mail (courrier)</button></form>
+          )}
           {!done && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{(!t.steps || t.steps.length === 0) && <AiStepsButton id={t.id} />}<AiDetailButton id={t.id} /></div>}
           <div className="tk-meta">
             {t.deliverable && <span><strong>Livrable :</strong> {t.deliverable}</span>}

@@ -14,7 +14,7 @@ import type { AiDoc } from '@/lib/ai'
 
 const START = '2026-12-14'
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
-export type Row = { title: string; starts?: string; due?: string; detail?: string; ref?: string }
+export type Row = { title: string; starts?: string; due?: string; detail?: string; ref?: string; mail?: { from: string; subject: string; text: string } }
 
 async function ctx() {
   const a = await getAccess()
@@ -51,7 +51,7 @@ export async function importMyTasks(rows: Row[], source: 'import' | 'mail' = 'im
   const recs = list.map((r) => ({
     user_id: a.user_id, day: workday([iso(r.starts), iso(r.due)].find((x) => x && x > today()) || today()), source: 'manuelle', freq: 'ponctuelle',
     title: r.title.trim().slice(0, 200), detail: (r.detail ?? '').slice(0, 1000) || null, due: iso(r.due) || iso(r.starts) || null, created_by: a.user_id,
-    ...(source === 'mail' ? { ref_type: 'mail', ref_key: keyOf(r) } : {}),
+    ...(source === 'mail' ? { ref_type: 'mail', ref_key: keyOf(r), ...(r.mail ? { mail_context: { from: r.mail.from.slice(0, 200), subject: r.mail.subject.slice(0, 200), text: r.mail.text.slice(0, 2500) } } : {}) } : {}),
   }))
   const { error } = await db.from('task_instances').insert(recs)
   if (error) return { ok: false, message: error.code === '23505' ? 'Certaines de ces tâches existent déjà dans votre agenda.' : "Les tâches n'ont pas pu être ajoutées. Réessayez dans un instant." }
@@ -168,7 +168,7 @@ export async function disconnectMail() {
   revalidatePath('/equipe/importer')
 }
 
-export type Proposal = { uid: string; from: string; subject: string; title: string; detail: string; due: string }
+export type Proposal = { uid: string; from: string; subject: string; title: string; detail: string; due: string; text?: string }
 /** Lit les e-mails des 7 derniers jours et propose des tâches. Rien n'est créé avant validation par l'employé. */
 export async function readMail(): Promise<{ ok: boolean; message: string; items?: Proposal[] }> {
   const { a, db } = await ctx()
@@ -218,7 +218,7 @@ export async function readMail(): Promise<{ ok: boolean; message: string; items?
   const arr = parseJson<{ uid: string | number; title: string; detail?: string; due?: string }[]>(r.text) ?? []
   const byUid = new Map(mails.map((x) => [x.uid, x]))
   const items = arr.filter((x) => x && byUid.has(String(x.uid)) && String(x.title ?? '').trim()).slice(0, 25).map((x) => ({
-    uid: String(x.uid), from: byUid.get(String(x.uid))!.from, subject: byUid.get(String(x.uid))!.subject, title: String(x.title).slice(0, 160), detail: String(x.detail ?? '').slice(0, 400), due: /^\d{4}-\d{2}-\d{2}$/.test(x.due ?? '') ? x.due! : '',
+    uid: String(x.uid), from: byUid.get(String(x.uid))!.from, subject: byUid.get(String(x.uid))!.subject, text: byUid.get(String(x.uid))!.text.slice(0, 2500), title: String(x.title).slice(0, 160), detail: String(x.detail ?? '').slice(0, 400), due: /^\d{4}-\d{2}-\d{2}$/.test(x.due ?? '') ? x.due! : '',
   }))
   return { ok: true, message: items.length ? `${items.length} tâche(s) proposée(s) sur ${mails.length} e-mails lus (IA : ${r.provider}).` : `${mails.length} e-mails lus : aucune action à créer.`, items }
 }

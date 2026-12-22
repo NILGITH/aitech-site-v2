@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import LiveFilter from '@/components/admin/LiveFilter'
 import { getAccess } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { shortDate } from '@/lib/tasks'
@@ -23,6 +24,7 @@ export default async function Projets({ searchParams }: { searchParams: Promise<
       <div className="a-head"><div><h1 className="h2">Projets de développement</h1><p>Chaque projet reçoit son cahier des charges et sa liste de tâches avec les dates. Les tâches arrivent automatiquement dans la journée de chaque responsable. La direction voit tous les projets.</p></div></div>
       {sp.ok && <p className="g-ok" role="status">{sp.ok}</p>}
       {canCreate && <NewProject />}
+      <LiveFilter placeholder="Rechercher un projet ou un client…">
       <div className="a-card"><div className="scroll"><table className="a-table">
         <thead><tr><th>Projet</th><th>Client</th><th>État</th><th>Période</th><th>Avancement</th></tr></thead>
         <tbody>
@@ -31,6 +33,7 @@ export default async function Projets({ searchParams }: { searchParams: Promise<
               <td>{p.starts ? shortDate(p.starts) : '—'} → {p.ends ? shortDate(p.ends) : '—'}</td><td>{s.n ? `${s.done}/${s.n} tâches (${Math.round((100 * s.done) / s.n)} %)` : 'Aucune tâche'}</td></tr>) })}
           {!ps?.length && <tr><td colSpan={5}>Aucun projet pour le moment.</td></tr>}
         </tbody></table></div></div>
+      </LiveFilter>
     </div>
   )
 }

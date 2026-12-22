@@ -1,4 +1,6 @@
 import PreviewModal from '@/components/admin/PreviewModal'
+import LiveFilter from '@/components/admin/LiveFilter'
+import SourcePicker, { type Source } from '@/components/admin/SourcePicker'
 import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
 import { can, type Access } from '@/lib/access'
@@ -18,6 +20,18 @@ export default async function Logistique({ a, invoiceId, expenseId, quoteId, blE
   ])
   if (dnRes.error || poRes.error) return <p className="a-empty">Les bordereaux et bons de commande seront disponibles dès que la migration 0066 sera appliquée à la base.</p>
   const notes = (dnRes.data ?? []) as unknown as DN[], orders = (poRes.data ?? []) as unknown as PO[]
+
+  // Documents d'origine proposables pour un bordereau : factures, devis, proformas et dépenses.
+  const [{ data: sInv }, { data: sQuo }, { data: sExp }] = await Promise.all([
+    db.from('acc_invoices').select('id, number, client_name, subject').neq('status', 'annulee').order('created_at', { ascending: false }).limit(300),
+    db.from('quotes').select('id, kind, number, client_name, subject').order('created_at', { ascending: false }).limit(300),
+    db.from('acc_expenses').select('id, spent_on, category, beneficiary, description').order('spent_on', { ascending: false }).limit(300),
+  ])
+  const sources: Source[] = [
+    ...(sInv ?? []).map((i) => ({ type: 'facture' as const, id: i.id as string, label: String(i.number), sub: `${i.client_name}${i.subject ? ` · ${i.subject}` : ''}` })),
+    ...(sQuo ?? []).map((x) => ({ type: (x.kind === 'proforma' ? 'proforma' : 'devis') as 'proforma' | 'devis', id: x.id as string, label: String(x.number), sub: `${x.client_name}${x.subject ? ` · ${x.subject}` : ''}` })),
+    ...(sExp ?? []).map((e) => ({ type: 'depense' as const, id: e.id as string, label: `${e.category} · ${day(e.spent_on as string)}`, sub: `${e.beneficiary ?? ''}${e.description ? ` · ${e.description}` : ''}` })),
+  ]
 
   // Préremplissage depuis une facture (et son devis) ou une dépense.
   let dn: { client_name?: string; client_phone?: string; items?: string; invoice_id?: string; quote_id?: string } = {}
@@ -54,7 +68,8 @@ export default async function Logistique({ a, invoiceId, expenseId, quoteId, blE
     <>
       <h2 className="h3">Bordereaux de livraison</h2>
       {write && <details className="a-card g-box" open={!!(invoiceId || quoteId || blExpenseId)}><summary>Nouveau bordereau de livraison</summary>
-        <form action={saveDeliveryNote} className="g-form">
+        <form action={saveDeliveryNote} className="g-form" key={`${dn.invoice_id ?? ''}${dn.quote_id ?? ''}${dn.client_name ?? ''}${dn.items ?? ''}`}>
+          <SourcePicker sources={sources} />
           {dn.invoice_id && <input type="hidden" name="invoice_id" value={dn.invoice_id} />}
           {dn.quote_id && <input type="hidden" name="quote_id" value={dn.quote_id} />}
           <label>Client *<input name="client_name" defaultValue={dn.client_name} required /></label>
@@ -70,9 +85,10 @@ export default async function Logistique({ a, invoiceId, expenseId, quoteId, blE
           <button className="btn btn-primary">Créer le bordereau</button>
         </form>
       </details>}
+      <LiveFilter placeholder="Rechercher un bordereau : numéro, client…" filters={[{ key: 'statut', label: 'Statut', options: Object.entries(DN_STATUS) as [string, string][] }]}>
       <div className="a-card"><div className="scroll"><table className="a-table">
         <thead><tr><th>Bordereau</th><th>Client</th><th>Date</th><th>Articles</th><th>Statut</th><th>Actions</th></tr></thead>
-        <tbody>{notes.map((n) => <tr key={n.id}>
+        <tbody>{notes.map((n) => <tr key={n.id} data-f-statut={n.status}>
           <td><b>{n.number}</b></td><td>{n.client_name}</td><td>{day(n.delivered_on)}</td><td>{n.items.length}</td>
           <td><span className={`badge-q ${n.status === 'livre' ? 'accepte' : ''}`}>{DN_STATUS[n.status] ?? n.status}</span></td>
           <td>
@@ -83,6 +99,7 @@ export default async function Logistique({ a, invoiceId, expenseId, quoteId, blE
             {del && <details className="g-sec danger"><summary>Supprimer</summary><form action={deleteDeliveryNote} className="g-mini"><input type="hidden" name="id" value={n.id} /><button className="btn btn-danger">Confirmer la suppression</button></form></details>}
           </td></tr>)}</tbody>
       </table>{notes.length === 0 && <p className="a-empty">Aucun bordereau. Créez-en un ici ou depuis une facture (lien « Bordereau de livraison »).</p>}</div></div>
+      </LiveFilter>
 
       <h2 className="h3" style={{ marginTop: 28 }}>Bons de commande (acquisition de matériel)</h2>
       {write && <details className="a-card g-box" open={!!expenseId}><summary>Nouveau bon de commande</summary>
@@ -101,9 +118,10 @@ export default async function Logistique({ a, invoiceId, expenseId, quoteId, blE
           <button className="btn btn-primary">Créer le bon de commande</button>
         </form>
       </details>}
+      <LiveFilter placeholder="Rechercher un bon de commande : numéro, fournisseur…" filters={[{ key: 'statut', label: 'Statut', options: Object.entries(PO_STATUS) as [string, string][] }]}>
       <div className="a-card"><div className="scroll"><table className="a-table">
         <thead><tr><th>Bon</th><th>Fournisseur</th><th>Commande</th><th>Attendu</th><th className="num">Total</th><th>Statut</th><th>Actions</th></tr></thead>
-        <tbody>{orders.map((o) => <tr key={o.id}>
+        <tbody>{orders.map((o) => <tr key={o.id} data-f-statut={o.status}>
           <td><b>{o.number}</b></td><td>{o.supplier_name}</td><td>{day(o.ordered_on)}</td><td>{o.expected_on ? day(o.expected_on) : '—'}</td>
           <td className="num">{money(orderTotal(o.items))}</td>
           <td><span className={`badge-q ${o.status === 'recu' ? 'accepte' : ''}`}>{PO_STATUS[o.status] ?? o.status}</span></td>
@@ -114,6 +132,7 @@ export default async function Logistique({ a, invoiceId, expenseId, quoteId, blE
             {del && <details className="g-sec danger"><summary>Supprimer</summary><form action={deletePurchaseOrder} className="g-mini"><input type="hidden" name="id" value={o.id} /><button className="btn btn-danger">Confirmer la suppression</button></form></details>}
           </td></tr>)}</tbody>
       </table>{orders.length === 0 && <p className="a-empty">Aucun bon de commande. Créez-en un ici ou depuis une dépense de type « matériel ».</p>}</div></div>
+      </LiveFilter>
     </>
   )
 }

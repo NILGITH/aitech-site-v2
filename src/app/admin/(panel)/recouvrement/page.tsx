@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import LiveFilter from '@/components/admin/LiveFilter'
 import { requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
@@ -51,6 +52,7 @@ export default async function Recouvrement({ searchParams }: { searchParams: Pro
       <nav className="tk-tabs" aria-label="Vues">
         {[['impayees', `Impayées (${open.length})`], ['retard', `En retard (${retard.length})`], ['contentieux', `Contentieux (${litiges.length})`], ['payees', 'Soldées']].map(([k, l]) => <Link key={k} href={`/admin/recouvrement?vue=${k}`} aria-current={vue === k ? 'page' : undefined}>{l}</Link>)}
       </nav>
+      <LiveFilter placeholder="Rechercher une facture ou un client…">
       <div className="a-card"><div className="scroll"><table className="a-table">
         <thead><tr><th>Facture / client</th><th>Échéance</th><th className="num">Montant dû</th><th className="num">Recouvré</th><th className="num">Reste</th><th>Dernière relance</th></tr></thead>
         <tbody>{rows.map((i) => {
@@ -104,6 +106,7 @@ export default async function Recouvrement({ searchParams }: { searchParams: Pro
           )
         })}</tbody>
       </table>{rows.length === 0 && <p className="a-empty">Rien à afficher ici. Les factures émises dans la comptabilité apparaissent dès qu’il reste un montant à payer.</p>}</div></div>
+      </LiveFilter>
     </div>
   )
 }

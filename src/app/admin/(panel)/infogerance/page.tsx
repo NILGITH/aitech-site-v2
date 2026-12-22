@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import LiveFilter from '@/components/admin/LiveFilter'
 import { sessionClient } from '@/lib/supabase'
 import { KINDS, PRIORITIES, STATUS_TONE, dt, stLabel, ticketPath, getKinds } from '@/lib/infra'
 import { requireInfra, TICKET_COLS, type AdminTicket, type Tech } from '@/lib/infra-admin'
@@ -58,6 +59,7 @@ export default async function Tickets({ searchParams }: { searchParams: Promise<
         {admin && <label>Client<select name="client" defaultValue={client ?? ''}><option value="">Tous</option><option value="part">Particuliers</option>{(clients ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
         <button className="btn small" type="submit">Filtrer</button>
       </form>
+      <LiveFilter placeholder="Rechercher un ticket (numéro, sujet, client)…">
       <div className="a-card"><div className="scroll"><table className="a-table">
         <thead><tr><th>Ticket</th><th>Client</th><th>Type</th><th>Priorité</th><th>Statut</th><th>Technicien</th><th>Reçu le</th></tr></thead>
         <tbody>
@@ -75,6 +77,7 @@ export default async function Tickets({ searchParams }: { searchParams: Promise<
           ))}
         </tbody>
       </table></div></div>
+      </LiveFilter>
       {admin && (
         <details className="a-card g-box"><summary>Saisir un ticket (demande reçue par téléphone ou sur place)</summary>
           <form action={createStaffTicket} className="g-form" style={{ marginTop: 12 }}>

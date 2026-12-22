@@ -5,6 +5,7 @@ import { createBlankQuote, deleteDocument, transformDocument } from '@/app/devis
 import PreviewModal from '@/components/admin/PreviewModal'
 import PwField from '@/components/admin/PwField'
 import { day } from '@/lib/adminList'
+import LiveFilter from '@/components/admin/LiveFilter'
 import EyeLink from '@/components/admin/EyeLink'
 import { KIND_LABEL, MODEL_HINT, MODEL_LABEL, STATUS_LABEL, money, totals, type QItem, type QuoteKind, type QuoteModel, type QuoteStatus } from '@/lib/quotes'
 
@@ -45,12 +46,13 @@ export default async function Documents({ searchParams }: { searchParams: Promis
       <nav className="tk-tabs" aria-label="Filtrer par type">
         {tab(undefined, 'Tous', all.length)}{tab('devis', 'Devis', all.filter((r) => r.kind === 'devis').length)}{tab('proforma', 'Proformas', all.filter((r) => r.kind === 'proforma').length)}
       </nav>
+      <LiveFilter placeholder="Rechercher : numéro, client, objet, montant…" filters={[{ key: 'statut', label: 'Statut', options: [...Object.entries(STATUS_LABEL), ['archive', 'Archivé']] as [string, string][] }]}>
       <div className="a-card"><div className="scroll">
         <table className="a-table">
           <thead><tr><th>Numéro</th><th>Client</th><th>Objet</th><th>Montant</th><th>Statut</th><th>Date</th><th>Actions</th></tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id}>
+              <tr key={r.id} data-f-statut={r.archived ? 'archive' : r.status}>
                 <td className="nowrap"><Link href={`/admin/documents/${r.id}`}><strong>{r.number}</strong></Link><span className="a-sub">{r.kind === 'devis' && r.model ? `Devis · ${MODEL_LABEL[r.model]}` : KIND_LABEL[r.kind]}</span></td>
                 <td>{r.client_name}</td>
                 <td>{r.subject || '—'}</td>
@@ -94,6 +96,7 @@ export default async function Documents({ searchParams }: { searchParams: Promis
         </table>
         {rows.length === 0 && <p className="a-empty">Aucun document pour le moment. Ouvrez une demande dans « Demandes de devis » et cliquez sur « Créer le devis », ou créez un document vierge ci-dessus.</p>}
       </div></div>
+      </LiveFilter>
     </div>
   )
 }

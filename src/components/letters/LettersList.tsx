@@ -5,6 +5,8 @@ import { sessionClient } from '@/lib/supabase'
 import { createLetter } from '@/app/letters-actions'
 import { LETTER_KIND, LETTER_STATUS, type Letter } from '@/lib/letters'
 import { day } from '@/lib/adminList'
+import LiveFilter from '@/components/admin/LiveFilter'
+import { AI_FILE_ACCEPT } from '@/lib/ai-files'
 
 export default async function LettersList({ base, searchParams }: { base: string; searchParams: Promise<{ erreur?: string; vue?: string }> }) {
   const a = await getAccess()
@@ -27,7 +29,7 @@ export default async function LettersList({ base, searchParams }: { base: string
     <div className="stack">
       <div className="a-head"><div><h1 className="h2">Courriers</h1><p>Rédigez avec l’assistant IA, faites valider par le DG, puis le courrier part en PDF signé et cachété, avec les membres choisis en copie.</p></div></div>
       {pending > 0 && can(a, 'courriers_valider') && <p className="notice" role="status"><strong>{pending}</strong> courrier{pending > 1 ? 's' : ''} attend{pending > 1 ? 'ent' : ''} votre validation. <Link href={`${base}?vue=attente`}>Voir la liste</Link></p>}
-      {erreur && <p className="notice err" role="alert">Le courrier n’a pas pu être créé. Réessayez.</p>}
+      {erreur && <p className="notice err" role="alert">{erreur === '1' ? 'Le courrier n’a pas pu être créé. Réessayez.' : erreur}</p>}
       <details className="a-card" style={{ padding: 16 }}>
         <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Nouveau courrier</summary>
         <form action={createLetter} className="g-form" style={{ marginTop: 12 }}>
@@ -43,16 +45,22 @@ export default async function LettersList({ base, searchParams }: { base: string
           <label>Destinataire (nom)<input name="recipient_name" maxLength={120} /></label>
           <label>E-mail du destinataire<input name="email" type="email" /></label>
           <label className="wide">Objet<input name="subject" maxLength={200} /></label>
+          <label className="wide">Ou partir d’un fichier (courrier reçu, demande, facture, mail…) : l’IA rédige le courrier
+            <input name="file" type="file" accept={AI_FILE_ACCEPT} />
+            <span className="a-sub">PDF, image, Word, e-mail (.eml) ou texte, 3,8 Mo au maximum. Relisez toujours le texte proposé avant de le faire valider.</span>
+          </label>
+          <label className="wide">Consigne pour l’IA (facultatif)<input name="instruction" maxLength={300} placeholder="Ex. : répondre en acceptant, proposer un rendez-vous jeudi" /></label>
           <button className="btn small" type="submit">Créer et rédiger</button>
         </form>
       </details>
       <nav className="tk-tabs" aria-label="Vues des courriers">
         {TABS.map(([k, l, f]) => <Link key={k} href={`${base}?vue=${k}`} aria-current={tab[0] === k ? 'page' : undefined}>{l} ({rows.filter(f).length})</Link>)}
       </nav>
+      <LiveFilter placeholder="Rechercher un courrier : numéro, client, destinataire, objet…" filters={[{ key: 'type', label: 'Type', options: Object.entries(LETTER_KIND) as [string, string][] }, { key: 'etat', label: 'État', options: Object.entries(LETTER_STATUS) as [string, string][] }]}>
       <div className="a-card"><div className="scroll"><table className="a-table">
         <thead><tr><th>Référence</th><th>Client</th><th>Objet</th><th>Statut</th><th>Date</th></tr></thead>
         <tbody>{shown.map((r) => (
-          <tr key={r.id}>
+          <tr key={r.id} data-f-type={r.kind} data-f-etat={r.status}>
             <td className="nowrap"><Link href={`${base}/${r.id}`}><strong>{r.number}</strong></Link><span className="a-sub">{LETTER_KIND[r.kind]}</span></td>
             <td>{r.client_name}{r.recipient_name ? <span className="a-sub">{r.recipient_name}</span> : null}</td>
             <td>{r.subject || '—'}</td>
@@ -61,6 +69,7 @@ export default async function LettersList({ base, searchParams }: { base: string
           </tr>
         ))}</tbody>
       </table>{shown.length === 0 && <p className="a-empty">{rows.length === 0 ? 'Aucun courrier pour le moment.' : 'Aucun courrier dans cette vue.'}</p>}</div></div>
+      </LiveFilter>
     </div>
   )
 }
