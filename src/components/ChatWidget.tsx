@@ -1,13 +1,23 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createBrowserClient } from '@supabase/ssr'
 import { chatAddMembers, chatCreateGroup, chatCreateTopic, chatDirectory, chatMarkRead, chatOpenDirect, chatRoom, chatSend, chatSummary } from '@/app/chat-actions'
-import type { ChatMsg, ChatPerson, ChatRoom, ChatRoomData } from '@/lib/chat'
+import { CHAT_BUCKET, CHAT_FILE_TYPES, CHAT_MAX_BYTES, CHAT_MAX_FILES, type ChatAttachment, type ChatMsg, type ChatPerson, type ChatRoom, type ChatRoomData } from '@/lib/chat'
 
 const hm = (d: string) => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Abidjan' })
 const dayKey = (d: string) => new Date(d).toLocaleDateString('fr-CA', { timeZone: 'Africa/Abidjan' })
 const dayLabel = (d: string) => new Date(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Abidjan' })
 const roomName = (r: ChatRoom) => r.name || 'Discussion'
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase() || '?'
+
+const size = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`)
+const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`
+const VOICE_MAX = 300
+function voiceMime() {
+  const c = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
+  return typeof MediaRecorder === 'undefined' ? '' : c.find((m) => MediaRecorder.isTypeSupported(m)) ?? ''
+}
+const safeName = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80) || 'fichier'
 
 function beep() {
   try {
@@ -36,6 +46,15 @@ export default function ChatWidget({ meId }: { meId: string }) {
   const [adding, setAdding] = useState(false)
   const [addPick, setAddPick] = useState('')
   const [err, setErr] = useState('')
+  const [files, setFiles] = useState<ChatAttachment[]>([])
+  const [busy, setBusy] = useState(false)
+  const [rec, setRec] = useState<{ sec: number } | null>(null)
+  const recorder = useRef<MediaRecorder | null>(null)
+  const chunks = useRef<Blob[]>([])
+  const recTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+  const recCancel = useRef(false)
+  const pickRef = useRef<HTMLInputElement>(null)
+  const urls = useRef(new Map<string, string>())
   const [visible, setVisible] = useState(true)
   const prevUnread = useRef(0)
   const bottom = useRef<HTMLDivElement>(null)
@@ -46,7 +65,14 @@ export default function ChatWidget({ meId }: { meId: string }) {
   }, [])
   const load = useCallback(async () => {
     if (!active) return
-    try { const d = await chatRoom(active, filter); if (d) setData(d) } catch { /* idem */ }
+    try {
+      const d = await chatRoom(active, filter)
+      if (d) {
+        // On garde le premier lien reçu de chaque fichier : un lien qui change à chaque actualisation ferait recharger l'image ou couper la lecture d'un vocal.
+        for (const m of d.messages) for (const a of m.attachments) { if (!a.url) continue; const k = urls.current.get(a.path); if (k) a.url = k; else urls.current.set(a.path, a.url) }
+        setData(d)
+      }
+    } catch { /* idem */ }
   }, [active, filter])
 
   useEffect(() => { const t0 = setTimeout(refresh, 0); const t = setInterval(refresh, 5000); return () => { clearTimeout(t0); clearInterval(t) } }, [refresh])
@@ -81,14 +107,84 @@ export default function ChatWidget({ meId }: { meId: string }) {
 
   useEffect(() => { if (stick.current) bottom.current?.scrollIntoView({ block: 'end' }) }, [data?.messages.length, view])
 
-  function openRoom(id: string) { setActive(id); setFilter('all'); setData(null); setReply(null); setErr(''); setAdding(false); stick.current = true; setView('room'); setOpen(true) }
-  async function send() {
-    if (!active || !text.trim()) return
+  function openRoom(id: string) { stopRec(true); setFiles([]); setActive(id); setFilter('all'); setData(null); setReply(null); setErr(''); setAdding(false); stick.current = true; setView('room'); setOpen(true) }
+  const db = () => createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
+  async function upload(roomId: string, blob: Blob | File, name: string, type: string, extra: Partial<ChatAttachment> = {}): Promise<ChatAttachment | null> {
+    const path = `${roomId}/${crypto.randomUUID()}-${safeName(name)}`
+    const { error } = await db().storage.from(CHAT_BUCKET).upload(path, blob, { contentType: type, cacheControl: '31536000' })
+    if (error) { setErr(`« ${name} » n’a pas pu être envoyé. Reconnectez-vous puis réessayez.`); return null }
+    return { name, path, size: blob.size, type, ...extra }
+  }
+  async function pickFiles(list: FileList | null) {
+    if (!list?.length || !active) return
+    setErr('')
+    const room = active
+    const todo = Array.from(list).slice(0, CHAT_MAX_FILES - files.length)
+    if (list.length > todo.length) setErr(`${CHAT_MAX_FILES} fichiers au maximum par message.`)
+    setBusy(true)
+    const added: ChatAttachment[] = []
+    for (const f of todo) {
+      const type = f.type || 'application/octet-stream'
+      if (f.size > CHAT_MAX_BYTES) { setErr(`« ${f.name} » dépasse 25 Mo.`); continue }
+      if (!CHAT_FILE_TYPES.includes(type)) { setErr(`« ${f.name} » : type non accepté (images, PDF, Word, Excel, PowerPoint, texte, ZIP, audio).`); continue }
+      const a = await upload(room, f, f.name, type)
+      if (a) added.push(a)
+    }
+    setFiles((x) => [...x, ...added])
+    setBusy(false)
+    if (pickRef.current) pickRef.current.value = ''
+  }
+  async function send(extra: ChatAttachment[] = []) {
+    const all = [...files, ...extra]
+    if (!active || busy || (!text.trim() && !all.length)) return
     const topic = filter !== 'all' && filter !== 'general' ? filter : null
     const t = text; setText(''); setErr('')
-    const r = await chatSend(active, topic, t, reply?.id ?? null)
-    if (r.error) { setErr(r.error); setText(t) } else { setReply(null); stick.current = true; load(); refresh() }
+    const r = await chatSend(active, topic, t, reply?.id ?? null, all)
+    if (r.error) { setErr(r.error); setText(t) } else { setReply(null); setFiles([]); stick.current = true; load(); refresh() }
   }
+  async function startRec() {
+    setErr('')
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { setErr('L’enregistrement vocal n’est pas disponible sur ce navigateur.'); return }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const mime = voiceMime()
+      const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
+      chunks.current = []; recCancel.current = false
+      mr.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data) }
+      mr.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop())
+        if (recTimer.current) clearInterval(recTimer.current)
+        const sec = Math.round((Date.now() - started) / 1000)
+        setRec(null)
+        if (recCancel.current || !chunks.current.length || !active) return
+        const type = (mr.mimeType || mime || 'audio/webm').split(';')[0]
+        const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm'
+        const blob = new Blob(chunks.current, { type })
+        if (blob.size > CHAT_MAX_BYTES) { setErr('Message vocal trop long.'); return }
+        setBusy(true)
+        const a = await upload(active, blob, `Message vocal.${ext}`, type, { voice: true, duration: sec })
+        setBusy(false)
+        if (a) await send([a])
+      }
+      const started = Date.now()
+      mr.start(1000)
+      recorder.current = mr
+      setRec({ sec: 0 })
+      recTimer.current = setInterval(() => {
+        const sec = Math.round((Date.now() - started) / 1000)
+        setRec({ sec })
+        if (sec >= VOICE_MAX && mr.state !== 'inactive') mr.stop()
+      }, 500)
+    } catch { setErr('Micro inaccessible : autorisez-le dans le navigateur, puis réessayez.') }
+  }
+  function stopRec(cancel: boolean) {
+    recCancel.current = cancel
+    const mr = recorder.current
+    if (mr && mr.state !== 'inactive') mr.stop()
+    else if (recTimer.current) { clearInterval(recTimer.current); setRec(null) }
+    recorder.current = null
+  }
+  useEffect(() => () => { recCancel.current = true; if (recorder.current?.state === 'recording') recorder.current.stop() }, [])
   async function startNew() {
     setView('new'); setErr('')
     if (!people.length) setPeople(await chatDirectory())
@@ -223,7 +319,12 @@ export default function ChatWidget({ meId }: { meId: string }) {
                         {!mine && <span className="chat-from">{m.sender}</span>}
                         {m.topic_id && filter === 'all' && <span className="chat-tag">{topicTitle(m.topic_id)}</span>}
                         {q && <span className="chat-quote">{q.sender} : {q.body.slice(0, 80)}</span>}
-                        <span className="chat-body">{m.body}</span>
+                        {m.body && <span className="chat-body">{m.body}</span>}
+                        {m.attachments.map((a) => a.type.startsWith('audio/')
+                          ? <span key={a.path} className="chat-att">{a.url ? <audio controls preload="metadata" src={a.url} aria-label={a.voice ? 'Message vocal' : a.name} /> : <em>Lecture indisponible</em>}{a.voice ? <small>🎤 {clock(a.duration ?? 0)}</small> : <small>{a.name} · {size(a.size)}</small>}</span>
+                          : a.type.startsWith('image/') && a.url
+                            ? <a key={a.path} className="chat-att" href={a.url} target="_blank" rel="noopener noreferrer"><img src={a.url} alt={a.name} className="chat-img" loading="lazy" /><small>{a.name} · {size(a.size)}</small></a>
+                            : <a key={a.path} className="chat-att chat-file" href={a.url} target="_blank" rel="noopener noreferrer" download={a.name}>📎 <span>{a.name}</span><small>{size(a.size)}</small></a>)}
                         <span className="chat-meta">{hm(m.created_at)}{!isAuto && <button type="button" className="chat-link" onClick={() => setReply(m)}>Répondre</button>}</span>
                       </div>
                     </div>
@@ -236,10 +337,26 @@ export default function ChatWidget({ meId }: { meId: string }) {
                 <div className="chat-compose">
                   {reply && <div className="chat-replying">Réponse à {reply.sender} : {reply.body.slice(0, 60)}<button type="button" className="chat-link" onClick={() => setReply(null)}>annuler</button></div>}
                   {err && <p className="chat-err">{err}</p>}
-                  <div className="chat-compose-row">
-                    <textarea rows={2} placeholder={filter !== 'all' && filter !== 'general' ? `Message dans « ${topicTitle(filter) ?? 'sujet'} »` : 'Écrire un message…'} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
-                    <button type="button" className="btn small" onClick={send} disabled={!text.trim()}>Envoyer</button>
-                  </div>
+                  {files.length > 0 && (
+                    <ul className="chat-pending" aria-label="Fichiers joints">
+                      {files.map((f) => <li key={f.path}>📎 {f.name} <small>({size(f.size)})</small> <button type="button" className="chat-link" onClick={() => setFiles((x) => x.filter((y) => y.path !== f.path))} aria-label={`Retirer ${f.name}`}>retirer</button></li>)}
+                    </ul>
+                  )}
+                  {rec ? (
+                    <div className="chat-recording" role="status">
+                      <span className="chat-rec-dot" aria-hidden="true" /> Enregistrement {clock(rec.sec)}
+                      <button type="button" className="chat-link" onClick={() => stopRec(true)}>Annuler</button>
+                      <button type="button" className="btn small" onClick={() => stopRec(false)}>Envoyer</button>
+                    </div>
+                  ) : (
+                    <div className="chat-compose-row">
+                      <input ref={pickRef} type="file" multiple hidden onChange={(e) => pickFiles(e.target.files)} accept={CHAT_FILE_TYPES.join(',')} />
+                      <button type="button" className="chat-tool" onClick={() => pickRef.current?.click()} disabled={busy || files.length >= CHAT_MAX_FILES} aria-label="Joindre un fichier" title="Joindre un fichier">📎</button>
+                      <textarea rows={2} placeholder={filter !== 'all' && filter !== 'general' ? `Message dans « ${topicTitle(filter) ?? 'sujet'} »` : 'Écrire un message…'} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
+                      {text.trim() || files.length ? <button type="button" className="btn small" onClick={() => send()} disabled={busy}>{busy ? 'Envoi…' : 'Envoyer'}</button>
+                        : <button type="button" className="chat-tool" onClick={startRec} disabled={busy} aria-label="Enregistrer un message vocal" title="Message vocal">🎤</button>}
+                    </div>
+                  )}
                 </div>
               )}
             </>
