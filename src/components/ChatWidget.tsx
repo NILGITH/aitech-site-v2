@@ -48,6 +48,8 @@ export default function ChatWidget({ meId }: { meId: string }) {
   const [err, setErr] = useState('')
   const [files, setFiles] = useState<ChatAttachment[]>([])
   const [busy, setBusy] = useState(false)
+  const [drag, setDrag] = useState(false)
+  const dragDepth = useRef(0)
   const [rec, setRec] = useState<{ sec: number } | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[]>([])
@@ -115,8 +117,8 @@ export default function ChatWidget({ meId }: { meId: string }) {
     if (error) { setErr(`« ${name} » n’a pas pu être envoyé. Reconnectez-vous puis réessayez.`); return null }
     return { name, path, size: blob.size, type, ...extra }
   }
-  async function pickFiles(list: FileList | null) {
-    if (!list?.length || !active) return
+  async function pickFiles(list: ArrayLike<File> | null) {
+    if (!list?.length || !active || rec) return
     setErr('')
     const room = active
     const todo = Array.from(list).slice(0, CHAT_MAX_FILES - files.length)
@@ -235,7 +237,12 @@ export default function ChatWidget({ meId }: { meId: string }) {
       </button>
 
       {open && (
-        <section className="chat-panel" aria-label="Messagerie interne">
+        <section className={`chat-panel${drag ? ' dragging' : ''}`} aria-label="Messagerie interne"
+          onDragEnter={(e) => { if (view !== 'room' || isAuto || !e.dataTransfer.types.includes('Files')) return; e.preventDefault(); dragDepth.current++; setDrag(true) }}
+          onDragOver={(e) => { if (view === 'room' && !isAuto && e.dataTransfer.types.includes('Files')) e.preventDefault() }}
+          onDragLeave={() => { if (!drag) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (dragDepth.current === 0) setDrag(false) }}
+          onDrop={(e) => { if (view !== 'room' || isAuto) return; e.preventDefault(); dragDepth.current = 0; setDrag(false); pickFiles(Array.from(e.dataTransfer.files)) }}>
+          {drag && <div className="chat-drop" aria-hidden="true">Déposez vos fichiers pour les joindre</div>}
           <header className="chat-head">
             {view !== 'list' && <button type="button" className="chat-ic" onClick={() => { setView('list'); setErr('') }} aria-label="Retour">←</button>}
             <strong className="chat-title">
@@ -350,9 +357,16 @@ export default function ChatWidget({ meId }: { meId: string }) {
                     </div>
                   ) : (
                     <div className="chat-compose-row">
-                      <input ref={pickRef} type="file" multiple hidden onChange={(e) => pickFiles(e.target.files)} accept={CHAT_FILE_TYPES.join(',')} />
+                      <input ref={pickRef} type="file" multiple hidden onChange={(e) => pickFiles(e.target.files ? Array.from(e.target.files) : null)} accept={CHAT_FILE_TYPES.join(',')} />
                       <button type="button" className="chat-tool" onClick={() => pickRef.current?.click()} disabled={busy || files.length >= CHAT_MAX_FILES} aria-label="Joindre un fichier" title="Joindre un fichier">📎</button>
-                      <textarea rows={2} placeholder={filter !== 'all' && filter !== 'general' ? `Message dans « ${topicTitle(filter) ?? 'sujet'} »` : 'Écrire un message…'} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
+                      <textarea rows={2} placeholder={filter !== 'all' && filter !== 'general' ? `Message dans « ${topicTitle(filter) ?? 'sujet'} »` : 'Écrire, coller ou glisser un fichier…'} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} onPaste={(e) => {
+                        const fl = Array.from(e.clipboardData.files)
+                        if (!fl.length) return
+                        e.preventDefault()
+                        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
+                        pickFiles(fl.map((f, i) => (f.name && f.name !== 'image.png' ? f : new File([f], `Capture-${stamp}${fl.length > 1 ? `-${i + 1}` : ''}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type }))))
+                      }}
+                        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
                       {text.trim() || files.length ? <button type="button" className="btn small" onClick={() => send()} disabled={busy}>{busy ? 'Envoi…' : 'Envoyer'}</button>
                         : <button type="button" className="chat-tool" onClick={startRec} disabled={busy} aria-label="Enregistrer un message vocal" title="Message vocal">🎤</button>}
                     </div>
