@@ -2,7 +2,7 @@ import { ACCEPTANCE, COVER_LABEL, DEFAULT_TITLE, discountLabel, inWords, lineDis
 
 const dateFr = (d: string) => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
 
-function Foot() {
+export function Foot() {
   return (
     <footer className="qd-foot">
       <p>N° CC : 1803163U / N° RCCM : CI-ABJ-2018-A-01659 / IB : BOA CI 032 01011 005609240019 84</p>

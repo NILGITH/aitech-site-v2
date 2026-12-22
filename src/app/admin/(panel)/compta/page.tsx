@@ -1,10 +1,11 @@
 import Link from 'next/link'
-import { requirePerm } from '@/lib/access'
+import { getAccess, requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
 import PwField from '@/components/admin/PwField'
 import ProofField from '@/components/ProofField'
 import AiFillBox from '@/components/admin/AiFillBox'
+import Logistique from '@/components/admin/Logistique'
 import { COMPTA_BUCKET, parseProofs, type ProofFile } from '@/lib/compta-files'
 import { addPayment, cancelInvoice, deleteAccount, deleteExpense, deleteInvoice, deletePayment, invoiceFromQuote, payExpense, saveAccount, saveExpense, saveInvoice, updateAccount, updateExpense, updateInvoice } from '@/app/gestion-actions'
 
@@ -20,9 +21,9 @@ const KINDS: Record<string, string> = { caisse: 'Caisse', banque: 'Banque', mobi
 const CATS = ['salaire', 'loyer', 'transport', 'fournitures', 'internet et téléphone', 'marketing', 'impôts et taxes', 'matériel', 'autre']
 const today = () => new Date().toISOString().slice(0, 10)
 
-export default async function Compta({ searchParams }: { searchParams: Promise<{ tab?: string; statut?: string; q?: string; ok?: string; err?: string }> }) {
+export default async function Compta({ searchParams }: { searchParams: Promise<{ invoice?: string; expense?: string; tab?: string; statut?: string; q?: string; ok?: string; err?: string }> }) {
   await requirePerm('compta.compta.voir')
-  const { tab = 'factures', statut, q, ok, err } = await searchParams
+  const { tab = 'factures', statut, q, ok, err, invoice, expense } = await searchParams
   const db = (await sessionClient())!
   const [{ data: invs }, { data: pays }, { data: accs }, { data: exps }, { data: quotes }, { data: invoiced }] = await Promise.all([
     db.from('acc_invoice_balances').select('id, number, client_name, client_email, client_phone, subject, issued_on, due_on, amount, status, paid, remaining, days_late, litigation').order('created_at', { ascending: false }).limit(500),
@@ -68,19 +69,26 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
         <div className="g-kpi"><span>Solde des comptes</span><b>{money(solde)}</b></div>
       </div>
       <nav className="tk-tabs" aria-label="Rubriques">
-        {[['factures', 'Facturation'], ['comptes', 'Comptes et trésorerie'], ['depenses', 'Dépenses']].map(([k, l]) => <Link key={k} href={tabHref(k)} aria-current={tab === k ? 'page' : undefined}>{l}</Link>)}
+        {[['factures', 'Facturation'], ['comptes', 'Comptes et trésorerie'], ['depenses', 'Dépenses'], ['logistique', 'Livraisons et achats']].map(([k, l]) => <Link key={k} href={tabHref(k)} aria-current={tab === k ? 'page' : undefined}>{l}</Link>)}
       </nav>
 
       {tab === 'factures' && <>
         <details className="a-card g-box"><summary>Nouvelle facture</summary>
           <form action={saveInvoice} className="g-form" style={{ marginTop: 12 }}>
             <input type="hidden" name="back" value={back} />
+            {toInvoice.length > 0 && <label className="wide">Partir d’un devis ou d’une proforma (facultatif)
+              <select name="quote_id" defaultValue="">
+                <option value="">Facture libre (saisie manuelle)</option>
+                {toInvoice.map((x) => <option key={x.id} value={x.id}>{x.kind === 'proforma' ? 'Proforma' : 'Devis'} {x.number} · {x.client_name}</option>)}
+              </select>
+              <span className="a-sub">Le client, l’objet et le montant TTC sont repris du document ; l’échéance par défaut est de 30 jours. Les champs que vous remplissez ci-dessous priment.</span>
+            </label>}
             <AiFillBox kind="facture" />
-            <label>Client *<input name="client_name" required /></label>
+            <label>Client *<input name="client_name" /></label>
             <label>E-mail<input name="client_email" type="email" /></label>
             <label>Téléphone<input name="client_phone" /></label>
             <label className="wide">Objet<input name="subject" /></label>
-            <label>Montant TTC (FCFA) *<input name="amount" inputMode="decimal" required /></label>
+            <label>Montant TTC (FCFA) *<input name="amount" inputMode="decimal" /></label>
             <label>Date d’émission<input name="issued_on" type="date" defaultValue={today()} /></label>
             <label>Échéance<input name="due_on" type="date" /></label>
             <button className="btn small" type="submit">Créer la facture</button>
@@ -117,6 +125,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
                   </summary>
                   {i.status === 'annulee' && <div className="g-det"><details className="g-sec danger"><summary>Supprimer la facture annulée</summary><form action={deleteInvoice} className="g-mini"><input type="hidden" name="id" value={i.id} /><input type="hidden" name="back" value={back} /><PwField /><button className="btn small" type="submit">Supprimer définitivement</button></form></details></div>}
                   {i.status === 'emise' && <div className="g-det">
+                    <p><Link href={`/admin/compta?tab=logistique&invoice=${i.id}`}>Créer un bordereau de livraison pour cette facture</Link></p>
                     {i.remaining > 0 && <form action={addPayment} className="g-form">
                       <input type="hidden" name="invoice_id" value={i.id} /><input type="hidden" name="back" value={back} />
                       <label>Montant encaissé<input name="amount" inputMode="decimal" defaultValue={i.remaining} required /></label>
@@ -157,6 +166,8 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
         {shown.length === 0 && <p className="a-empty">Aucune facture. Créez-en une ci-dessus ou facturez un devis accepté.</p>}
         </div></div>
       </>}
+
+      {tab === 'logistique' && <Logistique a={(await getAccess())!} invoiceId={/^[0-9a-f-]{36}$/.test(invoice ?? '') ? invoice : undefined} expenseId={/^[0-9a-f-]{36}$/.test(expense ?? '') ? expense : undefined} />}
 
       {tab === 'comptes' && <>
         <details className="a-card g-box"><summary>Nouveau compte</summary>
@@ -207,7 +218,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
           <tbody>{expenses.map((e) => <tr key={e.id}>
             <td className="nowrap">{day(e.spent_on)}</td><td>{e.category}</td><td>{e.beneficiary || '—'}</td><td>{e.description || '—'}</td><td>{e.account_id ? accName.get(e.account_id) ?? '—' : e.status === 'paye' ? <span className="g-late">À rattacher à un compte</span> : '—'}</td><td>{proofLinks(e.files)}</td><td className="num">{money(Number(e.amount))}</td>
             <td>{e.status === 'paye' ? <span className="badge-q accepte">Payée</span> : <details className="g-sec"><summary>Payer</summary><form action={payExpense} className="g-form"><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={back} /><label>Compte qui paie{accountSelect()}</label><ProofField folder="depenses" label="Justificatif du paiement" /><button className="btn small" type="submit">Payer et retirer du compte</button></form></details>}</td>
-            <td><details className="g-sec"><summary>Modifier / supprimer</summary>
+            <td>{e.category === 'matériel' && <p><Link href={`/admin/compta?tab=logistique&expense=${e.id}`}>Bon de commande</Link></p>}<details className="g-sec"><summary>Modifier / supprimer</summary>
               <form className="g-form"><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={back} />
                 <label>Date<input name="spent_on" type="date" defaultValue={e.spent_on} /></label>
                 <label>Catégorie<select name="category" defaultValue={e.category}>{[...new Set([...CATS, e.category])].map((c) => <option key={c} value={c}>{c}</option>)}</select></label>

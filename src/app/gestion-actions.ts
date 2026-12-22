@@ -1,4 +1,5 @@
 'use server'
+import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@supabase/supabase-js'
@@ -42,6 +43,33 @@ async function pwd(a: Access, f: FormData, fallback: string) {
 }
 
 /* ───────── Comptabilité ───────── */
+type DB = NonNullable<Awaited<ReturnType<typeof sessionClient>>>
+const fcfa = (n: number) => `${new Intl.NumberFormat('fr-FR').format(Math.round(n)).replace(/[\u202f\u00a0]/g, ' ')} FCFA`
+
+/** Prévient par WhatsApp la comptabilité et le DG (sauf la personne qui agit). Silencieux si la liste est indisponible : l'action ne doit jamais échouer à cause d'une notification. */
+async function ping(a: Access, db: DB, text: string, event: string) {
+  try {
+    const { data } = await db.rpc('compta_notify_contacts')
+    const targets = (Array.isArray(data) ? data as { user_id: string; name: string | null; phone: string | null }[] : []).filter((c) => c.phone && c.user_id !== a.user_id)
+    if (!targets.length) return
+    const who = a.full_name || a.email
+    after(async () => {
+      const c = await loadConfig()
+      if (!c) return
+      for (const t of targets) await sendWhatsApp(c, t.phone!, t.name || 'équipe', `Comptabilité · ${who} : ${text}`, event)
+    })
+  } catch { /* notification facultative */ }
+}
+/** Libellé court d'une facture pour les messages. */
+async function invLabel(db: DB, id: string) {
+  const { data } = await db.from('acc_invoices').select('number, client_name, amount').eq('id', id).maybeSingle()
+  return data ? `facture ${data.number} (${data.client_name}, ${fcfa(Number(data.amount))})` : 'une facture'
+}
+async function expLabel(db: DB, id: string) {
+  const { data } = await db.from('acc_expenses').select('category, beneficiary, amount').eq('id', id).maybeSingle()
+  return data ? `dépense ${data.category}${data.beneficiary ? ` — ${data.beneficiary}` : ''} (${fcfa(Number(data.amount))})` : 'une dépense'
+}
+
 async function createInvoice(db: NonNullable<Awaited<ReturnType<typeof sessionClient>>>, row: Record<string, unknown>) {
   for (let i = 0; i < 3; i++) {
     const { data: number } = await db.rpc('acc_next_invoice_number')
@@ -54,10 +82,24 @@ async function createInvoice(db: NonNullable<Awaited<ReturnType<typeof sessionCl
 
 export async function saveInvoice(f: FormData) {
   const { a, db } = await need('compta.compta.ecrire')
-  const client = str(f, 'client_name'), amount = num(f, 'amount')
-  if (!client || amount <= 0) done(f, '/admin/compta', 'Indiquez le client et un montant supérieur à 0.')
-  const id = await createInvoice(db, { client_name: client, client_email: str(f, 'client_email') || null, client_phone: str(f, 'client_phone') || null, subject: str(f, 'subject') || null, issued_on: date(f, 'issued_on') ?? new Date().toISOString().slice(0, 10), due_on: date(f, 'due_on'), amount, created_by: a.user_id })
-  done(f, '/admin/compta', id ? 'Facture créée.' : 'La facture n’a pas pu être créée.')
+  // Avec un devis ou une proforma choisi, les champs laissés vides sont repris du document (client, objet, montant TTC).
+  const qid = /^[0-9a-f-]{36}$/.test(str(f, 'quote_id')) ? str(f, 'quote_id') : ''
+  type QRow = { client_name: string; email: string | null; phone: string | null; subject: string | null; tva_rate: number; number: string; items: QItem[] }
+  let q = null as QRow | null
+  if (qid) {
+    const { data: ex } = await db.from('acc_invoices').select('number').eq('quote_id', qid).neq('status', 'annulee').limit(1).maybeSingle()
+    if (ex) done(f, '/admin/compta', `Ce document a déjà été facturé (${ex.number}).`, true)
+    const { data } = await db.from('quotes').select('*, items:quote_items(qty, unit_price, offered, discount_type, discount_value)').eq('id', qid).maybeSingle()
+    if (!data) done(f, '/admin/compta', 'Devis ou proforma introuvable.', true)
+    q = data as unknown as QRow
+  }
+  const ttc = q ? totals((q.items as QItem[]).map((i) => ({ ...i, designation: '', spec: null, period: null })), Number(q.tva_rate) || 0).ttc : 0
+  const client = str(f, 'client_name') || q?.client_name || '', amount = num(f, 'amount') || ttc
+  if (!client || amount <= 0) done(f, '/admin/compta', 'Indiquez le client et un montant supérieur à 0, ou choisissez un devis ou une proforma.', true)
+  const due = date(f, 'due_on') ?? (q ? new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) : null)
+  const id = await createInvoice(db, { quote_id: qid || null, client_name: client, client_email: str(f, 'client_email') || q?.email || null, client_phone: str(f, 'client_phone') || q?.phone || null, subject: str(f, 'subject') || q?.subject || null, issued_on: date(f, 'issued_on') ?? new Date().toISOString().slice(0, 10), due_on: due, amount, created_by: a.user_id })
+  if (id) await ping(a, db, `a créé la ${await invLabel(db, id)}${q ? ` à partir du document ${q.number}` : ''}.`, 'compta_facture')
+  done(f, '/admin/compta', id ? (q ? `Facture créée à partir de ${q.number}.` : 'Facture créée.') : 'La facture n’a pas pu être créée.', !id)
 }
 
 /** Proforma (ou devis) accepté → facture du même montant TTC. */
@@ -73,6 +115,7 @@ export async function invoiceFromQuote(f: FormData) {
   const id = await createInvoice(db, { quote_id: qid, client_name: q!.client_name, client_email: q!.email, client_phone: q!.phone, subject: q!.subject, due_on: due.toISOString().slice(0, 10), amount: ttc, created_by: a.user_id })
   if (!id) done(f, '/admin/compta', 'La facture n’a pas pu être créée.', true)
   const { data: made } = await db.from('acc_invoices').select('number').eq('id', id!).maybeSingle()
+  await ping(a, db, `a créé la ${await invLabel(db, id!)} à partir de ${q!.number}.`, 'compta_facture')
   redirect(`/admin/compta?q=${encodeURIComponent(made?.number ?? '')}&ok=${encodeURIComponent('Facture créée depuis le document (échéance à 30 jours, modifiable).')}`)
 }
 
@@ -80,6 +123,7 @@ export async function updateInvoiceDue(f: FormData) {
   const { a, db } = await need('compta.compta.ecrire', 'recouvrement.impayes.relancer')
   await pwd(a, f, '/admin/compta')
   await db.from('acc_invoices').update({ due_on: date(f, 'due_on') }).eq('id', str(f, 'id'))
+  await ping(a, db, `a changé l'échéance de la ${await invLabel(db, str(f, 'id'))}.`, 'compta_facture')
   done(f, '/admin/compta', 'Échéance mise à jour.')
 }
 
@@ -89,13 +133,16 @@ export async function cancelInvoice(f: FormData) {
   const id = str(f, 'id')
   const { count } = await db.from('acc_payments').select('id', { count: 'exact', head: true }).eq('invoice_id', id)
   if (count) done(f, '/admin/compta', 'Cette facture a des encaissements : supprimez-les d’abord.')
+  const lbl = await invLabel(db, id)
   await db.from('acc_invoices').update({ status: 'annulee' }).eq('id', id)
+  await ping(a, db, `a ANNULÉ la ${lbl}.`, 'compta_facture')
   done(f, '/admin/compta', 'Facture annulée.')
 }
 
 export async function toggleLitigation(f: FormData) {
-  const { db } = await need('compta.compta.ecrire', 'recouvrement.impayes.relancer')
+  const { a, db } = await need('compta.compta.ecrire', 'recouvrement.impayes.relancer')
   await db.from('acc_invoices').update({ litigation: str(f, 'value') === '1' }).eq('id', str(f, 'id'))
+  await ping(a, db, `a ${str(f, 'value') === '1' ? 'mis en litige' : 'sorti du litige'} la ${await invLabel(db, str(f, 'id'))}.`, 'compta_facture')
   done(f, '/admin/recouvrement')
 }
 
@@ -112,13 +159,17 @@ export async function addPayment(f: FormData) {
   const { error } = await db.from('acc_payments').insert({ invoice_id: id, amount, paid_on: date(f, 'paid_on') ?? new Date().toISOString().slice(0, 10), mode, account_id: accountId, reference: str(f, 'reference') || null, notes: str(f, 'notes') || null, files: parseProofs(str(f, 'files')), created_by: a.user_id })
   if (error) done(f, '/admin/compta', 'Encaissement non enregistré : vérifiez le compte choisi.', true)
   const left = Number(inv!.remaining) - amount
+  await ping(a, db, `a enregistré un encaissement de ${fcfa(amount)} sur la ${await invLabel(db, id)}${left > 0 ? ` (reste ${fcfa(left)})` : ' : facture soldée'}.`, 'compta_encaissement')
   done(f, '/admin/compta', left > 0 ? `Encaissement enregistré. Reste à payer sur la facture : ${new Intl.NumberFormat('fr-FR').format(left)} FCFA (vous pouvez encaisser à nouveau).` : 'Encaissement enregistré : la facture est soldée.')
 }
 
 export async function deletePayment(f: FormData) {
   const { a, db } = await need('compta.compta.supprimer')
   await pwd(a, f, '/admin/compta')
+  const { data: pay } = await db.from('acc_payments').select('amount, invoice_id').eq('id', str(f, 'id')).maybeSingle()
+  const lbl = pay ? await invLabel(db, pay.invoice_id) : 'une facture'
   await db.from('acc_payments').delete().eq('id', str(f, 'id'))
+  if (pay) await ping(a, db, `a SUPPRIMÉ un encaissement de ${fcfa(Number(pay.amount))} sur la ${lbl}.`, 'compta_encaissement')
   done(f, '/admin/compta', 'Encaissement supprimé.')
 }
 
@@ -140,22 +191,26 @@ export async function saveExpense(f: FormData) {
   if (status === 'paye' && !str(f, 'account_id')) done(f, '/admin/compta?tab=depenses', 'Choisissez le compte qui paie cette dépense, ou mettez-la « À payer ».', true)
   const { error } = await db.from('acc_expenses').insert({ spent_on: date(f, 'spent_on') ?? new Date().toISOString().slice(0, 10), category: str(f, 'category') || 'autre', beneficiary: str(f, 'beneficiary') || null, description: str(f, 'description') || null, amount, account_id: str(f, 'account_id') || null, status, files: parseProofs(str(f, 'files')), created_by: a.user_id })
   if (error) done(f, '/admin/compta?tab=depenses', 'Dépense non enregistrée.', true)
+  await ping(a, db, `a enregistré une dépense ${str(f, 'category') || 'autre'}${str(f, 'beneficiary') ? ` — ${str(f, 'beneficiary')}` : ''} de ${fcfa(amount)} (${status === 'paye' ? 'payée' : 'à payer'}).`, 'compta_depense')
   done(f, '/admin/compta?tab=depenses', status === 'paye' ? 'Dépense enregistrée et retirée du compte.' : 'Dépense enregistrée : elle sera retirée du compte quand vous la paierez.')
 }
 
 export async function payExpense(f: FormData) {
-  const { db } = await need('compta.compta.ecrire')
+  const { a, db } = await need('compta.compta.ecrire')
   if (!str(f, 'account_id')) done(f, '/admin/compta?tab=depenses', 'Choisissez le compte qui paie cette dépense.', true)
   const proofs = parseProofs(str(f, 'files'))
   const { data: cur } = await db.from('acc_expenses').select('files').eq('id', str(f, 'id')).maybeSingle()
   const { error } = await db.from('acc_expenses').update({ status: 'paye', account_id: str(f, 'account_id'), ...(proofs.length ? { files: [...parseProofs(cur?.files), ...proofs].slice(0, 8) } : {}) }).eq('id', str(f, 'id'))
+  if (!error) await ping(a, db, `a payé la ${await expLabel(db, str(f, 'id'))}.`, 'compta_depense')
   done(f, '/admin/compta?tab=depenses', error ? 'Paiement non enregistré.' : 'Dépense payée et retirée du compte.', !!error)
 }
 
 export async function deleteExpense(f: FormData) {
   const { a, db } = await need('compta.compta.supprimer')
   await pwd(a, f, '/admin/compta?tab=depenses')
+  const lbl = await expLabel(db, str(f, 'id'))
   await db.from('acc_expenses').delete().eq('id', str(f, 'id'))
+  await ping(a, db, `a SUPPRIMÉ la ${lbl}.`, 'compta_depense')
   done(f, '/admin/compta?tab=depenses', 'Dépense supprimée.')
 }
 
@@ -253,13 +308,16 @@ export async function updateInvoice(f: FormData) {
   const { data: b } = await db.from('acc_invoice_balances').select('paid').eq('id', id).maybeSingle()
   if (b && amount < Number(b.paid)) done(f, '/admin/compta', 'Le montant ne peut pas être inférieur aux encaissements déjà enregistrés.', true)
   await db.from('acc_invoices').update({ client_name: client, client_email: str(f, 'client_email') || null, client_phone: str(f, 'client_phone') || null, subject: str(f, 'subject') || null, amount, issued_on: date(f, 'issued_on') ?? undefined, due_on: date(f, 'due_on') }).eq('id', id)
+  await ping(a, db, `a modifié la ${await invLabel(db, id)}.`, 'compta_facture')
   done(f, '/admin/compta', 'Facture modifiée.')
 }
 
 export async function deleteInvoice(f: FormData) {
   const { a, db } = await need('compta.compta.supprimer')
   await pwd(a, f, '/admin/compta')
+  const lbl = await invLabel(db, str(f, 'id'))
   await db.from('acc_invoices').delete().eq('id', str(f, 'id'))
+  await ping(a, db, `a SUPPRIMÉ la ${lbl} (avec ses encaissements).`, 'compta_facture')
   done(f, '/admin/compta', 'Facture supprimée avec ses encaissements et relances.')
 }
 
@@ -271,6 +329,7 @@ export async function updateExpense(f: FormData) {
   const { data: cur } = await db.from('acc_expenses').select('status').eq('id', str(f, 'id')).maybeSingle()
   if (cur?.status === 'paye' && !str(f, 'account_id')) done(f, '/admin/compta?tab=depenses', 'Une dépense payée doit être rattachée à un compte.', true)
   await db.from('acc_expenses').update({ spent_on: date(f, 'spent_on') ?? undefined, category: str(f, 'category') || 'autre', beneficiary: str(f, 'beneficiary') || null, description: str(f, 'description') || null, amount, account_id: str(f, 'account_id') || null, files: parseProofs(str(f, 'files')) }).eq('id', str(f, 'id'))
+  await ping(a, db, `a modifié la ${await expLabel(db, str(f, 'id'))}.`, 'compta_depense')
   done(f, '/admin/compta?tab=depenses', 'Dépense modifiée.')
 }
 
