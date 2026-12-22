@@ -1,7 +1,8 @@
 import Link from 'next/link'
-import { requirePerm } from '@/lib/access'
+import { can, getAccess, requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
-import { createBlankQuote } from '@/app/devis-actions'
+import { convertToProforma, createBlankQuote } from '@/app/devis-actions'
+import { invoiceFromQuote } from '@/app/gestion-actions'
 import { day } from '@/lib/adminList'
 import EyeLink from '@/components/admin/EyeLink'
 import { KIND_LABEL, MODEL_HINT, MODEL_LABEL, STATUS_LABEL, money, totals, type QItem, type QuoteKind, type QuoteModel, type QuoteStatus } from '@/lib/quotes'
@@ -17,6 +18,14 @@ export default async function Documents({ searchParams }: { searchParams: Promis
   const db = (await sessionClient())!
   const { data } = await db.from('quotes').select('id, kind, model, number, status, archived, client_name, subject, tva_rate, issued_on, sent_at, viewed_at, items:quote_items(qty, unit_price, offered, discount_type, discount_value)').order('created_at', { ascending: false }).limit(300)
   const all = (data ?? []) as unknown as Row[]
+  const a = await getAccess()
+  const canConvert = can(a, 'devis.documents.creer'), canInvoice = can(a, 'compta.compta.ecrire')
+  const [{ data: invoiced }, { data: children }] = await Promise.all([
+    db.from('acc_invoices').select('quote_id, number').not('quote_id', 'is', null).neq('status', 'annulee'),
+    db.from('quotes').select('parent_id, id, number').eq('kind', 'proforma').not('parent_id', 'is', null),
+  ])
+  const invoice = new Map((invoiced ?? []).map((i) => [i.quote_id as string, i.number as string]))
+  const proformaOf = new Map((children ?? []).map((c) => [c.parent_id as string, c.number as string]))
   const rows = type === 'devis' || type === 'proforma' ? all.filter((r) => r.kind === type) : all
   const tab = (v: string | undefined, label: string, n: number) => <Link key={label} href={v ? `/admin/documents?type=${v}` : '/admin/documents'} aria-current={type === v || (!type && !v) ? 'page' : undefined}>{label} ({n})</Link>
   return (
@@ -35,7 +44,7 @@ export default async function Documents({ searchParams }: { searchParams: Promis
       </nav>
       <div className="a-card"><div className="scroll">
         <table className="a-table">
-          <thead><tr><th>Numéro</th><th>Client</th><th>Objet</th><th>Montant</th><th>Statut</th><th>Date</th></tr></thead>
+          <thead><tr><th>Numéro</th><th>Client</th><th>Objet</th><th>Montant</th><th>Statut</th><th>Date</th><th>Actions</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
@@ -45,6 +54,23 @@ export default async function Documents({ searchParams }: { searchParams: Promis
                 <td className="nowrap">{money(totals(r.items.map((i) => ({ ...i, designation: '', spec: null, period: null })), r.tva_rate).ttc)} FCFA</td>
                 <td><span className={`badge-q ${r.archived ? 'archive' : r.status}`}>{r.archived ? 'Archivé' : STATUS_LABEL[r.status]}</span>{r.archived && <EyeLink href={`/admin/apercu/${r.id}`} />}{r.viewed_at && r.status === 'envoye' && <span className="a-sub">Consulté</span>}</td>
                 <td className="nowrap">{day(r.issued_on)}</td>
+                <td className="nowrap" style={{ verticalAlign: 'middle' }}>
+                  <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                    <Link className="btn small ghost" href={`/admin/apercu/${r.id}`} target="_blank" title="Aperçu, impression et PDF">Aperçu</Link>
+                    <details className="g-sec" style={{ display: 'inline-block' }}>
+                      <summary className="btn small" style={{ cursor: 'pointer' }}>Transformer</summary>
+                      <div style={{ display: 'grid', gap: 6, marginTop: 6, minWidth: 190 }}>
+                        {r.kind === 'devis' && (canConvert
+                          ? <form action={convertToProforma}><input type="hidden" name="id" value={r.id} /><button className="btn small ghost" type="submit">{proformaOf.has(r.id) ? `Ouvrir la proforma ${proformaOf.get(r.id)}` : 'En proforma'}</button></form>
+                          : <span className="a-sub">Proforma : droit manquant</span>)}
+                        {canInvoice && (r.status === 'envoye' || r.status === 'accepte')
+                          ? (invoice.has(r.id) ? <span className="a-sub">Facturé : {invoice.get(r.id)}</span>
+                            : <form action={invoiceFromQuote}><input type="hidden" name="quote_id" value={r.id} /><input type="hidden" name="back" value="/admin/compta" /><button className="btn small ghost" type="submit">En facture</button></form>)
+                          : <span className="a-sub">{r.status === 'brouillon' ? 'Facturable une fois envoyé' : ''}</span>}
+                      </div>
+                    </details>
+                  </span>
+                </td>
               </tr>
             ))}
           </tbody>
