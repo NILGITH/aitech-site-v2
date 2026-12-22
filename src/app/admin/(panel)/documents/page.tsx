@@ -1,8 +1,9 @@
 import Link from 'next/link'
 import { can, getAccess, requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
-import { convertToProforma, createBlankQuote } from '@/app/devis-actions'
-import { invoiceFromQuote } from '@/app/gestion-actions'
+import { createBlankQuote, deleteDocument, transformDocument } from '@/app/devis-actions'
+import PreviewModal from '@/components/admin/PreviewModal'
+import PwField from '@/components/admin/PwField'
 import { day } from '@/lib/adminList'
 import EyeLink from '@/components/admin/EyeLink'
 import { KIND_LABEL, MODEL_HINT, MODEL_LABEL, STATUS_LABEL, money, totals, type QItem, type QuoteKind, type QuoteModel, type QuoteStatus } from '@/lib/quotes'
@@ -12,14 +13,14 @@ export const metadata = { title: 'Devis et proformas' }
 
 type Row = { model: QuoteModel; archived: boolean; id: string; kind: QuoteKind; number: string; status: QuoteStatus; client_name: string; subject: string | null; tva_rate: number; issued_on: string; sent_at: string | null; viewed_at: string | null; items: QItem[] }
 
-export default async function Documents({ searchParams }: { searchParams: Promise<{ type?: string; erreur?: string }> }) {
+export default async function Documents({ searchParams }: { searchParams: Promise<{ type?: string; erreur?: string; ok?: string; err?: string }> }) {
   await requirePerm('devis.documents.voir')
-  const { type, erreur } = await searchParams
+  const { type, erreur, ok, err } = await searchParams
   const db = (await sessionClient())!
   const { data } = await db.from('quotes').select('id, kind, model, number, status, archived, client_name, subject, tva_rate, issued_on, sent_at, viewed_at, items:quote_items(qty, unit_price, offered, discount_type, discount_value)').order('created_at', { ascending: false }).limit(300)
   const all = (data ?? []) as unknown as Row[]
   const a = await getAccess()
-  const canConvert = can(a, 'devis.documents.creer'), canInvoice = can(a, 'compta.compta.ecrire')
+  const canConvert = can(a, 'devis.documents.creer'), canInvoice = can(a, 'compta.compta.ecrire'), canDelete = can(a, 'devis.documents.supprimer'), canBL = can(a, 'compta.compta.ecrire')
   const [{ data: invoiced }, { data: children }] = await Promise.all([
     db.from('acc_invoices').select('quote_id, number').not('quote_id', 'is', null).neq('status', 'annulee'),
     db.from('quotes').select('parent_id, id, number').eq('kind', 'proforma').not('parent_id', 'is', null),
@@ -38,6 +39,8 @@ export default async function Documents({ searchParams }: { searchParams: Promis
           ))}
         </div>
       </div>
+      {ok && <p className="g-ok" role="status">{ok}</p>}
+      {err && <p className="g-err" role="alert">{err}</p>}
       {erreur && <p className="notice err" role="alert">Le document n’a pas pu être créé. Réessayez.</p>}
       <nav className="tk-tabs" aria-label="Filtrer par type">
         {tab(undefined, 'Tous', all.length)}{tab('devis', 'Devis', all.filter((r) => r.kind === 'devis').length)}{tab('proforma', 'Proformas', all.filter((r) => r.kind === 'proforma').length)}
@@ -56,19 +59,33 @@ export default async function Documents({ searchParams }: { searchParams: Promis
                 <td className="nowrap">{day(r.issued_on)}</td>
                 <td className="nowrap" style={{ verticalAlign: 'middle' }}>
                   <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-                    <Link className="btn small ghost" href={`/admin/apercu/${r.id}`} target="_blank" title="Aperçu, impression et PDF">Aperçu</Link>
-                    <details className="g-sec" style={{ display: 'inline-block' }}>
+                    <PreviewModal src={`/admin/apercu/${r.id}?embed=1`} title={`${r.number} · ${r.client_name}`} downloadHref={`/api/documents/${r.id}/pdf`} />
+                    {canBL && <Link className="btn small ghost" href={`/admin/compta?tab=logistique&quote=${r.id}`} title="Créer un bordereau de livraison">Bordereau</Link>}
+                    {canConvert && <details className="g-sec" style={{ display: 'inline-block' }}>
                       <summary className="btn small" style={{ cursor: 'pointer' }}>Transformer</summary>
-                      <div style={{ display: 'grid', gap: 6, marginTop: 6, minWidth: 190 }}>
-                        {r.kind === 'devis' && (canConvert
-                          ? <form action={convertToProforma}><input type="hidden" name="id" value={r.id} /><button className="btn small ghost" type="submit">{proformaOf.has(r.id) ? `Ouvrir la proforma ${proformaOf.get(r.id)}` : 'En proforma'}</button></form>
-                          : <span className="a-sub">Proforma : droit manquant</span>)}
-                        {canInvoice && (r.status === 'envoye' || r.status === 'accepte')
-                          ? (invoice.has(r.id) ? <span className="a-sub">Facturé : {invoice.get(r.id)}</span>
-                            : <form action={invoiceFromQuote}><input type="hidden" name="quote_id" value={r.id} /><input type="hidden" name="back" value="/admin/compta" /><button className="btn small ghost" type="submit">En facture</button></form>)
-                          : <span className="a-sub">{r.status === 'brouillon' ? 'Facturable une fois envoyé' : ''}</span>}
-                      </div>
-                    </details>
+                      <form action={transformDocument} style={{ display: 'grid', gap: 6, marginTop: 6, minWidth: 200 }}>
+                        <input type="hidden" name="id" value={r.id} />
+                        <label className="a-sub">Transformer en
+                          <select name="target" defaultValue="">
+                            <option value="" disabled>Choisir…</option>
+                            <option value="devis">Devis</option>
+                            <option value="proforma">Proforma</option>
+                            {canInvoice && <option value="facture">Facture</option>}
+                          </select>
+                        </label>
+                        {invoice.has(r.id) && <span className="a-sub">Déjà facturé : {invoice.get(r.id)}</span>}
+                        {proformaOf.has(r.id) && <span className="a-sub">Proforma existante : {proformaOf.get(r.id)}</span>}
+                        <button className="btn small" type="submit">Transformer</button>
+                      </form>
+                    </details>}
+                    {canDelete && <details className="g-sec danger" style={{ display: 'inline-block' }}>
+                      <summary className="btn small ghost" style={{ cursor: 'pointer' }}>Supprimer</summary>
+                      <form action={deleteDocument} className="g-mini" style={{ marginTop: 6, minWidth: 220 }}>
+                        <input type="hidden" name="id" value={r.id} />
+                        <p className="a-sub" style={{ whiteSpace: 'normal' }}>Suppression définitive de {r.number}.</p>
+                        <PwField /><button className="btn small" type="submit">Supprimer définitivement</button>
+                      </form>
+                    </details>}
                   </span>
                 </td>
               </tr>

@@ -9,7 +9,8 @@ import type { Quote } from '@/lib/quotes'
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Aperçu du document', robots: { index: false } }
 
-export default async function Preview({ params }: { params: Promise<{ id: string }> }) {
+export default async function Preview({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ embed?: string }> }) {
+  const { embed } = await searchParams
   await requirePerm('devis.documents.voir')
   const { id } = await params
   const db = (await sessionClient())!
@@ -18,7 +19,7 @@ export default async function Preview({ params }: { params: Promise<{ id: string
   const q = { ...data, items: [...(data.items ?? [])].sort((a: { position: number }, b: { position: number }) => a.position - b.position) } as Quote
   return (
     <main style={{ background: '#E9ECF1', padding: '18px 8px', minHeight: '100vh' }}>
-      <div className="qd-bar"><strong>Aperçu · {q.number}{q.status === 'brouillon' ? ' (brouillon)' : ''}</strong><PrintButton /></div>
+      {!embed && <div className="qd-bar"><strong>Aperçu · {q.number}{q.status === 'brouillon' ? ' (brouillon)' : ''}</strong><PrintButton /></div>}
       <QuoteDoc q={q} stamp={await getStamp()} />
     </main>
   )

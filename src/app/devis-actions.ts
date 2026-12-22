@@ -3,6 +3,8 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { sessionClient } from '@/lib/supabase'
 import { can, getAccess } from '@/lib/access'
+import { checkPassword } from '@/lib/confirm-password'
+import { invoiceFromQuote } from '@/app/gestion-actions'
 import { loadConfig, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { quotePdf } from '@/lib/quotepdf'
 import { getSignature, getStamp } from '@/lib/stamp'
@@ -254,4 +256,57 @@ export async function saveAndSend(_: FormState & { link?: string }, f: FormData)
   const saved = await saveQuote({ ok: false, message: '' }, f)
   if (!saved.ok) return saved
   return sendQuote({ ok: false, message: '' }, f)
+}
+
+const LIST = '/admin/documents'
+const back = (kind: 'ok' | 'err', msg: string): never => { revalidatePath(LIST); redirect(`${LIST}?${kind}=${encodeURIComponent(msg)}`) }
+
+/** Suppression d'un devis ou d'une proforma, quel que soit son statut, sur confirmation du mot de passe. Refusée si une facture en dépend. */
+export async function deleteDocument(f: FormData) {
+  const { a, db } = await need('devis.documents.supprimer')
+  const id = str(f, 'id')
+  const bad = await checkPassword(a, String(f.get('password') ?? ''))
+  if (bad) back('err', bad)
+  const { data: q } = await db.from('quotes').select('number, kind').eq('id', id).maybeSingle()
+  if (!q) back('err', 'Document introuvable.')
+  const { data: inv } = await db.from('acc_invoices').select('number').eq('quote_id', id).neq('status', 'annulee').limit(1).maybeSingle()
+  if (inv) back('err', `Ce document est lié à la facture ${inv.number} : supprimez ou annulez d’abord la facture.`)
+  const { error } = await db.from('quotes').delete().eq('id', id)
+  if (error) back('err', 'Suppression impossible pour le moment.')
+  back('ok', `${q!.kind === 'devis' ? 'Devis' : 'Proforma'} ${q!.number} supprimé.`)
+}
+
+/** « Transformer » : l'utilisateur choisit le document visé (devis, proforma ou facture). Choisir ce que le document est déjà donne une erreur claire. */
+export async function transformDocument(f: FormData) {
+  const { a, db } = await need('devis.documents.creer')
+  const id = str(f, 'id'), target = str(f, 'target')
+  if (!['devis', 'proforma', 'facture'].includes(target)) back('err', 'Choisissez en quoi transformer le document.')
+  const { data: q } = await db.from('quotes').select('*, items:quote_items(*)').eq('id', id).maybeSingle()
+  if (!q) back('err', 'Document introuvable.')
+  if (q!.kind === target) back('err', `Ce document est déjà ${target === 'devis' ? 'un devis' : 'une proforma'} (${q!.number}) : choisissez une autre transformation.`)
+  const { data: made } = await db.from('acc_invoices').select('number').eq('quote_id', id).neq('status', 'annulee').limit(1).maybeSingle()
+
+  if (target === 'facture') {
+    if (!can(a, 'compta.compta.ecrire')) back('err', 'Vous n’avez pas le droit de créer une facture.')
+    if (made) back('err', `Ce document est déjà facturé (${made.number}).`)
+    if (q!.status !== 'envoye' && q!.status !== 'accepte') back('err', 'Envoyez d’abord le document au client (ou marquez-le accepté) avant de le facturer.')
+    const g = new FormData(); g.set('quote_id', id)
+    return invoiceFromQuote(g)
+  }
+  const items = ([...(q!.items ?? [])] as (QItem & { position: number })[]).sort((x, y) => x.position - y.position)
+    .map((i) => ({ qty: i.qty, designation: i.designation, spec: i.spec, unit_price: i.unit_price, offered: i.offered, period: null, sheet: i.sheet ?? null, discount_type: i.discount_type ?? null, discount_value: i.discount_value ?? 0 }))
+  const common = { client_type: q!.client_type, client_name: q!.client_name, contact_name: q!.contact_name, email: q!.email, phone: q!.phone, subject: q!.subject, delivery: q!.delivery, payment_terms: q!.payment_terms, tva_rate: q!.tva_rate, created_by: a.user_id }
+  if (target === 'proforma') {
+    const { data: ex } = await db.from('quotes').select('number').eq('parent_id', id).eq('kind', 'proforma').limit(1).maybeSingle()
+    if (ex) back('err', `Ce devis a déjà été transformé en proforma (${ex.number}).`)
+    if (await closedDoc(db, id)) back('err', CLOSED_MSG)
+    const pid = await insertQuote(db, 'proforma', { ...common, request_id: q!.request_id, parent_id: id, model: 'proforma', sections: [], validity_days: 15 }, items)
+    if (!pid) back('err', 'La transformation a échoué, réessayez.')
+    await db.from('quotes').update({ status: q!.status === 'brouillon' ? 'brouillon' : 'accepte', accepted_at: q!.accepted_at ?? (q!.status === 'brouillon' ? null : new Date().toISOString()), updated_at: new Date().toISOString() }).eq('id', id)
+    back('ok', `Proforma créée à partir de ${q!.number}.`)
+  }
+  // proforma → devis : copie de matériel (sans parenté, pour ne pas être confondue avec une proforma enfant)
+  const did = await insertQuote(db, 'devis', { ...common, request_id: null, parent_id: null, model: 'materiel', sections: [], validity_days: q!.validity_days ?? 15 }, items)
+  if (!did) back('err', 'La transformation a échoué, réessayez.')
+  back('ok', `Devis créé à partir de la proforma ${q!.number}.`)
 }

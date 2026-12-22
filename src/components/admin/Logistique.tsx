@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import PreviewModal from '@/components/admin/PreviewModal'
 import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
 import { can, type Access } from '@/lib/access'
@@ -9,7 +9,7 @@ type DN = { id: string; number: string; client_name: string; delivered_on: strin
 type PO = { id: string; number: string; supplier_name: string; ordered_on: string; expected_on: string | null; items: OrderItem[]; status: string }
 
 /** Onglet « Livraisons et achats » : bordereaux de livraison (ventes) et bons de commande (acquisitions de matériel). */
-export default async function Logistique({ a, invoiceId, expenseId }: { a: Access; invoiceId?: string; expenseId?: string }) {
+export default async function Logistique({ a, invoiceId, expenseId, quoteId, blExpenseId }: { a: Access; invoiceId?: string; expenseId?: string; quoteId?: string; blExpenseId?: string }) {
   const db = (await sessionClient())!
   const write = can(a, 'compta.compta.ecrire'), del = can(a, 'compta.compta.supprimer')
   const [dnRes, poRes] = await Promise.all([
@@ -32,6 +32,18 @@ export default async function Logistique({ a, invoiceId, expenseId }: { a: Acces
       dn = { client_name: inv.client_name, client_phone: inv.client_phone ?? '', items: text, invoice_id: inv.id, quote_id: inv.quote_id ?? undefined }
     }
   }
+  if (!invoiceId && quoteId) {
+    const { data: q } = await db.from('quotes').select('id, client_name, phone, subject').eq('id', quoteId).maybeSingle()
+    if (q) {
+      const { data: its } = await db.from('quote_items').select('qty, designation, position').eq('quote_id', q.id).order('position')
+      const text = its?.length ? itemsToText(its.map((i) => ({ qty: Number(i.qty), designation: String(i.designation) }))) : q.subject ? `1 | ${q.subject}` : ''
+      dn = { client_name: q.client_name, client_phone: q.phone ?? '', items: text, quote_id: q.id }
+    }
+  }
+  if (!invoiceId && !quoteId && blExpenseId) {
+    const { data: e } = await db.from('acc_expenses').select('beneficiary, description').eq('id', blExpenseId).maybeSingle()
+    if (e) dn = { client_name: e.beneficiary ?? '', items: `1 | ${e.description || 'Matériel'}` }
+  }
   let po: { supplier?: string; items?: string; expense_id?: string } = {}
   if (expenseId) {
     const { data: e } = await db.from('acc_expenses').select('id, beneficiary, description, amount').eq('id', expenseId).maybeSingle()
@@ -41,7 +53,7 @@ export default async function Logistique({ a, invoiceId, expenseId }: { a: Acces
   return (
     <>
       <h2 className="h3">Bordereaux de livraison</h2>
-      {write && <details className="a-card g-box" open={!!invoiceId}><summary>Nouveau bordereau de livraison</summary>
+      {write && <details className="a-card g-box" open={!!(invoiceId || quoteId || blExpenseId)}><summary>Nouveau bordereau de livraison</summary>
         <form action={saveDeliveryNote} className="g-form">
           {dn.invoice_id && <input type="hidden" name="invoice_id" value={dn.invoice_id} />}
           {dn.quote_id && <input type="hidden" name="quote_id" value={dn.quote_id} />}
@@ -64,7 +76,7 @@ export default async function Logistique({ a, invoiceId, expenseId }: { a: Acces
           <td><b>{n.number}</b></td><td>{n.client_name}</td><td>{day(n.delivered_on)}</td><td>{n.items.length}</td>
           <td><span className={`badge-q ${n.status === 'livre' ? 'accepte' : ''}`}>{DN_STATUS[n.status] ?? n.status}</span></td>
           <td>
-            <Link href={`/admin/bordereau/${n.id}`} target="_blank">Aperçu / imprimer</Link>
+            <PreviewModal src={`/admin/bordereau/${n.id}?embed=1`} title={`Bordereau ${n.number}`} />
             {write && <details className="g-sec"><summary>Statut</summary><form action={updateDeliveryStatus} className="g-mini"><input type="hidden" name="id" value={n.id} />
               <select name="status" defaultValue={n.status}><option value="brouillon">Brouillon</option><option value="livre">Livré</option></select>
               <input name="receiver_name" placeholder="Réceptionné par" defaultValue={n.receiver_name ?? ''} /><button className="btn btn-ghost">Enregistrer</button></form></details>}
@@ -96,7 +108,7 @@ export default async function Logistique({ a, invoiceId, expenseId }: { a: Acces
           <td className="num">{money(orderTotal(o.items))}</td>
           <td><span className={`badge-q ${o.status === 'recu' ? 'accepte' : ''}`}>{PO_STATUS[o.status] ?? o.status}</span></td>
           <td>
-            <Link href={`/admin/bon-commande/${o.id}`} target="_blank">Aperçu / imprimer</Link>
+            <PreviewModal src={`/admin/bon-commande/${o.id}?embed=1`} title={`Bon de commande ${o.number}`} />
             {write && <details className="g-sec"><summary>Statut</summary><form action={updatePurchaseStatus} className="g-mini"><input type="hidden" name="id" value={o.id} />
               <select name="status" defaultValue={o.status}>{Object.entries(PO_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><button className="btn btn-ghost">Enregistrer</button></form></details>}
             {del && <details className="g-sec danger"><summary>Supprimer</summary><form action={deletePurchaseOrder} className="g-mini"><input type="hidden" name="id" value={o.id} /><button className="btn btn-danger">Confirmer la suppression</button></form></details>}

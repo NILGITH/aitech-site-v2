@@ -21,9 +21,10 @@ const KINDS: Record<string, string> = { caisse: 'Caisse', banque: 'Banque', mobi
 const CATS = ['salaire', 'loyer', 'transport', 'fournitures', 'internet et téléphone', 'marketing', 'impôts et taxes', 'matériel', 'autre']
 const today = () => new Date().toISOString().slice(0, 10)
 
-export default async function Compta({ searchParams }: { searchParams: Promise<{ invoice?: string; expense?: string; tab?: string; statut?: string; q?: string; ok?: string; err?: string }> }) {
+export default async function Compta({ searchParams }: { searchParams: Promise<{ quote?: string; bl_expense?: string; invoice?: string; expense?: string; tab?: string; statut?: string; q?: string; ok?: string; err?: string }> }) {
   await requirePerm('compta.compta.voir')
-  const { tab = 'factures', statut, q, ok, err, invoice, expense } = await searchParams
+  const { tab = 'factures', statut, q, ok, err, invoice, expense, quote, bl_expense } = await searchParams
+  const uid = (v?: string) => (/^[0-9a-f-]{36}$/.test(v ?? '') ? v : undefined)
   const db = (await sessionClient())!
   const [{ data: invs }, { data: pays }, { data: accs }, { data: exps }, { data: quotes }, { data: invoiced }] = await Promise.all([
     db.from('acc_invoice_balances').select('id, number, client_name, client_email, client_phone, subject, issued_on, due_on, amount, status, paid, remaining, days_late, litigation').order('created_at', { ascending: false }).limit(500),
@@ -167,7 +168,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
         </div></div>
       </>}
 
-      {tab === 'logistique' && <Logistique a={(await getAccess())!} invoiceId={/^[0-9a-f-]{36}$/.test(invoice ?? '') ? invoice : undefined} expenseId={/^[0-9a-f-]{36}$/.test(expense ?? '') ? expense : undefined} />}
+      {tab === 'logistique' && <Logistique a={(await getAccess())!} invoiceId={uid(invoice)} expenseId={uid(expense)} quoteId={uid(quote)} blExpenseId={uid(bl_expense)} />}
 
       {tab === 'comptes' && <>
         <details className="a-card g-box"><summary>Nouveau compte</summary>
@@ -213,26 +214,46 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
             <button className="btn small" type="submit">Enregistrer</button>
           </form>
         </details>
-        <div className="a-card"><div className="scroll"><table className="a-table">
-          <thead><tr><th>Date</th><th>Catégorie</th><th>Bénéficiaire</th><th>Description</th><th>Compte</th><th>Pièces</th><th className="num">Montant</th><th>Statut</th><th></th></tr></thead>
-          <tbody>{expenses.map((e) => <tr key={e.id}>
-            <td className="nowrap">{day(e.spent_on)}</td><td>{e.category}</td><td>{e.beneficiary || '—'}</td><td>{e.description || '—'}</td><td>{e.account_id ? accName.get(e.account_id) ?? '—' : e.status === 'paye' ? <span className="g-late">À rattacher à un compte</span> : '—'}</td><td>{proofLinks(e.files)}</td><td className="num">{money(Number(e.amount))}</td>
-            <td>{e.status === 'paye' ? <span className="badge-q accepte">Payée</span> : <details className="g-sec"><summary>Payer</summary><form action={payExpense} className="g-form"><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={back} /><label>Compte qui paie{accountSelect()}</label><ProofField folder="depenses" label="Justificatif du paiement" /><button className="btn small" type="submit">Payer et retirer du compte</button></form></details>}</td>
-            <td>{e.category === 'matériel' && <p><Link href={`/admin/compta?tab=logistique&expense=${e.id}`}>Bon de commande</Link></p>}<details className="g-sec"><summary>Modifier / supprimer</summary>
-              <form className="g-form"><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={back} />
-                <label>Date<input name="spent_on" type="date" defaultValue={e.spent_on} /></label>
-                <label>Catégorie<select name="category" defaultValue={e.category}>{[...new Set([...CATS, e.category])].map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
-                <label>Bénéficiaire<input name="beneficiary" defaultValue={e.beneficiary ?? ''} /></label>
-                <label>Montant<input name="amount" inputMode="decimal" required defaultValue={Number(e.amount)} /></label>
-                <label>Compte<select name="account_id" defaultValue={e.account_id ?? ''} required={e.status === 'paye'}><option value="">{e.status === 'paye' ? 'Choisir un compte' : 'Pas encore payée'}</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-                <label className="wide">Description<input name="description" defaultValue={e.description ?? ''} /></label>
-                <ProofField folder="depenses" label="Pièces justificatives" initial={parseProofs(e.files)} />
-                <PwField />
-                <button className="btn small" formAction={updateExpense} type="submit">Enregistrer</button>
-                <button className="btn small ghost" formAction={deleteExpense} type="submit">Supprimer</button>
-              </form></details></td>
-          </tr>)}</tbody>
-        </table>{expenses.length === 0 && <p className="a-empty">Aucune dépense enregistrée.</p>}</div></div>
+        <div className="a-card ex-list">
+          <div className="ex-head"><span>Date</span><span>Catégorie et bénéficiaire</span><span style={{ textAlign: 'right' }}>Montant</span><span>Statut</span></div>
+          {expenses.map((e) => (
+            <details key={e.id} className="ex-item">
+              <summary className="ex-row">
+                <span className="nowrap">{day(e.spent_on)}</span>
+                <span><strong>{e.category}</strong><span className="a-sub">{e.beneficiary || 'Sans bénéficiaire'}</span></span>
+                <span className="num" style={{ textAlign: 'right', fontWeight: 700 }}>{money(Number(e.amount))} FCFA</span>
+                <span>{e.status === 'paye' ? <span className="badge-q accepte">Payée</span> : <span className="badge-q envoye">À payer</span>}</span>
+              </summary>
+              <div className="ex-det">
+                <dl className="ex-info">
+                  <div><dt>Description</dt><dd>{e.description || '—'}</dd></div>
+                  <div><dt>Compte</dt><dd>{e.account_id ? accName.get(e.account_id) ?? '—' : e.status === 'paye' ? <span className="g-late">À rattacher à un compte</span> : 'Pas encore payée'}</dd></div>
+                  <div><dt>Pièces justificatives</dt><dd>{parseProofs(e.files).length ? proofLinks(e.files) : '—'}</dd></div>
+                </dl>
+                <div className="ex-actions">
+                  {e.category === 'matériel' && <Link className="btn small ghost" href={`/admin/compta?tab=logistique&expense=${e.id}`}>Bon de commande</Link>}
+                  <Link className="btn small ghost" href={`/admin/compta?tab=logistique&bl_expense=${e.id}`}>Bordereau de livraison</Link>
+                </div>
+                {e.status !== 'paye' && <details className="g-sec"><summary>Payer cette dépense</summary><form action={payExpense} className="g-form"><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={back} /><label>Compte qui paie{accountSelect()}</label><ProofField folder="depenses" label="Justificatif du paiement" /><button className="btn small" type="submit">Payer et retirer du compte</button></form></details>}
+                <details className="g-sec"><summary>Modifier ou supprimer</summary>
+                  <form className="g-form"><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={back} />
+                    <label>Date<input name="spent_on" type="date" defaultValue={e.spent_on} /></label>
+                    <label>Catégorie<select name="category" defaultValue={e.category}>{[...new Set([...CATS, e.category])].map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+                    <label>Bénéficiaire<input name="beneficiary" defaultValue={e.beneficiary ?? ''} /></label>
+                    <label>Montant<input name="amount" inputMode="decimal" required defaultValue={Number(e.amount)} /></label>
+                    <label>Compte<select name="account_id" defaultValue={e.account_id ?? ''} required={e.status === 'paye'}><option value="">{e.status === 'paye' ? 'Choisir un compte' : 'Pas encore payée'}</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+                    <label className="wide">Description<input name="description" defaultValue={e.description ?? ''} /></label>
+                    <ProofField folder="depenses" label="Pièces justificatives" initial={parseProofs(e.files)} />
+                    <PwField />
+                    <button className="btn small" formAction={updateExpense} type="submit">Enregistrer</button>
+                    <button className="btn small ghost" formAction={deleteExpense} type="submit">Supprimer</button>
+                  </form>
+                </details>
+              </div>
+            </details>
+          ))}
+          {expenses.length === 0 && <p className="a-empty">Aucune dépense enregistrée.</p>}
+        </div>
       </>}
     </div>
   )
