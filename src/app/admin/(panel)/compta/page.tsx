@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { getAccess, requirePerm } from '@/lib/access'
+import { can, getAccess, requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
 import PwField from '@/components/admin/PwField'
@@ -7,8 +7,9 @@ import ProofField from '@/components/ProofField'
 import AiFillBox from '@/components/admin/AiFillBox'
 import Logistique from '@/components/admin/Logistique'
 import LiveFilter from '@/components/admin/LiveFilter'
+import SelectAll from '@/components/admin/SelectAll'
 import { COMPTA_BUCKET, parseProofs, type ProofFile } from '@/lib/compta-files'
-import { addPayment, cancelInvoice, deleteAccount, deleteExpense, deleteInvoice, deletePayment, invoiceFromQuote, payExpense, saveAccount, saveExpense, saveInvoice, updateAccount, updateExpense, updateInvoice } from '@/app/gestion-actions'
+import { addPayment, bulkExpenses, bulkInvoices, cancelInvoice, deleteAccount, deleteExpense, deleteInvoice, deletePayment, invoiceFromQuote, payExpense, saveAccount, saveExpense, saveInvoice, updateAccount, updateExpense, updateInvoice } from '@/app/gestion-actions'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Comptabilité' }
@@ -27,12 +28,13 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
   const { tab = 'factures', statut, q, ok, err, invoice, expense, quote, bl_expense } = await searchParams
   const uid = (v?: string) => (/^[0-9a-f-]{36}$/.test(v ?? '') ? v : undefined)
   const db = (await sessionClient())!
+  const a0 = await getAccess()
   const [{ data: invs }, { data: pays }, { data: accs }, { data: exps }, { data: quotes }, { data: invoiced }] = await Promise.all([
     db.from('acc_invoice_balances').select('id, number, client_name, client_email, client_phone, subject, issued_on, due_on, amount, status, paid, remaining, days_late, litigation').order('created_at', { ascending: false }).limit(500),
     db.from('acc_payments').select('id, invoice_id, amount, paid_on, mode, reference, account_id, files').order('paid_on', { ascending: false }).limit(2000),
     db.from('acc_account_balances').select('id, name, kind, number, balance, opening').eq('active', true).order('name'),
     db.from('acc_expenses').select('id, spent_on, category, beneficiary, description, amount, status, account_id, files').order('spent_on', { ascending: false }).limit(500),
-    db.from('quotes').select('id, number, kind, client_name, status').in('status', ['envoye', 'accepte']).order('created_at', { ascending: false }).limit(100),
+    db.from('quotes').select('id, number, kind, client_name, status').in('status', ['envoye', 'accepte']).is('converted_to', null).order('created_at', { ascending: false }).limit(100),
     db.from('acc_invoices').select('quote_id').not('quote_id', 'is', null).neq('status', 'annulee'),
   ])
   const all = ((invs ?? []) as Inv[]).map((i) => ({ ...i, amount: Number(i.amount), paid: Number(i.paid), remaining: Number(i.remaining) }))
@@ -103,6 +105,13 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
           </form>}
         </details>
         <LiveFilter placeholder="Rechercher une facture : numéro, client, objet, montant…" filters={[{ key: 'statut', label: 'Statut', options: [['impayees', 'Impayées'], ['retard', 'En retard'], ['payees', 'Payées'], ['annulees', 'Annulées']] }]}>
+        {shown.length > 0 && can(a0, 'compta.compta.supprimer') && <form id="bulkinv" action={bulkInvoices} className="bulk-bar">
+          <input type="hidden" name="back" value={back} />
+          <SelectAll form="bulkinv" />
+          <select name="op" defaultValue="" aria-label="Action groupée"><option value="" disabled>Action sur la sélection…</option><option value="cancel">Annuler les factures</option><option value="delete">Supprimer définitivement</option></select>
+          <input type="password" name="password" placeholder="Votre mot de passe" required autoComplete="current-password" />
+          <button className="btn small" type="submit">Appliquer</button>
+        </form>}
         <div className="a-card"><div className="scroll"><table className="a-table">
           <thead><tr><th>Facture</th><th>Client</th><th>Émission</th><th className="num">Montant TTC</th><th className="num">Payé</th><th className="num">Reste</th><th>Statut</th></tr></thead>
           <tbody>{shown.map((i) => {
@@ -110,6 +119,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
             const st = i.status === 'annulee' ? 'Annulée' : i.remaining <= 0 ? 'Payée' : i.paid > 0 ? 'Partielle' : 'Émise'
             return (
               <tr key={i.id} data-f-statut={[i.status === 'emise' && i.remaining > 0 ? 'impayees' : '', i.status === 'emise' && i.days_late > 0 ? 'retard' : '', i.status === 'emise' && i.remaining <= 0 ? 'payees' : '', i.status === 'annulee' ? 'annulees' : ''].filter(Boolean).join('|')}><td colSpan={7} style={{ padding: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start' }}>{can(a0, 'compta.compta.supprimer') && <input className="bulk-pick" type="checkbox" name="ids" value={i.id} form="bulkinv" aria-label={`Sélectionner ${i.number}`} style={{ margin: '14px 0 0 14px', flex: 'none' }} />}<div style={{ flex: 1, minWidth: 0 }}>
                 <details>
                   <summary style={{ display: 'grid', gridTemplateColumns: 'minmax(120px,1fr) minmax(140px,1.4fr) 110px 130px 120px 120px 110px', gap: 8, alignItems: 'center', padding: '12px 14px', cursor: 'pointer', fontSize: 13.5, minWidth: 900 }}>
                     <span><strong>{i.number}</strong>{i.days_late > 0 && <span className="g-late">Retard {i.days_late} j</span>}</span>
@@ -156,6 +166,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
                     </details>
                   </div>}
                 </details>
+                </div></div>
               </td></tr>
             )
           })}</tbody>
@@ -214,10 +225,20 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
           </form>
         </details>
         <LiveFilter placeholder="Rechercher une dépense : bénéficiaire, description, montant…" filters={[{ key: 'statut', label: 'Statut', options: [['paye', 'Payées'], ['a_payer', 'À payer']] }, { key: 'categorie', label: 'Catégorie', options: [...new Set([...CATS, ...expenses.map((e) => e.category)])].map((c) => [c, c] as [string, string]) }]}>
+        {expenses.length > 0 && a0 && <form id="bulkexp" action={bulkExpenses} className="bulk-bar">
+          <input type="hidden" name="back" value={back} />
+          <SelectAll form="bulkexp" />
+          <select name="op" defaultValue="" aria-label="Action groupée"><option value="" disabled>Action sur la sélection…</option><option value="pay">Payer (à payer uniquement)</option><option value="delete">Supprimer</option></select>
+          <select name="account_id" defaultValue="" aria-label="Compte qui paie"><option value="">Compte pour le paiement…</option>{accounts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+          <input type="password" name="password" placeholder="Mot de passe (suppression)" autoComplete="current-password" />
+          <button className="btn small" type="submit">Appliquer</button>
+        </form>}
         <div className="a-card ex-list">
           <div className="ex-head"><span>Date</span><span>Catégorie et bénéficiaire</span><span style={{ textAlign: 'right' }}>Montant</span><span>Statut</span></div>
           {expenses.map((e) => (
-            <details key={e.id} className="ex-item" data-row data-f-statut={e.status} data-f-categorie={e.category}>
+            <div key={e.id} data-row data-f-statut={e.status} data-f-categorie={e.category} style={{ display: 'flex', alignItems: 'flex-start' }}>
+            {a0 && <input className="bulk-pick" type="checkbox" name="ids" value={e.id} form="bulkexp" aria-label="Sélectionner cette dépense" style={{ margin: '16px 0 0 12px', flex: 'none' }} />}
+            <details className="ex-item" style={{ flex: 1, minWidth: 0 }}>
               <summary className="ex-row">
                 <span className="nowrap">{day(e.spent_on)}</span>
                 <span><strong>{e.category}</strong><span className="a-sub">{e.beneficiary || 'Sans bénéficiaire'}</span></span>
@@ -251,6 +272,8 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
                 </details>
               </div>
             </details>
+            </div>
+
           ))}
           {expenses.length === 0 && <p className="a-empty">Aucune dépense enregistrée.</p>}
         </div>

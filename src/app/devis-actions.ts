@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { sessionClient } from '@/lib/supabase'
 import { can, getAccess } from '@/lib/access'
 import { checkPassword } from '@/lib/confirm-password'
-import { invoiceFromQuote } from '@/app/gestion-actions'
+import { invoiceFromQuoteId } from '@/app/gestion-actions'
 import { loadConfig, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { quotePdf } from '@/lib/quotepdf'
 import { getSignature, getStamp } from '@/lib/stamp'
@@ -168,7 +168,7 @@ export async function convertToProforma(f: FormData) {
     email: q.email, phone: q.phone, subject: q.subject, sections: [], validity_days: 15, delivery: q.delivery, payment_terms: q.payment_terms, tva_rate: q.tva_rate,
   }, items.map((i) => ({ qty: i.qty, designation: i.designation, spec: i.spec, unit_price: i.unit_price, offered: i.offered, period: null, sheet: i.sheet ?? null, discount_type: i.discount_type ?? null, discount_value: i.discount_value ?? 0 })))
   if (!pid) redirect(`/admin/documents/${id}?erreur=conversion`)
-  await db.from('quotes').update({ status: q.status === 'brouillon' ? 'brouillon' : 'accepte', accepted_at: q.accepted_at ?? (q.status === 'brouillon' ? null : new Date().toISOString()), updated_at: new Date().toISOString() }).eq('id', id)
+  await db.rpc('quote_set_converted', { p_id: id, p_to: 'proforma' })
   revalidatePath('/admin/documents')
   redirect(`/admin/documents/${pid}`)
 }
@@ -259,54 +259,94 @@ export async function saveAndSend(_: FormState & { link?: string }, f: FormData)
 }
 
 const LIST = '/admin/documents'
+type R = { ok: boolean; msg: string }
+type DB = NonNullable<Awaited<ReturnType<typeof sessionClient>>>
+type Who = NonNullable<Awaited<ReturnType<typeof getAccess>>>
 const back = (kind: 'ok' | 'err', msg: string): never => { revalidatePath(LIST); redirect(`${LIST}?${kind}=${encodeURIComponent(msg)}`) }
+const backBoth = (res: R[]): never => {
+  const good = res.filter((r) => r.ok), bad = res.filter((r) => !r.ok)
+  revalidatePath(LIST)
+  const q = [good.length && `ok=${encodeURIComponent(good.length === 1 ? good[0].msg : `${good.length} documents traités.`)}`, bad.length && `err=${encodeURIComponent(bad.length === 1 ? bad[0].msg : `${bad.length} refus : ${[...new Set(bad.map((b) => b.msg))].slice(0, 3).join(' · ')}`)}`].filter(Boolean).join('&')
+  redirect(`${LIST}?${q}`)
+}
+
+async function deleteOne(db: DB, id: string): Promise<R> {
+  const { data: q } = await db.from('quotes').select('number, kind').eq('id', id).maybeSingle()
+  if (!q) return { ok: false, msg: 'Document introuvable.' }
+  const { data: inv } = await db.from('acc_invoices').select('number').eq('quote_id', id).neq('status', 'annulee').limit(1).maybeSingle()
+  if (inv) return { ok: false, msg: `${q.number} est lié à la facture ${inv.number} : supprimez ou annulez d’abord la facture.` }
+  const { error } = await db.from('quotes').delete().eq('id', id)
+  return error ? { ok: false, msg: `${q.number} : suppression impossible pour le moment.` } : { ok: true, msg: `${q.kind === 'devis' ? 'Devis' : 'Proforma'} ${q.number} supprimé.` }
+}
 
 /** Suppression d'un devis ou d'une proforma, quel que soit son statut, sur confirmation du mot de passe. Refusée si une facture en dépend. */
 export async function deleteDocument(f: FormData) {
   const { a, db } = await need('devis.documents.supprimer')
-  const id = str(f, 'id')
   const bad = await checkPassword(a, String(f.get('password') ?? ''))
   if (bad) back('err', bad)
-  const { data: q } = await db.from('quotes').select('number, kind').eq('id', id).maybeSingle()
-  if (!q) back('err', 'Document introuvable.')
-  const { data: inv } = await db.from('acc_invoices').select('number').eq('quote_id', id).neq('status', 'annulee').limit(1).maybeSingle()
-  if (inv) back('err', `Ce document est lié à la facture ${inv.number} : supprimez ou annulez d’abord la facture.`)
-  const { error } = await db.from('quotes').delete().eq('id', id)
-  if (error) back('err', 'Suppression impossible pour le moment.')
-  back('ok', `${q!.kind === 'devis' ? 'Devis' : 'Proforma'} ${q!.number} supprimé.`)
+  const r = await deleteOne(db, str(f, 'id'))
+  back(r.ok ? 'ok' : 'err', r.msg)
 }
 
-/** « Transformer » : l'utilisateur choisit le document visé (devis, proforma ou facture). Choisir ce que le document est déjà donne une erreur claire. */
+/** Transforme un document : le devis devient proforma (ou facture), la proforma devient facture (ou devis). Le document d'origine passe en « accepté » et ne reste visible que dans la nouvelle liste. */
+async function transformOne(a: Who, db: DB, id: string, target: string): Promise<R> {
+  if (!['devis', 'proforma', 'facture'].includes(target)) return { ok: false, msg: 'Choisissez en quoi transformer le document.' }
+  const { data: q } = await db.from('quotes').select('*, items:quote_items(*)').eq('id', id).maybeSingle()
+  if (!q) return { ok: false, msg: 'Document introuvable.' }
+  const word = (k: string) => (k === 'devis' ? 'un devis' : k === 'proforma' ? 'une proforma' : 'une facture')
+  if (q.kind === target) return { ok: false, msg: `${q.number} est déjà ${word(target)} : choisissez une autre transformation.` }
+  if (q.converted_to) return { ok: false, msg: `${q.number} a déjà été transformé en ${q.converted_to === 'facture' ? 'facture' : q.converted_to}.` }
+  if (target === 'facture') {
+    if (!can(a, 'compta.compta.ecrire')) return { ok: false, msg: 'Vous n’avez pas le droit de créer une facture.' }
+    if (q.status !== 'envoye' && q.status !== 'accepte') return { ok: false, msg: `${q.number} : envoyez d’abord le document au client (ou marquez-le accepté) avant de le facturer.` }
+    const r = await invoiceFromQuoteId(id)
+    return r.ok ? { ok: true, msg: `${q.number} facturé (${r.msg}).` } : { ok: false, msg: r.msg }
+  }
+  if (await closedDoc(db, id)) return { ok: false, msg: `${q.number} : ${CLOSED_MSG}` }
+  const items = ([...(q.items ?? [])] as (QItem & { position: number })[]).sort((x, y) => x.position - y.position)
+    .map((i) => ({ qty: i.qty, designation: i.designation, spec: i.spec, unit_price: i.unit_price, offered: i.offered, period: null, sheet: i.sheet ?? null, discount_type: i.discount_type ?? null, discount_value: i.discount_value ?? 0 }))
+  const common = { client_type: q.client_type, client_name: q.client_name, contact_name: q.contact_name, email: q.email, phone: q.phone, subject: q.subject, delivery: q.delivery, payment_terms: q.payment_terms, tva_rate: q.tva_rate, created_by: a.user_id }
+  const nid = target === 'proforma'
+    ? await insertQuote(db, 'proforma', { ...common, request_id: q.request_id, parent_id: id, model: 'proforma', sections: [], validity_days: 15 }, items)
+    : await insertQuote(db, 'devis', { ...common, request_id: null, parent_id: null, model: 'materiel', sections: [], validity_days: q.validity_days ?? 15 }, items)
+  if (!nid) return { ok: false, msg: `${q.number} : la transformation a échoué, réessayez.` }
+  await db.rpc('quote_set_converted', { p_id: id, p_to: target })
+  return { ok: true, msg: `${q.number} transformé en ${target === 'proforma' ? 'proforma' : 'devis'} : il n’apparaît plus que dans cette liste.` }
+}
+
 export async function transformDocument(f: FormData) {
   const { a, db } = await need('devis.documents.creer')
-  const id = str(f, 'id'), target = str(f, 'target')
-  if (!['devis', 'proforma', 'facture'].includes(target)) back('err', 'Choisissez en quoi transformer le document.')
-  const { data: q } = await db.from('quotes').select('*, items:quote_items(*)').eq('id', id).maybeSingle()
-  if (!q) back('err', 'Document introuvable.')
-  if (q!.kind === target) back('err', `Ce document est déjà ${target === 'devis' ? 'un devis' : 'une proforma'} (${q!.number}) : choisissez une autre transformation.`)
-  const { data: made } = await db.from('acc_invoices').select('number').eq('quote_id', id).neq('status', 'annulee').limit(1).maybeSingle()
+  const target = str(f, 'target')
+  const r = await transformOne(a, db, str(f, 'id'), target)
+  back(r.ok ? 'ok' : 'err', r.msg)
+}
 
-  if (target === 'facture') {
-    if (!can(a, 'compta.compta.ecrire')) back('err', 'Vous n’avez pas le droit de créer une facture.')
-    if (made) back('err', `Ce document est déjà facturé (${made.number}).`)
-    if (q!.status !== 'envoye' && q!.status !== 'accepte') back('err', 'Envoyez d’abord le document au client (ou marquez-le accepté) avant de le facturer.')
-    const g = new FormData(); g.set('quote_id', id)
-    return invoiceFromQuote(g)
-  }
-  const items = ([...(q!.items ?? [])] as (QItem & { position: number })[]).sort((x, y) => x.position - y.position)
-    .map((i) => ({ qty: i.qty, designation: i.designation, spec: i.spec, unit_price: i.unit_price, offered: i.offered, period: null, sheet: i.sheet ?? null, discount_type: i.discount_type ?? null, discount_value: i.discount_value ?? 0 }))
-  const common = { client_type: q!.client_type, client_name: q!.client_name, contact_name: q!.contact_name, email: q!.email, phone: q!.phone, subject: q!.subject, delivery: q!.delivery, payment_terms: q!.payment_terms, tva_rate: q!.tva_rate, created_by: a.user_id }
-  if (target === 'proforma') {
-    const { data: ex } = await db.from('quotes').select('number').eq('parent_id', id).eq('kind', 'proforma').limit(1).maybeSingle()
-    if (ex) back('err', `Ce devis a déjà été transformé en proforma (${ex.number}).`)
-    if (await closedDoc(db, id)) back('err', CLOSED_MSG)
-    const pid = await insertQuote(db, 'proforma', { ...common, request_id: q!.request_id, parent_id: id, model: 'proforma', sections: [], validity_days: 15 }, items)
-    if (!pid) back('err', 'La transformation a échoué, réessayez.')
-    await db.from('quotes').update({ status: q!.status === 'brouillon' ? 'brouillon' : 'accepte', accepted_at: q!.accepted_at ?? (q!.status === 'brouillon' ? null : new Date().toISOString()), updated_at: new Date().toISOString() }).eq('id', id)
-    back('ok', `Proforma créée à partir de ${q!.number}.`)
-  }
-  // proforma → devis : copie de matériel (sans parenté, pour ne pas être confondue avec une proforma enfant)
-  const did = await insertQuote(db, 'devis', { ...common, request_id: null, parent_id: null, model: 'materiel', sections: [], validity_days: q!.validity_days ?? 15 }, items)
-  if (!did) back('err', 'La transformation a échoué, réessayez.')
-  back('ok', `Devis créé à partir de la proforma ${q!.number}.`)
+/** Actions groupées sur les documents cochés : transformation, changement de statut ou suppression (avec mot de passe). */
+export async function bulkDocuments(f: FormData) {
+  const ids = [...new Set(f.getAll('ids').map(String).filter((x) => /^[0-9a-f-]{36}$/.test(x)))].slice(0, 100)
+  const op = str(f, 'op')
+  if (!ids.length) back('err', 'Cochez au moins un document.')
+  if (!op) back('err', 'Choisissez l’action à appliquer.')
+  const res: R[] = []
+  if (op.startsWith('to_')) {
+    const { a, db } = await need('devis.documents.creer')
+    for (const id of ids) res.push(await transformOne(a, db, id, op.slice(3)))
+  } else if (op.startsWith('statut_')) {
+    const { db } = await need('devis.documents.modifier')
+    const status = op.slice(7)
+    if (!['envoye', 'accepte', 'refuse', 'expire', 'brouillon'].includes(status)) back('err', 'Action inconnue.')
+    for (const id of ids) {
+      const { data: q } = await db.from('quotes').select('number, converted_to').eq('id', id).maybeSingle()
+      if (!q) { res.push({ ok: false, msg: 'Document introuvable.' }); continue }
+      if (await closedDoc(db, id)) { res.push({ ok: false, msg: `${q.number} : ${CLOSED_MSG}` }); continue }
+      const { error } = await db.from('quotes').update({ status, accepted_at: status === 'accepte' ? new Date().toISOString() : null, ...(status === 'envoye' ? { sent_at: new Date().toISOString(), sent_via: 'manuel' } : {}), updated_at: new Date().toISOString() }).eq('id', id)
+      res.push(error ? { ok: false, msg: `${q.number} : changement impossible.` } : { ok: true, msg: 'ok' })
+    }
+  } else if (op === 'delete') {
+    const { a, db } = await need('devis.documents.supprimer')
+    const bad = await checkPassword(a, String(f.get('password') ?? ''))
+    if (bad) back('err', bad)
+    for (const id of ids) res.push(await deleteOne(db, id))
+  } else back('err', 'Action inconnue.')
+  backBoth(res)
 }

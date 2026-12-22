@@ -75,6 +75,8 @@ async function createInvoice(db: NonNullable<Awaited<ReturnType<typeof sessionCl
     const { data: number } = await db.rpc('acc_next_invoice_number')
     const { data, error } = await db.from('acc_invoices').insert({ ...row, number }).select('id').single()
     if (error?.code === '23505') continue
+    // Le devis ou la proforma d'origine devient « accepté » et ne reste visible que côté facture.
+    if (!error && row.quote_id) await db.rpc('quote_set_converted', { p_id: row.quote_id as string, p_to: 'facture' })
     return error ? null : (data?.id as string)
   }
   return null
@@ -103,20 +105,73 @@ export async function saveInvoice(f: FormData) {
 }
 
 /** Proforma (ou devis) accepté → facture du même montant TTC. */
-export async function invoiceFromQuote(f: FormData) {
+/** Crée la facture d'un devis ou d'une proforma (sans redirection : sert à l'action unitaire et aux actions groupées). */
+export async function invoiceFromQuoteId(qid: string): Promise<{ ok: boolean; msg: string }> {
   const { a, db } = await need('compta.compta.ecrire')
-  const qid = str(f, 'quote_id')
-  const { data: ex } = await db.from('acc_invoices').select('id').eq('quote_id', qid).neq('status', 'annulee').limit(1).maybeSingle()
-  if (ex) done(f, '/admin/compta', 'Une facture existe déjà pour ce document.', true)
+  const { data: ex } = await db.from('acc_invoices').select('number').eq('quote_id', qid).neq('status', 'annulee').limit(1).maybeSingle()
+  if (ex) return { ok: false, msg: `Ce document est déjà facturé (${ex.number}).` }
   const { data: q } = await db.from('quotes').select('*, items:quote_items(qty, unit_price, offered, discount_type, discount_value)').eq('id', qid).maybeSingle()
-  if (!q) done(f, '/admin/compta', 'Document introuvable.')
-  const ttc = totals((q!.items as QItem[]).map((i) => ({ ...i, designation: '', spec: null, period: null })), Number(q!.tva_rate) || 0).ttc
+  if (!q) return { ok: false, msg: 'Document introuvable.' }
+  const ttc = totals((q.items as QItem[]).map((i) => ({ ...i, designation: '', spec: null, period: null })), Number(q.tva_rate) || 0).ttc
   const due = new Date(); due.setDate(due.getDate() + 30)
-  const id = await createInvoice(db, { quote_id: qid, client_name: q!.client_name, client_email: q!.email, client_phone: q!.phone, subject: q!.subject, due_on: due.toISOString().slice(0, 10), amount: ttc, created_by: a.user_id })
-  if (!id) done(f, '/admin/compta', 'La facture n’a pas pu être créée.', true)
-  const { data: made } = await db.from('acc_invoices').select('number').eq('id', id!).maybeSingle()
-  await ping(a, db, `a créé la ${await invLabel(db, id!)} à partir de ${q!.number}.`, 'compta_facture')
-  redirect(`/admin/compta?q=${encodeURIComponent(made?.number ?? '')}&ok=${encodeURIComponent('Facture créée depuis le document (échéance à 30 jours, modifiable).')}`)
+  const id = await createInvoice(db, { quote_id: qid, client_name: q.client_name, client_email: q.email, client_phone: q.phone, subject: q.subject, due_on: due.toISOString().slice(0, 10), amount: ttc, created_by: a.user_id })
+  if (!id) return { ok: false, msg: 'La facture n’a pas pu être créée.' }
+  const { data: made } = await db.from('acc_invoices').select('number').eq('id', id).maybeSingle()
+  await ping(a, db, `a créé la ${await invLabel(db, id)} à partir de ${q.number}.`, 'compta_facture')
+  return { ok: true, msg: made?.number ?? '' }
+}
+export async function invoiceFromQuote(f: FormData) {
+  const r = await invoiceFromQuoteId(str(f, 'quote_id'))
+  if (!r.ok) done(f, '/admin/compta', r.msg, true)
+  redirect(`/admin/compta?q=${encodeURIComponent(r.msg)}&ok=${encodeURIComponent('Facture créée depuis le document : il n’apparaît plus que dans les factures (échéance à 30 jours, modifiable).')}`)
+}
+
+/** Actions groupées sur les factures cochées : annulation ou suppression, avec confirmation du mot de passe. */
+export async function bulkInvoices(f: FormData) {
+  const { a, db } = await need('compta.compta.supprimer')
+  const ids = [...new Set(f.getAll('ids').map(String).filter((x) => /^[0-9a-f-]{36}$/.test(x)))].slice(0, 100)
+  const op = str(f, 'op')
+  if (!ids.length) done(f, '/admin/compta', 'Cochez au moins une facture.', true)
+  if (op !== 'cancel' && op !== 'delete') done(f, '/admin/compta', 'Choisissez l’action à appliquer.', true)
+  await pwd(a, f, '/admin/compta')
+  let ok = 0; const refus: string[] = []
+  for (const id of ids) {
+    const { data: inv } = await db.from('acc_invoices').select('number, quote_id').eq('id', id).maybeSingle()
+    if (!inv) continue
+    if (op === 'cancel') {
+      const { count } = await db.from('acc_payments').select('id', { count: 'exact', head: true }).eq('invoice_id', id)
+      if (count) { refus.push(`${inv.number} a des encaissements`); continue }
+      await db.from('acc_invoices').update({ status: 'annulee' }).eq('id', id)
+    } else await db.from('acc_invoices').delete().eq('id', id)
+    if (inv.quote_id) await db.rpc('quote_set_converted', { p_id: inv.quote_id as string, p_to: null })
+    ok++
+  }
+  if (ok) await ping(a, db, `a ${op === 'cancel' ? 'ANNULÉ' : 'SUPPRIMÉ'} ${ok} facture${ok > 1 ? 's' : ''} (action groupée).`, 'compta_facture')
+  done(f, '/admin/compta', `${ok} facture${ok > 1 ? 's' : ''} ${op === 'cancel' ? 'annulée' : 'supprimée'}${ok > 1 ? 's' : ''}.${refus.length ? ` Refus : ${refus.slice(0, 3).join(', ')}.` : ''}`, ok === 0)
+}
+
+/** Actions groupées sur les dépenses cochées : paiement depuis un compte, ou suppression avec mot de passe. */
+export async function bulkExpenses(f: FormData) {
+  const ids = [...new Set(f.getAll('ids').map(String).filter((x) => /^[0-9a-f-]{36}$/.test(x)))].slice(0, 100)
+  const op = str(f, 'op'), tab = '/admin/compta?tab=depenses'
+  if (!ids.length) done(f, tab, 'Cochez au moins une dépense.', true)
+  if (op === 'pay') {
+    const { a, db } = await need('compta.compta.ecrire')
+    if (!str(f, 'account_id')) done(f, tab, 'Choisissez le compte qui paie ces dépenses.', true)
+    const { data, error } = await db.from('acc_expenses').update({ status: 'paye', account_id: str(f, 'account_id') }).in('id', ids).eq('status', 'a_payer').select('id')
+    const n = data?.length ?? 0
+    if (n) await ping(a, db, `a payé ${n} dépense${n > 1 ? 's' : ''} (action groupée).`, 'compta_depense')
+    done(f, tab, error ? 'Paiement non enregistré.' : n ? `${n} dépense${n > 1 ? 's payées' : ' payée'} et retirée${n > 1 ? 's' : ''} du compte.` : 'Aucune des dépenses cochées n’était à payer.', !!error || !n)
+  }
+  if (op === 'delete') {
+    const { a, db } = await need('compta.compta.supprimer')
+    await pwd(a, f, tab)
+    const { data } = await db.from('acc_expenses').delete().in('id', ids).select('id')
+    const n = data?.length ?? 0
+    if (n) await ping(a, db, `a SUPPRIMÉ ${n} dépense${n > 1 ? 's' : ''} (action groupée).`, 'compta_depense')
+    done(f, tab, `${n} dépense${n > 1 ? 's supprimées' : ' supprimée'}.`, !n)
+  }
+  done(f, tab, 'Choisissez l’action à appliquer.', true)
 }
 
 export async function updateInvoiceDue(f: FormData) {
@@ -134,7 +189,9 @@ export async function cancelInvoice(f: FormData) {
   const { count } = await db.from('acc_payments').select('id', { count: 'exact', head: true }).eq('invoice_id', id)
   if (count) done(f, '/admin/compta', 'Cette facture a des encaissements : supprimez-les d’abord.')
   const lbl = await invLabel(db, id)
+  const { data: src } = await db.from('acc_invoices').select('quote_id').eq('id', id).maybeSingle()
   await db.from('acc_invoices').update({ status: 'annulee' }).eq('id', id)
+  if (src?.quote_id) await db.rpc('quote_set_converted', { p_id: src.quote_id as string, p_to: null })
   await ping(a, db, `a ANNULÉ la ${lbl}.`, 'compta_facture')
   done(f, '/admin/compta', 'Facture annulée.')
 }
@@ -316,7 +373,9 @@ export async function deleteInvoice(f: FormData) {
   const { a, db } = await need('compta.compta.supprimer')
   await pwd(a, f, '/admin/compta')
   const lbl = await invLabel(db, str(f, 'id'))
+  const { data: src } = await db.from('acc_invoices').select('quote_id').eq('id', str(f, 'id')).maybeSingle()
   await db.from('acc_invoices').delete().eq('id', str(f, 'id'))
+  if (src?.quote_id) await db.rpc('quote_set_converted', { p_id: src.quote_id as string, p_to: null })
   await ping(a, db, `a SUPPRIMÉ la ${lbl} (avec ses encaissements).`, 'compta_facture')
   done(f, '/admin/compta', 'Facture supprimée avec ses encaissements et relances.')
 }

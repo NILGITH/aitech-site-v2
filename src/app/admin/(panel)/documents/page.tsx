@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { can, getAccess, requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
-import { createBlankQuote, deleteDocument, transformDocument } from '@/app/devis-actions'
+import { bulkDocuments, createBlankQuote, deleteDocument, transformDocument } from '@/app/devis-actions'
+import SelectAll from '@/components/admin/SelectAll'
 import PreviewModal from '@/components/admin/PreviewModal'
 import PwField from '@/components/admin/PwField'
 import { day } from '@/lib/adminList'
@@ -18,7 +19,7 @@ export default async function Documents({ searchParams }: { searchParams: Promis
   await requirePerm('devis.documents.voir')
   const { type, erreur, ok, err } = await searchParams
   const db = (await sessionClient())!
-  const { data } = await db.from('quotes').select('id, kind, model, number, status, archived, client_name, subject, tva_rate, issued_on, sent_at, viewed_at, items:quote_items(qty, unit_price, offered, discount_type, discount_value)').order('created_at', { ascending: false }).limit(300)
+  const { data } = await db.from('quotes').select('id, kind, model, number, status, archived, client_name, subject, tva_rate, issued_on, sent_at, viewed_at, items:quote_items(qty, unit_price, offered, discount_type, discount_value)').is('converted_to', null).order('created_at', { ascending: false }).limit(300)
   const all = (data ?? []) as unknown as Row[]
   const a = await getAccess()
   const canConvert = can(a, 'devis.documents.creer'), canInvoice = can(a, 'compta.compta.ecrire'), canDelete = can(a, 'devis.documents.supprimer'), canBL = can(a, 'compta.compta.ecrire')
@@ -47,12 +48,24 @@ export default async function Documents({ searchParams }: { searchParams: Promis
         {tab(undefined, 'Tous', all.length)}{tab('devis', 'Devis', all.filter((r) => r.kind === 'devis').length)}{tab('proforma', 'Proformas', all.filter((r) => r.kind === 'proforma').length)}
       </nav>
       <LiveFilter placeholder="Rechercher : numéro, client, objet, montant…" filters={[{ key: 'statut', label: 'Statut', options: [...Object.entries(STATUS_LABEL), ['archive', 'Archivé']] as [string, string][] }]}>
+      {rows.length > 0 && (canConvert || canDelete) && <form id="bulkform" action={bulkDocuments} className="bulk-bar">
+        <SelectAll form="bulkform" />
+        <select name="op" defaultValue="" aria-label="Action groupée">
+          <option value="" disabled>Action sur la sélection…</option>
+          {canConvert && <optgroup label="Transformer"><option value="to_proforma">En proforma</option><option value="to_devis">En devis</option>{canInvoice && <option value="to_facture">En facture</option>}</optgroup>}
+          <optgroup label="Statut"><option value="statut_envoye">Marquer envoyé</option><option value="statut_accepte">Marquer accepté</option><option value="statut_refuse">Marquer refusé</option><option value="statut_expire">Marquer expiré</option></optgroup>
+          {canDelete && <option value="delete">Supprimer (mot de passe requis)</option>}
+        </select>
+        <input type="password" name="password" placeholder="Mot de passe (suppression)" autoComplete="current-password" />
+        <button className="btn small" type="submit">Appliquer</button>
+      </form>}
       <div className="a-card"><div className="scroll">
         <table className="a-table">
-          <thead><tr><th>Numéro</th><th>Client</th><th>Objet</th><th>Montant</th><th>Statut</th><th>Date</th><th>Actions</th></tr></thead>
+          <thead><tr><th style={{ width: 34 }}></th><th>Numéro</th><th>Client</th><th>Objet</th><th>Montant</th><th>Statut</th><th>Date</th><th>Actions</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} data-f-statut={r.archived ? 'archive' : r.status}>
+                <td><input className="bulk-pick" type="checkbox" name="ids" value={r.id} form="bulkform" aria-label={`Sélectionner ${r.number}`} /></td>
                 <td className="nowrap"><Link href={`/admin/documents/${r.id}`}><strong>{r.number}</strong></Link><span className="a-sub">{r.kind === 'devis' && r.model ? `Devis · ${MODEL_LABEL[r.model]}` : KIND_LABEL[r.kind]}</span></td>
                 <td>{r.client_name}</td>
                 <td>{r.subject || '—'}</td>

@@ -1464,3 +1464,9 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
 .sp-list button{width:100%;text-align:left;background:none;border:0;padding:8px 10px;cursor:pointer;font:inherit;font-size:13.5px}
 .sp-list button:hover,.sp-list button:focus-visible{background:#EEF4FB}
 .sp-t{display:inline-block;min-width:62px;font-size:11.5px;font-weight:700;color:var(--a-muted)}
+
+/* Sélection multiple et actions groupées */
+.bulk-bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:10px 14px;margin:0 0 10px;border:1px solid var(--a-line);border-radius:10px;background:#F3F7FB}
+.bulk-bar select,.bulk-bar input[type=password]{min-height:36px;padding:6px 9px;border:1px solid var(--a-line);border-radius:8px;background:#fff;font:inherit;font-size:13.5px}
+.bulk-all{display:inline-flex;gap:8px;align-items:center;font-size:13.5px;font-weight:600;cursor:pointer}
+.bulk-pick{width:18px;height:18px;cursor:pointer}
