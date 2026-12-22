@@ -21,12 +21,13 @@ export default async function Layout({ children }: { children: React.ReactNode }
         <img src="/images/logo-white.png" alt="Aitech" style={{ height: 48, width: 'auto', alignSelf: 'flex-start', marginBottom: 6 }} />
         <Link href="/admin/profil" className="who"><strong>{a.full_name || a.email}</strong><span>{(a.postes?.length ? postesLabel(a.postes) : isPoste(a.poste) ? POSTES[a.poste] : a.role)} · Mon profil</span></Link>
         <NavLink href="/equipe" primary>Accueil</NavLink>
-        <NavGroup title="Ma journée" color="#4ADE80" hrefs={['/equipe/assistant', '/equipe/courriers']} exclusive>
+        <NavGroup title="Ma journée" color="#4ADE80" hrefs={['/equipe/assistant', '/equipe/courriers', '/equipe/reunions']} exclusive>
           <a href="/equipe#tableau">Tableau de bord</a>
           <a href="/equipe#taches">Mes tâches</a>
           <a href="/equipe#importer">Importer des tâches</a>
           <a href="/equipe#rapport">Rapport du soir</a>
           <a href="/equipe#chiffres">Mes chiffres</a>
+          <Link href="/equipe/reunions">Préparation de vos réunions</Link>
           <Link href="/equipe/assistant">Assistance IA</Link>
           {(can(a, 'courriers') || can(a, 'courriers_valider')) && <Link href="/equipe/courriers">Courriers</Link>}
         </NavGroup>

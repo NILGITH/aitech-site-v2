@@ -10,6 +10,8 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
     { href: '/admin/crm', label: 'Espace commercial', ok: can(a, 'commercial.pipeline.voir') },
     { href: '/admin/crm/suivi', label: 'Suivi des pistes', ok: can(a, 'commercial.pipeline.voir') },
     { href: '/admin/crm/prospection', label: 'Prospection réseaux sociaux', ok: can(a, 'commercial.prospection.voir') },
+    { href: '/admin/crm/brief', label: 'Brief commercial', ok: can(a, 'commercial.pipeline.voir') },
+    { href: '/admin/crm/agenda', label: 'Agenda Tech/Digital/Startup', ok: can(a, 'commercial.pipeline.voir') },
     { href: '/admin/crm/mails', label: 'E-mails de prospection', ok: can(a, 'commercial.mails.voir') },
     { href: '/admin/crm/veille', label: 'Veille concurrentielle', ok: can(a, 'commercial.veille.voir') },
   ].filter((t) => t.ok)

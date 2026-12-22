@@ -1470,3 +1470,13 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
 .bulk-bar select,.bulk-bar input[type=password]{min-height:36px;padding:6px 9px;border:1px solid var(--a-line);border-radius:8px;background:#fff;font:inherit;font-size:13.5px}
 .bulk-all{display:inline-flex;gap:8px;align-items:center;font-size:13.5px;font-weight:600;cursor:pointer}
 .bulk-pick{width:18px;height:18px;cursor:pointer}
+
+/* Synthèses des tâches planifiées (Markdown) */
+.digest-md{font-size:14.5px;line-height:1.55;overflow-wrap:anywhere}
+.digest-md h1,.digest-md h2,.digest-md h3{margin:18px 0 6px;line-height:1.25}
+.digest-md h2{font-size:18px}.digest-md h3{font-size:15.5px}
+.digest-md ul,.digest-md ol{margin:6px 0 10px;padding-left:22px}
+.digest-md p{margin:6px 0}
+.digest-md table{border-collapse:collapse;margin:10px 0;display:block;overflow-x:auto}
+.digest-md th,.digest-md td{border:1px solid var(--a-line);padding:6px 10px;text-align:left;vertical-align:top}
+.digest-md a{text-decoration:underline}
