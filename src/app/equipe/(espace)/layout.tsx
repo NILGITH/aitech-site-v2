@@ -5,6 +5,7 @@ import { teamSignOut } from '@/app/tasks-actions'
 import NavLink from '@/components/admin/NavLink'
 import NavGroup from '@/components/admin/NavGroup'
 import NavToggle from '@/components/admin/NavToggle'
+import ChatWidget from '@/components/ChatWidget'
 import { isPoste, POSTES, postesLabel } from '@/lib/tasks'
 
 export const dynamic = 'force-dynamic'
@@ -51,6 +52,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         <form action={teamSignOut} style={{ marginTop: 'auto' }}><button className="btn small dark" type="submit">Se déconnecter</button></form>
       </aside>
       <main><NavToggle />{children}</main>
+      <ChatWidget meId={a.user_id} />
     </div>
   )
 }

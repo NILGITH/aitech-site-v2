@@ -6,6 +6,7 @@ import { TABLES } from '@/lib/tables'
 import NavLink from '@/components/admin/NavLink'
 import NavGroup from '@/components/admin/NavGroup'
 import NavToggle from '@/components/admin/NavToggle'
+import ChatWidget from '@/components/ChatWidget'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Backoffice', robots: { index: false } }
@@ -110,6 +111,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         <form action={signOut} style={{ marginTop: 'auto' }}><button className="btn small dark" type="submit">Se déconnecter</button></form>
       </aside>
       <main><NavToggle />{children}</main>
+      <ChatWidget meId={a.user_id} />
     </div>
   )
 }
