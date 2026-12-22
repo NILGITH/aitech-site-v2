@@ -2,16 +2,19 @@ import Link from 'next/link'
 import { requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { loadMembers, loadTeamDay } from '@/lib/teamdata'
-import { addDays, clock, shortDate, dayScore, fmtNum, isoDow, level, LEVEL_LABEL, longDate, metricPct, metricTarget, phaseOf, POSTES, postesLabel, relanceDay, today, type Report } from '@/lib/tasks'
+import { addDays, clock, shortDate, dayScore, fmtNum, level, LEVEL_LABEL, longDate, metricPct, metricTarget, phaseOf, POSTES, postesLabel, relanceDay, today, type Report } from '@/lib/tasks'
 import AssignForm from './AssignForm'
 import RelanceButton from './RelanceButton'
 import Trend, { type TrendPoint } from '@/components/Trend'
+import { getWorkCal } from '@/lib/workcal-server'
+import { dayNote, isWorkday, nextWorkday, prevWorkdayOf } from '@/lib/workcal'
 
 type Goal = { id: string; label: string; v30: number; v90: number; v200: number; actual: number }
 
 export default async function Team({ searchParams }: { searchParams: Promise<{ jour?: string }> }) {
   await requirePerm('taches_equipe.suivi')
   const { jour } = await searchParams
+  const cal = await getWorkCal()
   const t = today()
   const day = jour && /^\d{4}-\d{2}-\d{2}$/.test(jour) && jour <= t ? jour : t
   const db = (await sessionClient())!
@@ -24,7 +27,8 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ j
   const ph = phaseOf(day, d.phases)
   const phase = ph?.phase ?? 1
   const jd = relanceDay(day, d.phases)
-  const weekday = isoDow(day) <= 5
+  const weekday = isWorkday(cal, day)
+  const note = dayNote(cal, day)
   const rows = members.map((m) => {
     const tasks = d.tasks.filter((x) => x.user_id === m.user_id)
     const report = d.reports.find((r) => r.user_id === m.user_id) as Report | undefined
@@ -53,7 +57,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ j
   for (const r of (histReps ?? []) as { day: string }[]) { const x = byDay.get(r.day) ?? { done: 0, total: 0, reps: 0 }; x.reps += 1; byDay.set(r.day, x) }
   const todayAgg = { done: withTasks.reduce((n, r) => n + r.s.done, 0), total: withTasks.reduce((n, r) => n + r.s.total, 0), reps: reports }
   byDay.set(day, todayAgg)
-  const days10 = Array.from({ length: 14 }, (_, i) => addDays(day, i - 13)).filter((x) => isoDow(x) <= 5).slice(-10)
+  const days10 = Array.from({ length: 14 }, (_, i) => addDays(day, i - 13)).filter((x) => isWorkday(cal, x)).slice(-10)
   const teamPoints: TrendPoint[] = days10.map((x) => { const v = byDay.get(x); return { label: shortDate(x).replace('.', '').slice(0, 7), pct: v && v.total ? Math.round((v.done / v.total) * 100) : null, hint: v ? `${v.done}/${v.total} tâches, ${v.reps} rapport${v.reps > 1 ? 's' : ''}` : undefined } })
   const reportPoints: TrendPoint[] = days10.map((x) => { const v = byDay.get(x); return { label: shortDate(x).replace('.', '').slice(0, 7), pct: v && members.length ? Math.round((v.reps / members.length) * 100) : null, hint: v ? `${v.reps}/${members.length} rapports` : undefined } })
   const postesToday = (Object.keys(POSTES) as (keyof typeof POSTES)[]).map((k) => {
@@ -64,11 +68,11 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ j
   return (
     <div className="stack" style={{ gap: 22 }}>
       <div className="a-head">
-        <div><h1 className="h2">Suivi de l’équipe</h1><p style={{ textTransform: 'capitalize' }}>{longDate(day)}{ph ? ` · ${ph.label}${jd ? ` · jour ${jd}` : ''}` : ''}</p></div>
+        <div><h1 className="h2">Suivi de l’équipe</h1><p style={{ textTransform: 'capitalize' }}>{longDate(day)}{ph ? ` · ${ph.label}${jd ? ` · jour ${jd}` : ''}` : ''}</p>{note && <p><span className="tk-tag late" role="note">{note}</span></p>}</div>
         <div className="tk-sticky-day">
-          <Link className="btn small" href={`/admin/taches?jour=${addDays(day, -1)}`}>← Veille</Link>
+          <Link className="btn small" href={`/admin/taches?jour=${prevWorkdayOf(cal, addDays(day, -1))}`}>← Veille</Link>
           {day !== t && <Link className="btn small" href="/admin/taches">Aujourd’hui</Link>}
-          {day < t && <Link className="btn small" href={`/admin/taches?jour=${addDays(day, 1)}`}>Lendemain →</Link>}
+          {day < t && <Link className="btn small" href={`/admin/taches?jour=${(() => { const n = nextWorkday(cal, addDays(day, 1)); return n > t ? t : n })()}`}>Lendemain →</Link>}
         </div>
       </div>
 
@@ -111,7 +115,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ j
         </tbody>
       </table></div>
 
-      <AssignForm people={people} due={addDays(t, 1)} />
+      <AssignForm people={people} due={nextWorkday(cal, addDays(t, 1))} />
 
       <section className="tk-sec">
         <div className="a-head"><h2 className="h3">Objectifs de la phase : résultats cumulés</h2><Link className="linkbtn" href="/admin/taches/objectifs">Mettre à jour les résultats et les KPI</Link></div>

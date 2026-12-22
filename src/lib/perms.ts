@@ -66,6 +66,7 @@ export const CATALOG: Module[] = [
   { key: 'parametres', label: 'Paramètres techniques', group: 'Réglages', can: ['Paiements, notifications, clés'], risk: 'Réglages sensibles du site.', menus: [
     { key: 'paiements', label: 'Paiement en ligne', can: 'Clés et moyens de paiement', actions: [] },
     { key: 'echeances', label: 'Paiement en plusieurs fois', can: 'Échéances', actions: [] },
+    { key: 'calendrier', label: 'Calendrier de travail', can: 'Jours et horaires de travail, jours fériés, demi-journées', actions: [] },
     { key: 'notifications', label: 'Notifications', can: 'E-mail et WhatsApp', actions: [] },
     { key: 'cachet', label: 'Cachet et signature', can: 'Cachet des documents, signature du DG', actions: [] },
     { key: 'assistant', label: 'Assistance IA (clés)', can: 'Clés des IA', actions: [] },

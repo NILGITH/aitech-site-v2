@@ -8,6 +8,8 @@ import { loadConfig, sendEmail } from '@/lib/notify'
 import { getMailSignature } from '@/lib/stamp'
 import { CLIENT_TYPES, LEAD_KINDS, LEAD_STATUS, PROSPECT_STATUS, RUN_KINDS } from '@/lib/commercial'
 import type { FormState } from '@/app/actions'
+import { getWorkCal } from '@/lib/workcal-server'
+import { addWorkdays, nextWorkday } from '@/lib/workcal'
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const date = (f: FormData, k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(str(f, k)) ? str(f, k) : null)
@@ -64,7 +66,7 @@ export async function setLeadStatus(f: FormData) {
   const upd: Record<string, unknown> = { status, updated_at: new Date().toISOString() }
   const fu = date(f, 'followup_on')
   if (fu) upd.followup_on = fu
-  else if (status === 'envoye') upd.followup_on = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10)
+  else if (status === 'envoye') upd.followup_on = addWorkdays(await getWorkCal(), today(), 5)
   else if (['clos', 'gagne', 'repondu'].includes(status)) upd.followup_on = null
   await db.from('crm_leads').update(upd).eq('id', id)
   await log(db, id, 'statut', `Statut : ${LEAD_STATUS[status as keyof typeof LEAD_STATUS]}${upd.followup_on ? ` (relance le ${upd.followup_on})` : ''}`, a.full_name || a.email)
@@ -90,9 +92,7 @@ export async function leadToTask(f: FormData) {
   if (!l) return
   const t = today()
   const target = (l.followup_on as string | null) ?? (l.deadline as string | null) ?? t
-  let day = target > t ? target : t
-  const w = new Date(`${day}T12:00:00Z`).getUTCDay()
-  if (w === 6 || w === 0) day = new Date(new Date(`${day}T12:00:00Z`).getTime() + (w === 6 ? 2 : 1) * 864e5).toISOString().slice(0, 10)
+  const day = nextWorkday(await getWorkCal(), target > t ? target : t)
   const verb = l.status === 'envoye' || l.status === 'a_relancer' ? 'Relancer' : l.status === 'brouillon' ? 'Envoyer le dossier' : 'Traiter la piste'
   const detail = [LEAD_KINDS[l.kind as keyof typeof LEAD_KINDS], l.deadline ? `Date limite : ${l.deadline}` : '', l.contact_email, l.contact_phone, l.note].filter(Boolean).join(' · ').slice(0, 1000)
   const { error } = await db.from('task_instances').insert({ user_id: a.user_id, day, due: (l.deadline as string | null) ?? null, source: 'manuelle', freq: 'ponctuelle', title: `${verb} : ${l.name}`.slice(0, 200), detail: detail || null, created_by: a.user_id })
@@ -136,7 +136,7 @@ export async function setProspectStatus(f: FormData) {
   const status = str(f, 'status')
   if (!(status in PROSPECT_STATUS)) return
   const days = status === 'contacte' ? 3 : status === 'discussion' ? 7 : 0
-  await db.from('crm_prospects').update({ status, followup_on: days ? new Date(Date.now() + days * 864e5).toISOString().slice(0, 10) : null, updated_at: new Date().toISOString() }).eq('id', str(f, 'id'))
+  await db.from('crm_prospects').update({ status, followup_on: days ? addWorkdays(await getWorkCal(), today(), days) : null, updated_at: new Date().toISOString() }).eq('id', str(f, 'id'))
   refresh()
 }
 
@@ -224,7 +224,7 @@ export async function sendMail(_: FormState, f: FormData): Promise<FormState> {
   if (m.lead_id) {
     const { data: l } = await db.from('crm_leads').select('status').eq('id', m.lead_id).maybeSingle()
     const upd: Record<string, unknown> = { updated_at: now }
-    if (l && ['a_contacter', 'brouillon', 'a_relancer', 'propose'].includes(l.status as string)) { upd.status = 'envoye'; upd.followup_on = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10) }
+    if (l && ['a_contacter', 'brouillon', 'a_relancer', 'propose'].includes(l.status as string)) { upd.status = 'envoye'; upd.followup_on = addWorkdays(await getWorkCal(), today(), 5) }
     await db.from('crm_leads').update(upd).eq('id', m.lead_id)
     await log(db, m.lead_id as string, 'email', `E-mail envoyé à ${m.to_email} : ${m.subject}${(m.cc_emails ?? []).length ? ` (copie : ${(m.cc_emails as string[]).join(', ')})` : ''}`, a.full_name || a.email)
   }

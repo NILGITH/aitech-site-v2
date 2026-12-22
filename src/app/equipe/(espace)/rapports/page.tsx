@@ -4,6 +4,8 @@ import { loadMembers } from '@/lib/teamdata'
 import { emailReport } from '@/app/tasks-actions'
 import { addDays, fmtNum, isoDow, longDate, postesLabel, shortDate, today, type Metric, type Poste, type Report } from '@/lib/tasks'
 import PrintButton from './PrintButton'
+import { getWorkCal } from '@/lib/workcal-server'
+import { workdaysBetween } from '@/lib/workcal'
 
 export const metadata = { title: 'Rapports' }
 type Inst = { user_id: string; day: string; status: string; optional: boolean; title: string; freq: string | null }
@@ -18,6 +20,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
   const a = (await getAccess())!
   const db = (await sessionClient())!
   const sp = await searchParams
+  const cal = await getWorkCal()
   const boss = can(a, 'taches_equipe')
   const kind = sp.type === 'mois' ? 'mois' : 'semaine'
   const ref = /^\d{4}-\d{2}-\d{2}$/.test(sp.ref ?? '') ? sp.ref! : today()
@@ -33,7 +36,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
     db.from('social_posts').select('status, day').gte('day', r.from).lte('day', r.to),
   ])
   const I = (ins ?? []) as Inst[], R = (reps ?? []) as Rep[], M = (mets ?? []) as Metric[]
-  const workdays = Array.from({ length: 7 }, (_, i) => addDays(r.from, i)).length && (() => { let n = 0; for (let d = r.from; d <= r.to && d <= today(); d = addDays(d, 1)) if (isoDow(d) <= 5) n++; return n })()
+  const workdays = workdaysBetween(cal, r.from, r.to < today() ? r.to : today())
   const rows = people.map((m) => {
     const t = I.filter((x) => x.user_id === m.user_id && !x.optional)
     const done = t.filter((x) => x.status === 'fait').length

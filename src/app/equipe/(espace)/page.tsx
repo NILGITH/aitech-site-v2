@@ -12,6 +12,8 @@ import Hub from './Hub'
 import TransferAlert from '@/components/TransferAlert'
 import Agenda from './Agenda'
 import { msConfigured } from '@/lib/ms'
+import { getWorkCal } from '@/lib/workcal-server'
+import { dayNote, isWorkday } from '@/lib/workcal'
 
 type Prio = { phase: number; label: string | null; priority: string; tasks: string | null; expected: string | null }
 type Ind = { freq: string; label: string; target: string | null }
@@ -22,6 +24,7 @@ export default async function Space({ searchParams }: { searchParams: Promise<{ 
   const { ms } = await searchParams
   const a = (await getAccess())!
   const db = (await sessionClient())!
+  const cal = await getWorkCal()
   const day = today()
   const postes = (a.postes?.length ? a.postes : a.poste ? [a.poste] : []).filter(isPoste)
   const poste = postes[0] ?? null
@@ -70,12 +73,12 @@ export default async function Space({ searchParams }: { searchParams: Promise<{ 
     rowsByDay.set(h.day, x)
   }
   rowsByDay.set(day, { done: sc.done, total: sc.total })
-  const trendDays = Array.from({ length: 14 }, (_, i) => addDays(day, i - 13)).filter((x) => isoDow(x) <= 5)
+  const trendDays = Array.from({ length: 14 }, (_, i) => addDays(day, i - 13)).filter((x) => isWorkday(cal, x))
   const points: TrendPoint[] = trendDays.map((x) => { const r = rowsByDay.get(x); return { label: shortDate(x).replace('.', '').slice(0, 7), pct: r && r.total ? Math.round((r.done / r.total) * 100) : null, hint: r ? `${r.done}/${r.total} tâches` : undefined } })
   const withData = points.filter((p) => p.pct != null) as { pct: number }[]
   const avg14 = withData.length ? Math.round(withData.reduce((n, p) => n + p.pct, 0) / withData.length) : null
   const monday = addDays(day, 1 - isoDow(day))
-  const weekDays = Array.from({ length: Math.min(isoDow(day), 5) }, (_, i) => addDays(monday, i))
+  const weekDays = Array.from({ length: isoDow(day) }, (_, i) => addDays(monday, i)).filter((x) => isWorkday(cal, x))
   const allReps = [...((reps ?? []) as Report[]), ...(d.report ? [d.report] : [])]
   const weekReps = allReps.filter((r) => r.day >= monday && r.day <= day)
   const weekMetrics = d.metrics.map((m) => {
@@ -84,7 +87,7 @@ export default async function Space({ searchParams }: { searchParams: Promise<{ 
     const target = metricTarget(m, phase) * elapsed
     return { m, sum, target, pct: target ? metricPct(sum, target) : null }
   })
-  const expected = trendDays.filter((x) => x < day && isoDow(x) <= 5)
+  const expected = trendDays.filter((x) => x < day && isWorkday(cal, x))
   const sentReps = expected.filter((x) => allReps.some((r) => r.day === x)).length
   const toDo = d.tasks.filter((t) => t.status !== 'fait' && !t.optional).length
 
@@ -108,6 +111,7 @@ export default async function Space({ searchParams }: { searchParams: Promise<{ 
         <div>
           <h1>Bonjour {first}</h1>
           <p style={{ textTransform: 'capitalize' }}>{longDate(day)}</p>
+          {dayNote(cal, day) && <p><span className="tk-tag late" role="note">{dayNote(cal, day)}</span></p>}
           <p>{postes.length ? postesLabel(postes) : a.role}{d.phase ? ` · ${d.phase.label}${jd ? ` (jour ${jd})` : ''}` : ''}</p>
         </div>
         <div className="row" style={{ gap: 18 }}>
@@ -159,7 +163,7 @@ export default async function Space({ searchParams }: { searchParams: Promise<{ 
 
       <section className="tk-sec" id="taches">
         <h2 className="h3">Mon agenda</h2>
-        <Agenda today={day} days={agDays} panels={panels} />
+        <Agenda today={day} days={agDays} panels={panels} cal={cal} />
         <AddTask />
       </section>
 

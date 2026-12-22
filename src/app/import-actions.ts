@@ -10,6 +10,8 @@ import { aiComplete, aiConfigured, parseJson } from '@/lib/ai'
 import { msInbox, msRefresh } from '@/lib/ms'
 import { createHash } from 'crypto'
 import type { FormState } from '@/app/actions'
+import { getWorkCal } from '@/lib/workcal-server'
+import { nextWorkday, type WorkCal } from '@/lib/workcal'
 import type { AiDoc } from '@/lib/ai'
 
 const START = '2026-12-14'
@@ -23,11 +25,9 @@ async function ctx() {
   if (!db) redirect('/equipe/login')
   return { a, db }
 }
-const workday = (iso: string) => {
-  let d = new Date(`${iso}T12:00:00Z`)
-  if (d.getUTCDay() === 6) d = new Date(d.getTime() + 2 * 864e5); else if (d.getUTCDay() === 0) d = new Date(d.getTime() + 864e5)
-  const r = d.toISOString().slice(0, 10)
-  return r < START ? START : r
+const workday = (iso: string, cal: WorkCal) => {
+  const r = nextWorkday(cal, iso)
+  return r < START ? nextWorkday(cal, START) : r
 }
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -47,9 +47,10 @@ export async function importMyTasks(rows: Row[], source: 'import' | 'mail' = 'im
     list = list.filter((r) => (seen.has(keyOf(r)) ? false : (seen.add(keyOf(r)), true)))
     if (!list.length) return { ok: false, message: 'Ces e-mails ont déjà été transformés en tâches.' }
   }
+  const cal = await getWorkCal()
   const iso = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
   const recs = list.map((r) => ({
-    user_id: a.user_id, day: workday([iso(r.starts), iso(r.due)].find((x) => x && x > today()) || today()), source: 'manuelle', freq: 'ponctuelle',
+    user_id: a.user_id, day: workday([iso(r.starts), iso(r.due)].find((x) => x && x > today()) || today(), cal), source: 'manuelle', freq: 'ponctuelle',
     title: r.title.trim().slice(0, 200), detail: (r.detail ?? '').slice(0, 1000) || null, due: iso(r.due) || iso(r.starts) || null, created_by: a.user_id,
     ...(source === 'mail' ? { ref_type: 'mail', ref_key: keyOf(r), ...(r.mail ? { mail_context: { from: r.mail.from.slice(0, 200), subject: r.mail.subject.slice(0, 200), text: r.mail.text.slice(0, 2500) } } : {}) } : {}),
   }))

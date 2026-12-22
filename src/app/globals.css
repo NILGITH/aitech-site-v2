@@ -1555,3 +1555,4 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
 .chat-panel{position:fixed}
 .chat-panel.dragging{outline:3px dashed #0B5FB3;outline-offset:-6px}
 .chat-drop{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:rgba(220,235,255,.92);color:#0B3A6F;font-weight:700;font-size:16px;text-align:center;padding:20px;pointer-events:none}
+.ag-day.half{background-image:linear-gradient(135deg,transparent 60%,rgba(245,200,75,.45) 60%)}

@@ -83,6 +83,7 @@ const GROUPS: Group[] = [
     { href: '/admin/parametres/profils', label: 'Profils et autorisations', perm: 'utilisateurs.profils' },
     { href: '/admin/parametres/paiements', label: 'Paiement en ligne', perm: 'parametres.paiements' },
     { href: '/admin/parametres/echeances', label: 'Paiement en plusieurs fois', perm: 'parametres.echeances' },
+    { href: '/admin/parametres/calendrier', label: 'Calendrier de travail', perm: 'parametres.calendrier' },
     { href: '/admin/parametres/notifications', label: 'Notifications', perm: 'parametres.notifications' },
     { href: '/admin/parametres/cachet', label: 'Cachet des documents', perm: 'parametres.cachet' },
     { href: '/admin/parametres/assistant', label: 'Assistance IA (clés)', perm: 'parametres.assistant' },
