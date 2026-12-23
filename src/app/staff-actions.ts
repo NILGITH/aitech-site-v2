@@ -7,7 +7,7 @@ import { publicClient, sessionClient } from '@/lib/supabase'
 import { getAccess, onlyTeamSpace, type Access } from '@/lib/access'
 import { covers } from '@/lib/perms'
 import { loadConfig, sendEmail } from '@/lib/notify'
-import { SITE_URL } from '@/lib/site'
+import { SITE_URL, ADMIN_URL } from '@/lib/site'
 import { createHash, randomBytes } from 'node:crypto'
 import { allow, TOO_MANY } from '@/lib/ratelimit'
 const MIN = 60_000
@@ -24,7 +24,7 @@ export async function inviteUser(_: FormState & { link?: string }, f: FormData):
   const { data: me } = await db.auth.getUser()
   const { error } = await db.from('staff_invites').insert({ email, full_name: full_name || null, role_id, token_hash: createHash('sha256').update(token).digest('hex'), invited_by: me.user?.id })
   if (error) return { ok: false, message: "L'invitation n'a pas pu être créée." }
-  const link = `${SITE_URL}/admin/invitation?jeton=${token}`
+  const link = `${ADMIN_URL}/admin/invitation?jeton=${token}`
   const c = await loadConfig()
   const sent = c ? await sendEmail(c, email, 'Votre accès au backoffice AITECH', 'Votre espace personnel AITECH est prêt',
     [`Bonjour${full_name ? ` ${full_name}` : ''},`, 'Un accès personnel AITECH (tâches du jour, rapport du soir, backoffice selon votre profil) a été créé pour vous. Cliquez sur le bouton ci-dessous pour choisir votre mot de passe. Le lien est valable 7 jours.'], 'invite', { label: 'Activer mon accès', url: link }) : false
@@ -138,7 +138,7 @@ export async function requestPasswordReset(_: FormState, f: FormData): Promise<F
   const db = await sessionClient()
   const email = str(f, 'email')
   if (!db || !email) return { ok: false, message: 'Indiquez votre adresse e-mail.' }
-  await db.auth.resetPasswordForEmail(email, { redirectTo: `${SITE_URL}/admin/auth/confirm?next=${encodeURIComponent('/admin/profil?reinit=1')}` })
+  await db.auth.resetPasswordForEmail(email, { redirectTo: `${ADMIN_URL}/admin/auth/confirm?next=${encodeURIComponent('/admin/profil?reinit=1')}` })
   return { ok: true, message: 'Si cette adresse correspond à un compte, un lien de réinitialisation vient de lui être envoyé.' }
 }
 

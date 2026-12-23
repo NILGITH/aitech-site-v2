@@ -1,5 +1,5 @@
 import { rpc, tell, PRIORITIES, KINDS, getKinds } from '@/lib/infra'
-import { SITE_URL } from '@/lib/site'
+import { SITE_URL, ADMIN_URL } from '@/lib/site'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,7 +12,7 @@ async function flush() {
   for (const i of items) {
     tell(i.tech, `Ticket ${i.number} confié à l’équipe maintenance`, `Ticket à traiter : ${i.number}`,
       [`Aucun technicien n’a été assigné en 10 minutes : ce ticket est confié à toute l’équipe maintenance. Le premier qui répond le prend en charge.`, i.subject],
-      'infra_assign_auto', { label: 'Ouvrir le ticket', url: `${SITE_URL}/admin/infogerance/${i.ticket_id}` },
+      'infra_assign_auto', { label: 'Ouvrir le ticket', url: `${ADMIN_URL}/admin/infogerance/${i.ticket_id}` },
       { wa: 'always', facts: [['Ticket', i.number], ['Type', KINDS[i.kind] ?? i.kind], ['Priorité', PRIORITIES[i.priority] ?? i.priority], ['Client', i.client ?? 'Particulier'], ['Contact', `${i.requester}${i.phone ? ` · ${i.phone}` : ''}`]] })
   }
   return Response.json({ sent: items.length })

@@ -3,7 +3,7 @@ import { after } from 'next/server'
 import { accessToken, webhookKey } from '@/lib/payment'
 import { publicClient } from '@/lib/supabase'
 import { loadConfig, log, sendEmail } from '@/lib/notify'
-import { SITE_URL } from '@/lib/site'
+import { SITE_URL, ADMIN_URL } from '@/lib/site'
 
 export const dynamic = 'force-dynamic'
 
@@ -70,7 +70,7 @@ export async function POST(req: Request) {
     if (!c) return
     for (const to of (c.admin_emails ?? '').split(/[,;\s]+/).filter(Boolean)) {
       await sendEmail(c, to, `[WhatsApp] Nouveau message de ${msgs[0].name ?? '+' + msgs[0].phone}`, 'Nouveau message WhatsApp',
-        msgs.map((m) => `${m.name ? m.name + ' ' : ''}(+${m.phone}) : ${m.body}`), 'whatsapp:inbound', { label: 'Répondre depuis le backoffice', url: `${SITE_URL}/admin/whatsapp` })
+        msgs.map((m) => `${m.name ? m.name + ' ' : ''}(+${m.phone}) : ${m.body}`), 'whatsapp:inbound', { label: 'Répondre depuis le backoffice', url: `${ADMIN_URL}/admin/whatsapp` })
     }
   })
   return Response.json({ ok: true })

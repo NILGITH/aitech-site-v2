@@ -10,3 +10,9 @@ function resolveSiteUrl(): string {
   return 'http://localhost:3000'
 }
 export const SITE_URL = resolveSiteUrl().replace(/\/$/, '')
+
+/**
+ * Adresse dédiée à l'administration et à l'espace équipe (NEXT_PUBLIC_ADMIN_URL, ex. https://admin.votre-domaine.ci).
+ * Sans cette variable, tout reste sur l'adresse publique du site.
+ */
+export const ADMIN_URL = (process.env.NEXT_PUBLIC_ADMIN_URL || SITE_URL).replace(/\/$/, '')

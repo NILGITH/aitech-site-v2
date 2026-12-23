@@ -4,13 +4,13 @@ import { getAccess } from '@/lib/access'
 import { msExchange, msMe } from '@/lib/ms'
 import { accessToken, encrypt, encryptionReady } from '@/lib/payment'
 import { publicClient } from '@/lib/supabase'
-import { SITE_URL } from '@/lib/site'
+import { SITE_URL, ADMIN_URL } from '@/lib/site'
 
 export const dynamic = 'force-dynamic'
 export async function GET(req: NextRequest) {
-  const back = (s: string) => NextResponse.redirect(`${SITE_URL}/equipe/importer?ms=${s}`)
+  const back = (s: string) => NextResponse.redirect(`${ADMIN_URL}/equipe/importer?ms=${s}`)
   const a = await getAccess()
-  if (!a) return NextResponse.redirect(`${SITE_URL}/equipe/login`)
+  if (!a) return NextResponse.redirect(`${ADMIN_URL}/equipe/login`)
   const jar = await cookies()
   const state = jar.get('ms_state')?.value; jar.delete({ name: 'ms_state', path: '/api/ms' })
   const p = req.nextUrl.searchParams

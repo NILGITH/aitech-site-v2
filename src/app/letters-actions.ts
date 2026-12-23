@@ -7,7 +7,7 @@ import { readUpload } from '@/lib/ai-files'
 import { frDate, editable, letterRef, letterTag, type Letter } from '@/lib/letters'
 import { letterPdf } from '@/lib/letterpdf'
 import { loadConfig, log, sendEmail } from '@/lib/notify'
-import { SITE_URL } from '@/lib/site'
+import { SITE_URL, ADMIN_URL } from '@/lib/site'
 import { getSignature, getStamp } from '@/lib/stamp'
 import { sessionClient } from '@/lib/supabase'
 
@@ -116,7 +116,7 @@ export async function requestValidation(f: FormData) {
   if (!L.email || !L.subject || !L.body.trim()) redirect(`${base(f)}/${id}?err=incomplet`)
   await db.from('letters').update({ status: 'a_valider', requested_at: new Date().toISOString(), dg_note: null, updated_at: new Date().toISOString() }).eq('id', id)
   const c = await loadConfig()
-  if (c) for (const to of (c.admin_emails ?? '').split(/[,;\s]+/).filter(Boolean)) await sendEmail(c, to, `Courrier à valider : ${L.subject}`, 'Courrier à valider', [`Un courrier pour ${L.client_name || L.recipient_name || 'un client'} attend votre validation.`, `Objet : ${L.subject}`], 'letter_review', { label: 'Relire et valider', url: `${SITE_URL}/admin/courriers/${id}` })
+  if (c) for (const to of (c.admin_emails ?? '').split(/[,;\s]+/).filter(Boolean)) await sendEmail(c, to, `Courrier à valider : ${L.subject}`, 'Courrier à valider', [`Un courrier pour ${L.client_name || L.recipient_name || 'un client'} attend votre validation.`, `Objet : ${L.subject}`], 'letter_review', { label: 'Relire et valider', url: `${ADMIN_URL}/admin/courriers/${id}` })
   rv()
   redirect(`${base(f)}/${id}?ok=demande`)
 }
