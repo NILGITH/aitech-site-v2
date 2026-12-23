@@ -62,7 +62,6 @@ const GROUPS: Group[] = [
   ] },
   { title: 'Mon travail', color: '#4ADE80', open: true, items: [
     { href: '/equipe', label: 'Mon espace', perm: 'taches', primary: true },
-    { href: '/equipe/reseaux', label: 'Réseaux sociaux', perm: 'taches' },
     { href: '/equipe/rapports', label: 'Rapports', perm: 'taches' },
     { href: '/equipe/importer', label: 'Importer des tâches', perm: 'taches' },
     { href: '/equipe/projets', label: 'Projets de développement', perm: 'taches' },
