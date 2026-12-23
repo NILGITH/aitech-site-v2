@@ -7,7 +7,7 @@ import { formatXof } from '@/lib/format'
 
 const TZ = 'Africa/Abidjan'
 type Act = { at: string; kind: string; text: string; href: string; status: string }
-const ST: Record<string, string> = { new: 'Nouvelle', pending: 'À traiter', partial: 'Acompte', in_progress: 'En cours', confirmed: 'Confirmée', paid: 'Payée', attended: 'Présent', done: 'Traitée', cancelled: 'Annulée', failed: 'Échouée' }
+const ST: Record<string, string> = { new: 'Nouvelle', pending: 'À traiter', partial: 'Acompte', in_progress: 'En cours', confirmed: 'Confirmée', paid: 'Payée', attended: 'Présent', done: 'Clôturée', archived: 'Clôturée', cancelled: 'Annulée', failed: 'Échouée' }
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ refus?: string }> }) {
   const { refus } = await searchParams
@@ -16,7 +16,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const db = (await sessionClient())!
   const monthStart = new Date(); monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0)
   const [quotes, orders, enrolls, regs, events, txs, votes, pay] = await Promise.all([
-    db.from('quote_requests').select('name, company, status, created_at').order('created_at', { ascending: false }).limit(200),
+    db.from('quote_requests').select('name, company, status, created_at').order('created_at', { ascending: false }).limit(2000),
     db.from('orders').select('reference, customer_name, total_xof, amount_paid, status, created_at, paid_at').order('created_at', { ascending: false }).limit(500),
     db.from('training_enrollments').select('reference, full_name, training_title, amount_xof, amount_paid, status, created_at, paid_at').order('created_at', { ascending: false }).limit(500),
     db.from('event_registrations').select('reference, full_name, event_id, event_title, seats, amount_xof, amount_paid, status, created_at, paid_at').order('created_at', { ascending: false }).limit(1000),
@@ -39,6 +39,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const partials = recs.filter((x) => x.s === 'partial').length
   const online = live
 
+  const closedQ = Q.filter((q) => q.status === 'done' || q.status === 'archived').length
   const todo = [
     { n: Q.filter((q) => q.status === 'new').length, label: 'demandes de devis nouvelles', href: '/admin/devis' },
     { n: O.filter((o) => o.status === 'pending' || o.status === 'partial').length, label: 'commandes à solder', href: '/admin/commandes' },
@@ -73,7 +74,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="kpi main"><span>Encaissé ce mois</span><b>{formatXof(cashMonth)}</b><small>{formatXof(cashTotal)} depuis le début</small></div>
         <div className="kpi"><span>Reste à encaisser</span><b>{formatXof(due)}</b><small>{partials ? `dont ${partials} dossier${partials > 1 ? 's' : ''} en plusieurs fois` : 'commandes et inscriptions en attente'}</small></div>
         <div className="kpi"><span>Paiements en ligne</span><b>{online.length}</b><small>{formatXof(online.reduce((n, t) => n + t.amount_xof, 0))} via Kkiapay (production)</small></div>
-        <div className="kpi"><span>Demandes de devis</span><b>{Q.length}</b><small>{Q.filter((q) => q.status !== 'done' && q.status !== 'archived').length} non clôturées</small></div>
+        <div className="kpi"><span>Devis ouverts</span><b>{Q.length - closedQ}</b><small>ouvertes · {closedQ} clôturée{closedQ > 1 ? 's' : ''} (traitées ou archivées)</small></div>
       </section>
 
       <section className="stack" style={{ gap: 14 }}>

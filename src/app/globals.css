@@ -126,6 +126,7 @@ footer .end{border-top:1px solid #45484D;margin-top:40px;padding-top:24px;displa
 .scroll{overflow-x:auto}
 .badge-s{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:700;background:#E3E4E6}
 .badge-s.new,.badge-s.pending{background:#FFE4E2;color:#7A1F1A}
+.badge-s.archived{background:#E3F6E8;color:#14532D}
 .badge-s.in_progress{background:#E6F1FE;color:var(--azure-ink)}
 .badge-s.done,.badge-s.paid{background:#DDF3E4;color:#14532D}
 @media (max-width:760px){.admin{grid-template-columns:1fr}.admin aside{flex-direction:row;flex-wrap:wrap}}
