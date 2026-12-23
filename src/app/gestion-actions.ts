@@ -109,7 +109,10 @@ export async function saveInvoice(f: FormData) {
 export async function invoiceFromQuoteId(qid: string): Promise<{ ok: boolean; msg: string }> {
   const { a, db } = await need('compta.compta.ecrire')
   const { data: ex } = await db.from('acc_invoices').select('number').eq('quote_id', qid).neq('status', 'annulee').limit(1).maybeSingle()
-  if (ex) return { ok: false, msg: `Ce document est déjà facturé (${ex.number}).` }
+  if (ex) {
+    await db.rpc('quote_set_converted', { p_id: qid, p_to: 'facture' })
+    return { ok: false, msg: `Ce document est déjà facturé (${ex.number}) : il n’apparaît plus que dans les factures.` }
+  }
   const { data: q } = await db.from('quotes').select('*, items:quote_items(qty, unit_price, offered, discount_type, discount_value)').eq('id', qid).maybeSingle()
   if (!q) return { ok: false, msg: 'Document introuvable.' }
   const ttc = totals((q.items as QItem[]).map((i) => ({ ...i, designation: '', spec: null, period: null })), Number(q.tva_rate) || 0).ttc
