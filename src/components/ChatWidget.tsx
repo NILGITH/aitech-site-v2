@@ -19,13 +19,27 @@ function voiceMime() {
 }
 const safeName = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80) || 'fichier'
 
-function beep() {
+let audio: AudioContext | null = null
+/** Un navigateur n'autorise le son qu'après un premier clic ou une touche : on prépare le son à ce moment-là. */
+function audioCtx() {
   try {
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-    const ac = new AC(); const o = ac.createOscillator(); const g = ac.createGain()
-    o.type = 'sine'; o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(ac.destination)
-    o.start(); o.stop(ac.currentTime + 0.18); setTimeout(() => ac.close(), 400)
-  } catch { /* le navigateur peut refuser le son avant un premier clic */ }
+    if (!audio) { const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext; audio = new AC() }
+    if (audio.state === 'suspended') void audio.resume()
+    return audio
+  } catch { return null }
+}
+/** Carillon de deux notes, bien audible, pour un nouveau message. */
+function chime() {
+  const ac = audioCtx()
+  if (!ac || ac.state !== 'running') return false
+  const t0 = ac.currentTime
+  for (const [i, f] of [880, 1175].entries()) {
+    const o = ac.createOscillator(), g = ac.createGain()
+    o.type = 'triangle'; o.frequency.value = f
+    g.gain.setValueAtTime(0.0001, t0 + i * 0.22); g.gain.exponentialRampToValueAtTime(0.35, t0 + i * 0.22 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.22 + 0.5)
+    o.connect(g); g.connect(ac.destination); o.start(t0 + i * 0.22); o.stop(t0 + i * 0.22 + 0.55)
+  }
+  return true
 }
 
 export default function ChatWidget({ meId }: { meId: string }) {
@@ -59,6 +73,8 @@ export default function ChatWidget({ meId }: { meId: string }) {
   const urls = useRef(new Map<string, string>())
   const [visible, setVisible] = useState(true)
   const prevUnread = useRef(0)
+  const [sound, setSound] = useState(true)
+  const [locked, setLocked] = useState(false)
   const bottom = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
 
@@ -98,7 +114,24 @@ export default function ChatWidget({ meId }: { meId: string }) {
   }, [rooms, open, view, active, visible])
 
   // Son à l'arrivée d'un nouveau message, titre de l'onglet qui clignote tant qu'il reste du non lu.
-  useEffect(() => { if (alertTotal > prevUnread.current) beep(); prevUnread.current = alertTotal }, [alertTotal])
+  useEffect(() => { const t = setTimeout(() => { try { if (localStorage.getItem('chat-sound') === 'off') setSound(false) } catch { /* stockage indisponible */ } }, 0); return () => clearTimeout(t) }, [])
+  useEffect(() => {
+    const unlock = () => { audioCtx(); setLocked(false) }
+    window.addEventListener('pointerdown', unlock, { once: true }); window.addEventListener('keydown', unlock, { once: true })
+    return () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock) }
+  }, [])
+  // Carillon à chaque nouveau message, puis rappel toutes les 12 s tant qu'il reste du non lu.
+  useEffect(() => {
+    const fresh = alertTotal > prevUnread.current
+    prevUnread.current = alertTotal
+    if (alertTotal === 0 || !sound) return
+    if (fresh && !chime()) setLocked(true)
+    const t = setInterval(() => { chime() }, 12000)
+    return () => clearInterval(t)
+  }, [alertTotal, sound])
+  function toggleSound() {
+    setSound((v) => { const n = !v; try { localStorage.setItem('chat-sound', n ? 'on' : 'off') } catch { /* sans importance */ } if (n) { audioCtx(); chime() } return n })
+  }
   useEffect(() => {
     if (alertTotal === 0) return
     const base = document.title.replace(/^\(\d+\) ● /, '')
@@ -226,6 +259,7 @@ export default function ChatWidget({ meId }: { meId: string }) {
                 <span className="chat-toast-go">Lire</span>
               </button>
             ))}
+            {locked && sound && <div className="chat-toast-more">Cliquez n’importe où sur la page pour activer le son.</div>}
             {alerts.length > 3 && <div className="chat-toast-more">+ {alerts.length - 3} autre{alerts.length - 3 > 1 ? 's' : ''} discussion{alerts.length - 3 > 1 ? 's' : ''} non lue{alerts.length - 3 > 1 ? 's' : ''}</div>}
           </div>
         </>
@@ -251,6 +285,7 @@ export default function ChatWidget({ meId }: { meId: string }) {
               {view === 'room' && (cur ? roomName(cur) : '…')}
             </strong>
             {view === 'list' && <button type="button" className="chat-ic" onClick={startNew} aria-label="Nouvelle discussion">＋</button>}
+            <button type="button" className="chat-ic" onClick={toggleSound} aria-pressed={sound} aria-label={sound ? 'Couper le son des messages' : 'Activer le son des messages'} title={sound ? 'Son activé' : 'Son coupé'}>{sound ? '🔔' : '🔕'}</button>
             <button type="button" className="chat-ic" onClick={() => setOpen(false)} aria-label="Réduire">×</button>
           </header>
 
