@@ -276,7 +276,7 @@ async function deleteOne(db: DB, id: string): Promise<R> {
   const { data: inv } = await db.from('acc_invoices').select('number').eq('quote_id', id).neq('status', 'annulee').limit(1).maybeSingle()
   if (inv) return { ok: false, msg: `${q.number} est lié à la facture ${inv.number} : supprimez ou annulez d’abord la facture.` }
   const { error } = await db.from('quotes').delete().eq('id', id)
-  return error ? { ok: false, msg: `${q.number} : suppression impossible pour le moment.` } : { ok: true, msg: `${q.kind === 'devis' ? 'Devis' : 'Proforma'} ${q.number} supprimé.` }
+  return error ? { ok: false, msg: `${q.number} : suppression impossible (${error.message || error.code || 'raison inconnue'}).` } : { ok: true, msg: `${q.kind === 'devis' ? 'Devis' : 'Proforma'} ${q.number} supprimé.` }
 }
 
 /** Suppression d'un devis ou d'une proforma, quel que soit son statut, sur confirmation du mot de passe. Refusée si une facture en dépend. */
