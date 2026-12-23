@@ -54,6 +54,12 @@ const GROUPS: Group[] = [
     { href: '/admin/contenus/training_modules', label: 'Modules de formation', perm: 'formations.catalogue' },
     { href: '/admin/contenus/events', label: 'Événements', perm: 'evenements.catalogue' },
   ] },
+  { title: 'Communication', color: '#F472B6', open: false, items: [
+    { href: '/admin/communication', label: 'Tableau de bord', perm: 'communication.tableau' },
+    { href: '/admin/communication/entreprises', label: 'Entreprises et réseaux', perm: 'communication.entreprises' },
+    { href: '/admin/communication/publications', label: 'Publications', perm: 'communication.publications' },
+    { href: '/admin/communication/calendrier', label: 'Calendrier éditorial', perm: 'communication.calendrier' },
+  ] },
   { title: 'Mon travail', color: '#4ADE80', open: true, items: [
     { href: '/equipe', label: 'Mon espace', perm: 'taches', primary: true },
     { href: '/equipe/reseaux', label: 'Réseaux sociaux', perm: 'taches' },

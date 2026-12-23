@@ -27,6 +27,18 @@ async function need(perm: Perm) {
   return { a, db }
 }
 
+/** Réseaux sociaux : accessible avec l'espace équipe (taches) ou le module Communication. */
+async function needSocial(write: 'post' | 'account') {
+  const a = await getAccess()
+  if (!a) redirect('/equipe/login')
+  const ok = write === 'post' ? can(a, 'taches') || can(a, 'communication.publications.modifier') : can(a, 'taches_equipe') || can(a, 'communication.entreprises.modifier')
+  if (!ok) redirect('/admin?refus=communication')
+  const db = await sessionClient()
+  if (!db) redirect('/equipe/login')
+  return { a, db }
+}
+const refreshSocial = () => { revalidatePath('/equipe/reseaux'); revalidatePath('/admin/communication', 'layout') }
+
 /** Connexion de l'espace équipe (e-mail et mot de passe, comme le backoffice). */
 export async function teamSignIn(_: FormState, f: FormData): Promise<FormState> {
   const db = await sessionClient()
@@ -300,7 +312,7 @@ const POST_STATUS = ['planifie', 'redaction', 'a_valider', 'valide', 'publie', '
 
 /** Importe le calendrier éditorial T1 2027 (AITECH CI et HR Talents Partners) ; sans doublon si on relance l'import. */
 export async function importCalendar() {
-  const { db } = await need('taches_equipe')
+  const { db } = await needSocial('account')
   const rows = (await import('@/lib/calendrier-t1-2027.json')).default as { day: string; time: string; page: string; networks: string; pillar: string; format: string; theme: string; hook: string; copy: string; cta: string; visual: string; hashtags: string; kpi: string }[]
   const { data: accounts } = await db.from('social_accounts').select('id, name')
   const idOf = new Map((accounts ?? []).map((x) => [x.name as string, x.id as string]))
@@ -312,12 +324,12 @@ export async function importCalendar() {
     hook: r.hook, copy: r.copy, cta: r.cta, visual_brief: r.visual, hashtags: r.hashtags, kpi: r.kpi, status: 'planifie',
   }))
   await db.from('social_posts').upsert(payload, { onConflict: 'account_id,day,theme', ignoreDuplicates: true })
-  revalidatePath('/equipe/reseaux')
+  refreshSocial()
 }
 
 /** Met à jour le suivi d'une publication : statut, responsable, lien, résultats. */
 export async function savePost(f: FormData) {
-  const { db } = await need('taches')
+  const { db } = await needSocial('post')
   const status = str(f, 'status')
   if (!(POST_STATUS as readonly string[]).includes(status)) return
   const n = (k: string) => { const v = str(f, k); return v === '' ? null : Math.max(0, Math.round(Number(v.replace(/\s/g, '').replace(',', '.')) || 0)) }
@@ -326,25 +338,25 @@ export async function savePost(f: FormData) {
     status, owner: str(f, 'owner') || null, post_url: /^https?:\/\//.test(url) ? url : null, reach: n('reach'), engagement: n('engagement'), note: str(f, 'note').slice(0, 500) || null,
     published_at: status === 'publie' ? new Date().toISOString() : null, updated_at: new Date().toISOString(),
   }).eq('id', str(f, 'id'))
-  revalidatePath('/equipe/reseaux')
+  refreshSocial()
 }
 
 /** Ajoute une publication hors calendrier (client en prestation, publication ponctuelle). */
 export async function addPost(f: FormData) {
-  const { db } = await need('taches')
+  const { db } = await needSocial('post')
   const day = str(f, 'day'), account = str(f, 'account_id'), theme = str(f, 'theme').slice(0, 200)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !account || !theme) return
   await db.from('social_posts').insert({ account_id: account, day, post_time: str(f, 'time').slice(0, 5) || null, network: str(f, 'network').slice(0, 40) || 'Facebook', networks: str(f, 'network').slice(0, 40) || null, format: str(f, 'format').slice(0, 80) || null, theme, copy: str(f, 'copy').slice(0, 2000) || null })
-  revalidatePath('/equipe/reseaux')
+  refreshSocial()
 }
 
 /** Ajoute une page gérée (client en prestation). */
 export async function addAccount(f: FormData) {
-  const { db } = await need('taches_equipe')
+  const { db } = await needSocial('account')
   const name = str(f, 'name').slice(0, 120)
   if (!name) return
   await db.from('social_accounts').insert({ name, own: false, networks: str(f, 'networks').split(',').map((x) => x.trim()).filter(Boolean), contact: str(f, 'contact').slice(0, 200) || null })
-  revalidatePath('/equipe/reseaux')
+  refreshSocial()
 }
 
 /** Envoie à la personne connectée le rapport de la période (synthèse chiffrée), par e-mail. */

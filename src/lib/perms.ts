@@ -26,6 +26,12 @@ export const CATALOG: Module[] = [
   ] },
   { key: 'courriers', label: 'Courriers : rédiger', group: 'Clients et ventes', can: ['Rédiger des courriers avec l’IA', 'Demander la validation du DG'], menus: [] },
   { key: 'courriers_valider', label: 'Courriers : valider, signer, envoyer (DG)', group: 'Clients et ventes', can: ['Valider ou refuser', 'Apposer signature et cachet', 'Envoyer le courrier au client'], risk: 'Engage l’entreprise : à réserver à la direction générale.', menus: [] },
+  { key: 'communication', label: 'Communication', group: 'Communication', can: ['Pages et réseaux de chaque entreprise', 'Publications et calendrier éditorial (import d’un fichier)'], menus: [
+    { key: 'tableau', label: 'Tableau de bord', can: 'Avancement des publications par entreprise', actions: [] },
+    { key: 'publications', label: 'Publications', can: 'Planning, statuts, liens et résultats', actions: [A('modifier', 'Créer et modifier'), A('supprimer', 'Supprimer', 'Suppression définitive')] },
+    { key: 'calendrier', label: 'Calendrier éditorial', can: 'Importer un calendrier et générer le planning', actions: [A('importer', 'Importer un calendrier'), A('supprimer', 'Supprimer un import', 'Supprime toutes ses publications')] },
+    { key: 'entreprises', label: 'Entreprises et réseaux', can: 'Pages suivies et leurs réseaux', actions: [A('modifier', 'Créer et modifier')] },
+  ] },
   { key: 'boutique', label: 'Boutique', group: 'Catalogue', can: ['Commandes et produits'], menus: [
     { key: 'commandes', label: 'Commandes', can: 'Suivi des commandes', actions: [A('voir', 'Voir les commandes'), A('traiter', 'Changer le statut')] },
     { key: 'produits', label: 'Produits', can: 'Catalogue produits et prix', actions: [A('voir', 'Voir'), A('modifier', 'Créer et modifier'), A('supprimer', 'Supprimer', 'Suppression définitive')] },
