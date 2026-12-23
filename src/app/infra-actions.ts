@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { COOKIE, KINDS, getKinds, ticketPath, SESSION_HOURS, getSession, rpc, sessionToken, tell, type Brand } from '@/lib/infra'
 import { loadConfig, notify, sendEmail, sendWhatsApp } from '@/lib/notify'
-import { SITE_URL, ADMIN_URL } from '@/lib/site'
+import { SITE_URL } from '@/lib/site'
 import { parseFiles } from '@/lib/infra-files'
 
 export type OtpState = { step: 'target' | 'code'; target?: string; message?: string; error?: boolean }
@@ -119,7 +119,7 @@ export async function addComment(_: TicketState, f: FormData): Promise<TicketSta
   const pj = files.length ? `${files.length} pièce${files.length > 1 ? 's' : ''} jointe${files.length > 1 ? 's' : ''}` : ''
   if (r.assigned_to) {
     const tech = await rpc<{ name: string; email: string | null; phone: string | null }>('infra_staff_contact', { p_user: r.assigned_to })
-    if (tech) tell(tech, `Réponse du client sur ${r.number}`, `Le client a répondu sur ${r.number}`, [`Ticket ${r.number} : ${r.subject}`, clean(f.get('body'), 300), ...(pj ? [pj] : [])], 'infra_tech_reply', { label: 'Répondre au client', url: `${ADMIN_URL}/admin/infogerance/${id}` }, { facts: [['Ticket', r.number ?? ''], ['Sujet', r.subject ?? '']] })
+    if (tech) tell(tech, `Réponse du client sur ${r.number}`, `Le client a répondu sur ${r.number}`, [`Ticket ${r.number} : ${r.subject}`, clean(f.get('body'), 300), ...(pj ? [pj] : [])], 'infra_tech_reply', { label: 'Répondre au client', url: `${SITE_URL}/admin/infogerance/${id}` }, { facts: [['Ticket', r.number ?? ''], ['Sujet', r.subject ?? '']] })
   } else notify({ event: 'infra_reply', admin: { subject: `Réponse client sur ${r.number}`, lines: [`${r.subject}`, clean(f.get('body'), 300), ...(pj ? [pj] : [])] } })
   revalidatePath(`/assistance/ticket/${id}`)
   return { ok: true, message: 'Message envoyé.' }

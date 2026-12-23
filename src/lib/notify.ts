@@ -1,5 +1,4 @@
 import 'server-only'
-import { ADMIN_URL } from '@/lib/site'
 import { after } from 'next/server'
 import { accessToken, decrypt } from './payment'
 import { publicClient } from './supabase'
@@ -149,7 +148,7 @@ async function deliver(n: Notice) {
     if (phone) jobs.push(sendWhatsApp(c, phone, name, [...lines, cta ? `${cta.label} : ${cta.url}` : ''].filter(Boolean).join('\n'), n.event))
   }
   if (n.admin && c.notify_admin) {
-    for (const to of (c.admin_emails ?? '').split(/[,;\s]+/).filter(Boolean)) jobs.push(sendEmail(c, to, `[Site] ${n.admin.subject}`, n.admin.subject, n.admin.lines, `${n.event}:admin`, { label: 'Ouvrir le backoffice', url: `${ADMIN_URL}/admin` }))
+    for (const to of (c.admin_emails ?? '').split(/[,;\s]+/).filter(Boolean)) jobs.push(sendEmail(c, to, `[Site] ${n.admin.subject}`, n.admin.subject, n.admin.lines, `${n.event}:admin`, { label: 'Ouvrir le backoffice', url: `${SITE_URL}/admin` }))
     for (const ph of (c.admin_whatsapp ?? '').split(/[,;]+/).map((s) => s.trim()).filter(Boolean)) jobs.push(sendWhatsApp(c, ph, 'équipe AITECH', `${n.admin.subject}\n${n.admin.lines.join('\n')}`, `${n.event}:admin`))
   }
   await Promise.allSettled(jobs)

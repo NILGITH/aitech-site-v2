@@ -9,7 +9,7 @@ import { can, getAccess, type Perm } from '@/lib/access'
 import { encrypt, encryptionReady } from '@/lib/payment'
 import { loadConfig, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { aiComplete, aiConfigured, PROVIDERS } from '@/lib/ai'
-import { SITE_URL, ADMIN_URL } from '@/lib/site'
+import { SITE_URL } from '@/lib/site'
 import { ACTION_STATUS, isPoste, POSTES, postesLabel, today, type Status } from '@/lib/tasks'
 import type { FormState } from '@/app/actions'
 import { getWorkCal } from '@/lib/workcal-server'
@@ -112,7 +112,7 @@ export async function submitReport(_: FormState, f: FormData): Promise<FormState
       const lines = [`${who} (${postesLabel(a.postes?.length ? a.postes : a.poste ? [a.poste] : []) || 'équipe'}) a envoyé son rapport du ${day}.`,
         ...(row.blockers ? [`Blocages : ${row.blockers}`] : []), ...(row.opportunity ? [`Opportunité : ${row.opportunity}`] : []), ...(row.summary ? [`Bilan : ${row.summary}`] : [])]
       for (const d of (dgs ?? []) as { name: string | null; email: string | null; phone: string | null }[]) {
-        if (d.email) await sendEmail(c, d.email, `Rapport du soir : ${who}`, `Rapport du soir de ${who}`, lines, 'task_report', { label: 'Voir le suivi', url: `${ADMIN_URL}/admin/taches` })
+        if (d.email) await sendEmail(c, d.email, `Rapport du soir : ${who}`, `Rapport du soir de ${who}`, lines, 'task_report', { label: 'Voir le suivi', url: `${SITE_URL}/admin/taches` })
         if (d.phone && row.blockers) await sendWhatsApp(c, d.phone, d.name || 'DG', `Blocage signalé par ${who} : ${row.blockers}`, 'task_report')
       }
     })
@@ -136,7 +136,7 @@ export async function assignTask(_: FormState, f: FormData): Promise<FormState> 
     const c = await loadConfig()
     if (!c) return
     const lines = [`Une tâche vous est confiée : ${title}.`, `À terminer pour le ${due.split('-').reverse().join('/')}.`, ...(str(f, 'detail') ? [str(f, 'detail')] : [])]
-    if (m.email) await sendEmail(c, m.email, 'Nouvelle tâche confiée', 'Une tâche vous est confiée', [`Bonjour ${m.full_name ?? ''},`, ...lines], 'task_assign', { label: 'Ouvrir mon espace', url: `${ADMIN_URL}/equipe` })
+    if (m.email) await sendEmail(c, m.email, 'Nouvelle tâche confiée', 'Une tâche vous est confiée', [`Bonjour ${m.full_name ?? ''},`, ...lines], 'task_assign', { label: 'Ouvrir mon espace', url: `${SITE_URL}/equipe` })
     if (m.phone) await sendWhatsApp(c, m.phone, m.full_name ?? 'collègue', lines.join(' '), 'task_assign')
   })
   revalidatePath('/admin/taches', 'layout')
@@ -153,8 +153,8 @@ export async function sendRelance(_: FormState, f: FormData): Promise<FormState>
   if (!c) return { ok: false, message: 'Notifications non configurées.' }
   const note = str(f, 'note')
   const lines = ['Rappel de la direction : merci de mettre à jour vos tâches et d\'envoyer votre rapport du soir avant 17 h 30.', ...(note ? [note] : [])]
-  const a = m.email ? await sendEmail(c, m.email, 'Rappel : tâches et rapport du soir', 'Rappel de la direction', [`Bonjour ${m.full_name ?? ''},`, ...lines], 'task_relance', { label: 'Ouvrir mon espace', url: `${ADMIN_URL}/equipe` }) : false
-  const b = m.phone && !a ? await sendWhatsApp(c, m.phone, m.full_name ?? 'collègue', `${lines.join(' ')} ${ADMIN_URL}/equipe`, 'task_relance') : false
+  const a = m.email ? await sendEmail(c, m.email, 'Rappel : tâches et rapport du soir', 'Rappel de la direction', [`Bonjour ${m.full_name ?? ''},`, ...lines], 'task_relance', { label: 'Ouvrir mon espace', url: `${SITE_URL}/equipe` }) : false
+  const b = m.phone && !a ? await sendWhatsApp(c, m.phone, m.full_name ?? 'collègue', `${lines.join(' ')} ${SITE_URL}/equipe`, 'task_relance') : false
   if (!a && !b) return { ok: false, message: "Aucun message n'a pu partir (e-mail ou WhatsApp désactivé, ou coordonnées manquantes)." }
   await db.from('task_relances').insert({ user_id, day: today(), kind: 'manuelle', detail: note || null })
   revalidatePath('/admin/taches', 'layout')
@@ -234,7 +234,7 @@ export async function inviteMember(_: FormState & { link?: string }, f: FormData
   const token = randomBytes(24).toString('base64url')
   const { error } = await db.from('staff_invites').insert({ email, full_name: full_name || null, role_id: role.id, poste: postes[0], postes, phone: phone || null, token_hash: createHash('sha256').update(token).digest('hex'), invited_by: a.user_id })
   if (error) return { ok: false, message: "L'invitation n'a pas pu être créée (droit « Utilisateurs » requis)." }
-  const link = `${ADMIN_URL}/admin/invitation?jeton=${token}`
+  const link = `${SITE_URL}/admin/invitation?jeton=${token}`
   const r = await deliverInvite(email, full_name || null, postes, phone || null, link)
   revalidatePath('/admin/taches/membres')
   const via = viaText(r)
@@ -260,7 +260,7 @@ export async function resendInvite(_: FormState & { link?: string }, f: FormData
   const token = randomBytes(24).toString('base64url')
   const { error } = await db.from('staff_invites').update({ token_hash: createHash('sha256').update(token).digest('hex'), expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), claimed_at: null, created_at: new Date().toISOString() }).eq('id', inv.id)
   if (error) return { ok: false, message: "Le renvoi n'a pas pu être préparé." }
-  const link = `${ADMIN_URL}/admin/invitation?jeton=${token}`
+  const link = `${SITE_URL}/admin/invitation?jeton=${token}`
   const r = await deliverInvite(inv.email, inv.full_name, inv.postes?.length ? inv.postes : inv.poste ? [inv.poste] : [], inv.phone, link)
   revalidatePath('/admin/taches/membres')
   const via = viaText(r)
@@ -284,7 +284,7 @@ export async function sendAccessLink(_: FormState & { link?: string }, f: FormDa
   if (!url || !anon) return { ok: false, message: 'Envoi impossible pour le moment.' }
   const { createClient } = await import('@supabase/supabase-js')
   const c = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } })
-  const { error } = await c.auth.resetPasswordForEmail(email, { redirectTo: `${ADMIN_URL}/admin/auth/confirm?next=${encodeURIComponent('/admin/profil?reinit=1')}` })
+  const { error } = await c.auth.resetPasswordForEmail(email, { redirectTo: `${SITE_URL}/admin/auth/confirm?next=${encodeURIComponent('/admin/profil?reinit=1')}` })
   if (error) return { ok: false, message: "Le lien n'a pas pu être envoyé (réessayez dans une minute)." }
   return { ok: true, message: `Lien de connexion et de choix du mot de passe envoyé à ${email}.` }
 }
@@ -365,7 +365,7 @@ export async function emailReport(f: FormData) {
   const lines = [`Période : du ${from} au ${to}.`, `Tâches faites : ${done} sur ${t.length}${t.length ? ` (${Math.round((done / t.length) * 100)} %)` : ''}.`, `Rapports du soir reçus : ${(reps ?? []).length}.`,
     ...(reps ?? []).filter((x) => x.blockers).slice(0, 8).map((x) => `Blocage (${x.day}) : ${x.blockers}`), ...(reps ?? []).filter((x) => x.opportunity).slice(0, 8).map((x) => `Opportunité (${x.day}) : ${x.opportunity}`)]
   const c = await loadConfig()
-  if (c && a.email) await sendEmail(c, a.email, `Rapport ${kind === 'mois' ? 'mensuel' : 'hebdomadaire'} AITECH`, `Rapport ${kind === 'mois' ? 'mensuel' : 'hebdomadaire'}`, [`Bonjour ${(a.full_name || '').split(' ')[0]},`, ...lines], 'task_report_period', { label: 'Voir le rapport complet', url: `${ADMIN_URL}/equipe/rapports?type=${kind}&ref=${ref}` })
+  if (c && a.email) await sendEmail(c, a.email, `Rapport ${kind === 'mois' ? 'mensuel' : 'hebdomadaire'} AITECH`, `Rapport ${kind === 'mois' ? 'mensuel' : 'hebdomadaire'}`, [`Bonjour ${(a.full_name || '').split(' ')[0]},`, ...lines], 'task_report_period', { label: 'Voir le rapport complet', url: `${SITE_URL}/equipe/rapports?type=${kind}&ref=${ref}` })
   revalidatePath('/equipe/rapports')
 }
 

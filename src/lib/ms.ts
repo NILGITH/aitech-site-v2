@@ -1,10 +1,10 @@
 import 'server-only'
-import { ADMIN_URL } from '@/lib/site'
+import { SITE_URL } from './site'
 
 /** Connexion Microsoft 365 / Outlook (Microsoft Graph, lecture seule du courrier). Variables Vercel : MS_CLIENT_ID, MS_CLIENT_SECRET, MS_TENANT (facultatif). */
 const tenant = () => process.env.MS_TENANT || 'common'
 export const msConfigured = () => !!(process.env.MS_CLIENT_ID && process.env.MS_CLIENT_SECRET)
-export const msRedirect = `${ADMIN_URL}/api/ms/callback`
+export const msRedirect = `${SITE_URL}/api/ms/callback`
 const SCOPE = 'offline_access User.Read Mail.Read'
 
 export function msAuthUrl(state: string) {

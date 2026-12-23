@@ -1,8 +1,8 @@
 import 'server-only'
-import { ADMIN_URL } from '@/lib/site'
 import { accessToken } from './payment'
 import { loadConfig, sendEmail, sendWhatsApp } from './notify'
 import { publicClient } from './supabase'
+import { SITE_URL } from './site'
 
 export const CATS: Record<string, string> = { internet: 'Internet', messagerie: 'Messagerie', domaine: 'Nom de domaine', serveur: 'Serveur / hébergement', licence: 'Licence logiciel', telephonie: 'Téléphonie', autre: 'Autre' }
 export const PERIODS: Record<string, string> = { mensuel: 'Mensuel', trimestriel: 'Trimestriel', semestriel: 'Semestriel', annuel: 'Annuel', biennal: 'Tous les 2 ans' }
@@ -34,8 +34,8 @@ export async function runSubscriptionCron() {
       for (const p of (c.admin_whatsapp ?? '').split(/[,;]+/).map((x) => x.trim()).filter(Boolean)) phones.add(p)
     }
     let ok = false
-    for (const to of emails) ok = (await sendEmail(c, to, subject, late ? 'Abonnement en retard' : 'Abonnement à payer', ['Bonjour,', ...lines], 'subscription_reminder', { label: 'Voir les abonnements', url: `${ADMIN_URL}/admin/abonnements` }, facts)) || ok
-    const text = `${late ? '⚠️ ' : ''}${s.name} : ${amountText(Number(s.amount), s.currency)}, échéance ${when(s.days_left)}. ${ADMIN_URL}/admin/abonnements`
+    for (const to of emails) ok = (await sendEmail(c, to, subject, late ? 'Abonnement en retard' : 'Abonnement à payer', ['Bonjour,', ...lines], 'subscription_reminder', { label: 'Voir les abonnements', url: `${SITE_URL}/admin/abonnements` }, facts)) || ok
+    const text = `${late ? '⚠️ ' : ''}${s.name} : ${amountText(Number(s.amount), s.currency)}, échéance ${when(s.days_left)}. ${SITE_URL}/admin/abonnements`
     for (const p of phones) ok = (await sendWhatsApp(c, p, s.owner?.name?.split(' ')[0] || 'bonjour', text.slice(0, 700), 'subscription_reminder')) || ok
     if (ok) { sent++; await db.rpc('subscription_reminded', { p_token: token, p_id: s.id, p_due: s.next_due, p_stage: s.days_left }) }
   }
