@@ -104,7 +104,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       <aside>
         <img src="/images/logo-white.png" alt="Aitech" style={{ height: 48, width: 'auto', alignSelf: 'flex-start', marginBottom: 6 }} />
         <Link href="/admin/profil" className="who"><strong>{a.full_name || a.email}</strong><span>{a.role} · Mon profil</span></Link>
-        {TOP.map((it) => <NavLink key={it.href} href={it.href} primary={it.primary}>{it.label}</NavLink>)}
+        {TOP.filter(() => can(a, 'tableau')).map((it) => <NavLink key={it.href} href={it.href} primary={it.primary}>{it.label}</NavLink>)}
         {GROUPS.map((g) => {
           const items = g.items.filter((it) => !it.perm || can(a, it.perm))
           if (items.length === 0) return null

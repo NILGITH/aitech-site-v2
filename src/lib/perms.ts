@@ -11,6 +11,9 @@ export type Module = { key: string; label: string; group: string; can: string[];
 const A = (key: string, label: string, risk?: string): Action => ({ key, label, risk })
 
 export const CATALOG: Module[] = [
+  { key: 'tableau', label: 'Tableau de bord principal', group: 'Général', can: ['Voir le tableau de bord de l’accueil : devis, commandes, inscriptions, événements, sondage'], menus: [
+    { key: 'principal', label: 'Tableau de bord', can: 'Chiffres clés et activité récente', actions: [] },
+  ] },
   { key: 'devis', label: 'Devis et proformas', group: 'Clients et ventes', can: ['Traiter les demandes de devis', 'Créer, envoyer, accepter ou refuser devis et proformas'], menus: [
     { key: 'demandes', label: 'Demandes de devis', can: 'Demandes reçues du site', actions: [A('voir', 'Voir les demandes'), A('traiter', 'Traiter (statut, créer un devis)'), A('supprimer', 'Supprimer une demande', 'Suppression définitive')] },
     { key: 'documents', label: 'Devis et proformas', can: 'Documents envoyés aux clients', actions: [A('voir', 'Voir et télécharger'), A('creer', 'Créer'), A('modifier', 'Modifier (lignes, remises, conditions)'), A('envoyer', 'Envoyer au client (avec copies)', 'Engage l’entreprise'), A('supprimer', 'Supprimer ou annuler', 'Suppression définitive')] },

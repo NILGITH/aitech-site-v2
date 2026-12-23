@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { getAccess, onlyTeamSpace } from '@/lib/access'
+import { can, getAccess, onlyTeamSpace } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
 import { poll } from '@/lib/data'
 import { formatXof } from '@/lib/format'
@@ -13,9 +13,19 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const { refus } = await searchParams
   const me = await getAccess()
   if (me && onlyTeamSpace(me)) redirect('/equipe')
+  if (!can(me, 'tableau')) {
+    return (
+      <div className="stack" style={{ gap: 16 }}>
+        <h1 className="h2">Bienvenue{me?.full_name ? `, ${me.full_name}` : ''}</h1>
+        {refus && <p className="warn" role="alert">Votre profil ne donne pas accès à cette partie du backoffice. Demandez à un administrateur de modifier vos autorisations si besoin.</p>}
+        <p className="muted">Le tableau de bord principal est réservé à l’administrateur et aux personnes à qui l’accès a été donné. Utilisez le menu à gauche pour ouvrir vos modules.</p>
+      </div>
+    )
+  }
+  const money = can(me, 'compta.compta.voir')
   const db = (await sessionClient())!
   const monthStart = new Date(); monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0)
-  const [quotes, orders, enrolls, regs, events, txs, votes, pay] = await Promise.all([
+  const [quotes, orders, enrolls, regs, events, txs, votes, pay, accInv, accPay] = await Promise.all([
     db.from('quote_requests').select('name, company, status, created_at').order('created_at', { ascending: false }).limit(2000),
     db.from('orders').select('reference, customer_name, total_xof, amount_paid, status, created_at, paid_at').order('created_at', { ascending: false }).limit(500),
     db.from('training_enrollments').select('reference, full_name, training_title, amount_xof, amount_paid, status, created_at, paid_at').order('created_at', { ascending: false }).limit(500),
@@ -24,6 +34,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     db.from('payment_transactions').select('amount_xof, mode, created_at').order('created_at', { ascending: false }).limit(1000),
     db.from('poll_votes').select('challenge'),
     db.from('payment_settings').select('enabled, mode').eq('id', 1).maybeSingle(),
+    money ? db.from('acc_invoices').select('id, number, client_name, amount, status, due_on').eq('status', 'emise').limit(3000) : Promise.resolve({ data: [] }),
+    money ? db.from('acc_payments').select('invoice_id, amount, paid_on').limit(10000) : Promise.resolve({ data: [] }),
   ])
   const O = orders.data ?? [], E = enrolls.data ?? [], R = regs.data ?? [], Q = quotes.data ?? [], T = txs.data ?? []
 
@@ -59,6 +71,18 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const counts = poll.map((o) => ({ label: o.label, n: (votes.data ?? []).filter((v) => v.challenge === o.id).length }))
   const totalVotes = counts.reduce((s, c) => s + c.n, 0)
   const p = pay.data
+  // Comptabilité : encaissements enregistrés et factures émises pas encore soldées.
+  const todayIso = new Date().toISOString().slice(0, 10), monthIso = todayIso.slice(0, 7)
+  const AP = (accPay.data ?? []) as { invoice_id: string; amount: number | string; paid_on: string }[]
+  const AI = (accInv.data ?? []) as { id: string; number: string; client_name: string; amount: number | string; due_on: string | null }[]
+  const paidBy = new Map<string, number>()
+  for (const x of AP) paidBy.set(x.invoice_id, (paidBy.get(x.invoice_id) ?? 0) + Number(x.amount))
+  const accMonth = AP.filter((x) => x.paid_on.startsWith(monthIso)).reduce((n, x) => n + Number(x.amount), 0)
+  const accTotal = AP.reduce((n, x) => n + Number(x.amount), 0)
+  const pending = AI.map((i) => ({ ...i, left: Number(i.amount) - (paidBy.get(i.id) ?? 0) })).filter((i) => i.left > 0.5).sort((a, b) => (a.due_on ?? '9999').localeCompare(b.due_on ?? '9999'))
+  const pendingSum = pending.reduce((n, i) => n + i.left, 0)
+  const late = pending.filter((i) => i.due_on && i.due_on < todayIso)
+  const lateSum = late.reduce((n, i) => n + i.left, 0)
 
   return (
     <div className="stack dash" style={{ gap: 36 }}>
@@ -76,6 +100,22 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="kpi"><span>Paiements en ligne</span><b>{online.length}</b><small>{formatXof(online.reduce((n, t) => n + t.amount_xof, 0))} via Kkiapay (production)</small></div>
         <div className="kpi"><span>Devis ouverts</span><b>{Q.length - closedQ}</b><small>ouvertes · {closedQ} clôturée{closedQ > 1 ? 's' : ''} (traitées ou archivées)</small></div>
       </section>
+
+      {money && (
+        <section className="stack" style={{ gap: 14 }} aria-label="Comptabilité">
+          <div className="row" style={{ justifyContent: 'space-between' }}><h2 className="h3">Encaissements et factures</h2><Link className="link" href="/admin/compta">Ouvrir la comptabilité</Link></div>
+          <div className="kpis">
+            <div className="kpi main"><span>Encaissements du mois</span><b>{formatXof(accMonth)}</b><small>{formatXof(accTotal)} encaissés au total</small></div>
+            <div className="kpi"><span>Factures en attente d’encaissement</span><b>{formatXof(pendingSum)}</b><small>{pending.length} facture{pending.length > 1 ? 's' : ''} à encaisser</small></div>
+            <div className="kpi"><span>Dont en retard</span><b>{formatXof(lateSum)}</b><small>{late.length} facture{late.length > 1 ? 's' : ''} échue{late.length > 1 ? 's' : ''}</small></div>
+          </div>
+          {pending.length > 0 && (
+            <ul className="evlist">{pending.slice(0, 8).map((i) => (
+              <li key={i.id}><div><strong>{i.number} · {i.client_name}</strong><span className="muted">{i.due_on ? `échéance ${new Date(`${i.due_on}T12:00:00Z`).toLocaleDateString('fr-FR')}` : 'sans échéance'}{i.due_on && i.due_on < todayIso ? ' · en retard' : ''}</span></div><div className="fill"><span>{formatXof(i.left)} restant{Number(i.amount) !== i.left ? ` sur ${formatXof(Number(i.amount))}` : ''}</span></div></li>
+            ))}</ul>
+          )}
+        </section>
+      )}
 
       <section className="stack" style={{ gap: 14 }}>
         <h2 className="h3">À traiter</h2>
