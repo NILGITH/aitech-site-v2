@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { can, getAccess, requirePerm } from '@/lib/access'
 import { sessionClient } from '@/lib/supabase'
-import { bulkDocuments, createBlankQuote, deleteDocument, transformDocument } from '@/app/devis-actions'
+import { bulkDocuments, createBlankQuote, createQuoteFromFile, deleteDocument, transformDocument } from '@/app/devis-actions'
 import SelectAll from '@/components/admin/SelectAll'
 import PreviewModal from '@/components/admin/PreviewModal'
 import PwField from '@/components/admin/PwField'
@@ -9,6 +9,8 @@ import { day } from '@/lib/adminList'
 import LiveFilter from '@/components/admin/LiveFilter'
 import EyeLink from '@/components/admin/EyeLink'
 import { KIND_LABEL, MODEL_HINT, MODEL_LABEL, STATUS_LABEL, money, totals, type QItem, type QuoteKind, type QuoteModel, type QuoteStatus } from '@/lib/quotes'
+
+export const maxDuration = 60
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Devis et proformas' }
@@ -41,6 +43,18 @@ export default async function Documents({ searchParams }: { searchParams: Promis
           ))}
         </div>
       </div>
+      <details className="a-card" style={{ padding: 14 }}>
+        <summary><strong>Créer à partir d’un fichier</strong> <span className="muted">(demande de prix, liste de matériel, devis fournisseur, Excel, PDF, image, Word)</span></summary>
+        <form action={createQuoteFromFile} className="tk-form" style={{ marginTop: 10 }}>
+          <div className="field"><label htmlFor="qf-f">Fichier *</label><input id="qf-f" name="file" type="file" required accept=".pdf,.xlsx,.csv,.txt,.md,.docx,.png,.jpg,.jpeg,.webp,.html,.eml" /></div>
+          <div className="two">
+            <div className="field"><label htmlFor="qf-m">Type de document</label><select id="qf-m" name="model" defaultValue="proforma"><option value="proforma">Proforma</option><option value="materiel">Devis matériel</option><option value="projet">Devis projet</option><option value="service">Devis service</option><option value="formation">Devis formation</option></select></div>
+            <div className="field"><label htmlFor="qf-n">Précision (facultatif)</label><input id="qf-n" name="note" placeholder="Ex. client : Société X, remise de 5 %" /></div>
+          </div>
+          <p className="muted" style={{ margin: 0 }}>L’IA remplit le client et les lignes ; les prix absents du fichier restent à saisir. Vous relisez et complétez avant tout envoi. 3,8 Mo maximum.</p>
+          <button className="btn" type="submit" style={{ alignSelf: 'flex-start' }}>Créer le document</button>
+        </form>
+      </details>
       {ok && <p className="g-ok" role="status">{ok}</p>}
       {err && <p className="g-err" role="alert">{err}</p>}
       {erreur && <p className="notice err" role="alert">Le document n’a pas pu être créé. Réessayez.</p>}

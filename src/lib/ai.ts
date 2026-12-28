@@ -77,7 +77,8 @@ export async function aiComplete(req: AiReq): Promise<AiRes> {
     } catch (e) { tried.push({ provider: id, reason: e instanceof Skip ? e.message : 'injoignable' }) }
   }
   const any = PROVIDERS.some((p) => k[p.id])
-  return { ok: false, text: '', tried, message: any ? "Aucune IA n'a pu répondre (quota atteint ou service indisponible sur toutes les clés). Réessayez plus tard." : "Aucune IA n'est activée : la direction doit saisir au moins une clé dans Paramètres › Assistance IA." }
+  const why = tried.length ? ` Détail : ${tried.map((t) => `${PROVIDERS.find((x) => x.id === t.provider)?.label} (${t.reason.slice(0, 140)})`).join(' ; ')}.` : ''
+  return { ok: false, text: '', tried, message: any ? `Aucune IA n'a pu répondre.${why} Réessayez ou vérifiez les clés dans Paramètres › Assistance IA.` : "Aucune IA n'est activée : la direction doit saisir au moins une clé dans Paramètres › Assistance IA." }
 }
 
 /** Extrait le premier tableau ou objet JSON d'une réponse. */

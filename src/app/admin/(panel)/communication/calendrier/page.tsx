@@ -3,6 +3,8 @@ import { sessionClient } from '@/lib/supabase'
 import { importEditorial, deleteImport } from '@/app/communication-actions'
 import PwField from '@/components/admin/PwField'
 
+export const maxDuration = 60
+
 export const metadata = { title: 'Calendrier éditorial' }
 
 export default async function Calendrier({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {

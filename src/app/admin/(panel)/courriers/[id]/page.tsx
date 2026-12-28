@@ -1,5 +1,7 @@
 import LetterView from '@/components/letters/LetterView'
 
+export const maxDuration = 60
+
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Courrier' }
 
