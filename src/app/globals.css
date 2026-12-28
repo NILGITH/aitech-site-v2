@@ -1576,3 +1576,6 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
 .ai-app .letter{white-space:pre-wrap;overflow-wrap:anywhere;background:#F8FAFD;border:1px solid #D9E2F0;border-radius:10px;padding:16px 18px;font:16px/1.7 Urbanist,system-ui,sans-serif;color:#14161A;margin:0}
 .ai-app .md pre,.ai-app pre{white-space:pre-wrap;overflow-wrap:anywhere}
 @media (max-width:900px){.ai-page{height:calc(100dvh - 90px)}.ai-app{height:auto}.ai-app .chat-flow{padding:52px 14px 8px}}
+.ai-app{grid-template-rows:minmax(0,1fr)}
+.ai-main{height:100%}
+.ai-app .chat{max-height:none;min-height:0;padding:0;gap:0;border-radius:0;background:#fff;overflow:hidden;flex:1}
