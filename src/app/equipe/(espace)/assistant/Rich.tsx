@@ -30,13 +30,17 @@ function Svg({ code }: { code: string }) {
       <button type="button" className="btn small dark" onClick={() => save('image-ia.svg', new Blob([code], { type: 'image/svg+xml' }))}>Télécharger en SVG</button>
     </div></div>)
 }
+const PROSE = ['', 'text', 'txt', 'plaintext', 'plain', 'markdown', 'md', 'courrier', 'lettre']
 function Code({ lang, body }: { lang: string; body: string }) {
   const [ok, setOk] = useState(false)
+  if (PROSE.includes(lang)) return (<div style={{ margin: '8px 0' }}>
+    <pre className="letter">{body}</pre>
+    <div className="row" style={{ marginTop: 6 }}><button type="button" className="btn small dark" onClick={async () => { await navigator.clipboard.writeText(body); setOk(true); setTimeout(() => setOk(false), 1500) }}>{ok ? 'Copié ✓' : 'Copier le texte'}</button></div></div>)
   return (<div style={{ border: '1px solid #1f2937', borderRadius: 8, overflow: 'hidden', margin: '6px 0' }}>
     <div className="row" style={{ justifyContent: 'space-between', background: '#1f2937', color: '#e5e7eb', padding: '4px 10px', fontSize: 13 }}>
       <span>{lang || 'code'}</span>
       <button type="button" className="btn small" onClick={async () => { await navigator.clipboard.writeText(body); setOk(true); setTimeout(() => setOk(false), 1500) }}>{ok ? 'Copié ✓' : 'Copier'}</button></div>
-    <pre style={{ margin: 0, padding: 12, overflowX: 'auto', background: '#0f172a', color: '#e2e8f0', fontSize: 13, lineHeight: 1.5 }}><code>{body}</code></pre></div>)
+    <pre style={{ margin: 0, padding: 12, overflowX: 'auto', background: '#0f172a', color: '#e2e8f0', fontSize: 14, lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><code>{body}</code></pre></div>)
 }
 function Html({ code }: { code: string }) {
   const [view, setView] = useState(true)

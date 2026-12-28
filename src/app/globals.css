@@ -1557,3 +1557,22 @@ form.is-pending .tk-check{animation:act-spin .8s linear infinite;border-style:da
 .chat-panel.dragging{outline:3px dashed #0B5FB3;outline-offset:-6px}
 .chat-drop{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:rgba(220,235,255,.92);color:#0B3A6F;font-weight:700;font-size:16px;text-align:center;padding:20px;pointer-events:none}
 .ag-day.half{background-image:linear-gradient(135deg,transparent 60%,rgba(245,200,75,.45) 60%)}
+
+/* Assistance IA : pleine hauteur, zone de saisie large, réponses lisibles */
+.ai-page{height:calc(100dvh - 64px);min-height:560px}
+.ai-app{flex:1;height:auto;min-height:0}
+.ai-app .chat-form{flex-direction:row;margin:0 auto;gap:6px;align-items:flex-end;padding:8px 8px 8px 20px;border-radius:24px}
+.ai-app .chat-form textarea{flex:1 1 auto;width:auto;min-width:0;font-size:16px;line-height:1.55;padding:9px 0;max-height:38vh;overflow-y:auto}
+.ai-app .chat-form .send,.ai-app .chat-form button{flex:none}
+.ai-app .chat-dock{padding:8px 24px 12px}
+.ai-app .chat-note{margin-top:4px}
+.ai-app .chat-col,.ai-app .chat-form,.ai-app .chat-note{max-width:1000px}
+.ai-app .chat-flow{padding:52px 28px 8px}
+.ai-app .bubble{font-size:16px;line-height:1.7}
+.ai-app .bubble.me{max-width:min(85%,760px)}
+.ai-app .md{font-size:16px}
+.ai-app .md p{margin:10px 0}
+.ai-app .md li{margin:5px 0}
+.ai-app .letter{white-space:pre-wrap;overflow-wrap:anywhere;background:#F8FAFD;border:1px solid #D9E2F0;border-radius:10px;padding:16px 18px;font:16px/1.7 Urbanist,system-ui,sans-serif;color:#14161A;margin:0}
+.ai-app .md pre,.ai-app pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media (max-width:900px){.ai-page{height:calc(100dvh - 90px)}.ai-app{height:auto}.ai-app .chat-flow{padding:52px 14px 8px}}
