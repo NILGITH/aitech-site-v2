@@ -387,14 +387,15 @@ export async function createQuoteFromFile(f: FormData) {
     doc = up.doc ?? null
   }
   if (!doc) return back('Fichier illisible.')
-  const r = await aiComplete({ system: FILE_SYSTEM, doc, messages: [{ role: 'user', content: `Prépare ${kind === 'devis' ? 'un devis' : 'une proforma'} à partir de ce document.${str(f, 'note') ? ` Précision : ${str(f, 'note').slice(0, 500)}` : ''}` }], maxTokens: 6000 })
+  let r: Awaited<ReturnType<typeof aiComplete>>
+  try { r = await aiComplete({ system: FILE_SYSTEM, doc, messages: [{ role: 'user', content: `Prépare ${kind === 'devis' ? 'un devis' : 'une proforma'} à partir de ce document.${str(f, 'note') ? ` Précision : ${str(f, 'note').slice(0, 500)}` : ''}` }], maxTokens: 6000 }) } catch (e) { return back(`L’analyse a échoué : ${e instanceof Error ? e.message.slice(0, 160) : 'erreur inconnue'}. Réessayez avec un fichier plus léger.`) }
   if (!r.ok) return back(r.message)
   const j = parseJson<{ client_name?: string; contact_name?: string; email?: string; phone?: string; subject?: string; intro?: string; tva_rate?: number; items?: { qty?: unknown; designation?: unknown; spec?: unknown; unit_price?: unknown }[] }>(r.text, 'object')
   const items: Partial<QItem>[] = (j?.items ?? []).slice(0, 200).map((i) => ({
     qty: Math.max(1, num(i.qty) || 1), designation: String(i.designation ?? '').slice(0, 300), spec: i.spec ? String(i.spec).slice(0, 600) : null,
     unit_price: i.unit_price == null || i.unit_price === '' || num(i.unit_price) <= 0 ? null : num(i.unit_price), offered: false, period: 'Unique',
   })).filter((i) => i.designation)
-  if (!j || items.length === 0) return back('Aucune ligne n’a pu être lue dans ce fichier. Vérifiez qu’il contient des articles ou des prestations.')
+  if (!j || items.length === 0) return back(`Aucune ligne n’a pu être lue dans ce fichier${j ? '' : ` (réponse de l’IA illisible : « ${r.text.replace(/\s+/g, ' ').slice(0, 120)} »)`}. Vérifiez qu’il contient des articles ou des prestations, ou précisez-les dans le champ Précision.`)
   const id = await insertQuote(db, kind, {
     model, created_by: a.user_id, client_name: String(j.client_name || 'Nouveau client').slice(0, 160), contact_name: j.contact_name ? String(j.contact_name).slice(0, 120) : null,
     email: j.email ? String(j.email).slice(0, 160) : null, phone: j.phone ? String(j.phone).slice(0, 40) : null, subject: j.subject ? String(j.subject).slice(0, 200) : null,
