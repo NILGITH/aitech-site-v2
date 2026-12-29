@@ -8,7 +8,7 @@ import { sessionClient } from '@/lib/supabase'
 import { can, getAccess, type Perm } from '@/lib/access'
 import { encrypt, encryptionReady } from '@/lib/payment'
 import { loadConfig, sendEmail, sendWhatsApp } from '@/lib/notify'
-import { aiComplete, aiConfigured, PROVIDERS } from '@/lib/ai'
+import { aiComplete, aiConfigured, aiWhyNone, PROVIDERS } from '@/lib/ai'
 import { SITE_URL } from '@/lib/site'
 import { ACTION_STATUS, isPoste, POSTES, postesLabel, today, type Status } from '@/lib/tasks'
 import type { FormState } from '@/app/actions'
@@ -415,7 +415,7 @@ export async function askAssistant(conversationId: string | null, question: stri
   const file = up && up.ok && up.doc ? up : null
   const q = (question.trim() || (file ? 'Analyse ce document : résume-le et dis-moi ce que je dois en faire.' : '')).slice(0, 4000)
   if (!q) return { ok: false, answer: 'Écrivez votre question.' }
-  if (!(await aiConfigured()).length) return { ok: false, answer: "L'assistance n'est pas encore activée : la direction doit saisir au moins une clé IA dans Paramètres › Assistance IA." }
+  if (!(await aiConfigured()).length) return { ok: false, answer: `L'assistance n'est pas activée. ${await aiWhyNone()}` }
   const { data: allowed } = await db.rpc('ai_hit', { p_limit: 40 })
   if (!allowed) return { ok: false, answer: 'Limite de 40 questions par jour atteinte. Réessayez demain.' }
   const day = today()

@@ -27,6 +27,14 @@ async function keys(): Promise<Keys> {
     claudeModel: c?.anthropic_model,
   }
 }
+/** Explique pourquoi aucune clé n'est utilisable (lecture des réglages impossible, clé illisible ou absente). */
+export async function aiWhyNone(): Promise<string> {
+  const c = await loadConfig().catch(() => null) as Record<string, unknown> | null
+  if (!c) return "Les réglages n'ont pas pu être lus : la base refuse l'accès du site (jeton dérivé de PAYMENT_ENCRYPTION_KEY) ou n'est pas joignable. Vérifiez que cette variable est la même qu'à l'enregistrement des clés, puis réessayez."
+  const saved = ['anthropic_key_enc', 'gemini_key_enc', 'deepseek_key_enc', 'openai_key_enc'].some((k) => typeof c[k] === 'string' && c[k])
+  if (saved) return "Des clés sont enregistrées mais illisibles : PAYMENT_ENCRYPTION_KEY a changé depuis leur saisie. Saisissez de nouveau la clé dans Paramètres › Assistance IA (elle sera rechiffrée)."
+  return "Aucune clé n'est enregistrée dans la base utilisée par ce site. Vérifiez que la clé a bien été enregistrée sur ce site (et non sur un autre environnement), puis réessayez."
+}
 export async function aiConfigured(): Promise<Provider[]> { const k = await keys(); return PROVIDERS.map((p) => p.id).filter((p) => !!k[p]) }
 
 class Skip extends Error {}
@@ -78,7 +86,7 @@ export async function aiComplete(req: AiReq): Promise<AiRes> {
   }
   const any = PROVIDERS.some((p) => k[p.id])
   const why = tried.length ? ` Détail : ${tried.map((t) => `${PROVIDERS.find((x) => x.id === t.provider)?.label} (${t.reason.slice(0, 140)})`).join(' ; ')}.` : ''
-  return { ok: false, text: '', tried, message: any ? `Aucune IA n'a pu répondre.${why} Réessayez ou vérifiez les clés dans Paramètres › Assistance IA.` : "Aucune IA n'est activée : la direction doit saisir au moins une clé dans Paramètres › Assistance IA." }
+  return { ok: false, text: '', tried, message: !any ? `Aucune IA n'est activée. ${await aiWhyNone()}` : any ? `Aucune IA n'a pu répondre.${why} Réessayez ou vérifiez les clés dans Paramètres › Assistance IA.` : "Aucune IA n'est activée : la direction doit saisir au moins une clé dans Paramètres › Assistance IA." }
 }
 
 /** Extrait le premier tableau ou objet JSON d'une réponse. */
