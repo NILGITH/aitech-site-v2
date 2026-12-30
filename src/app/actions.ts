@@ -247,7 +247,7 @@ export async function confirmPayment(kind: Pay['kind'], reference: string, trans
   if (it) notify({
     event: 'payment_received',
     client: { name: it.name, email: it.email, phone: it.phone, subject: `Paiement reçu : ${reference}`, title: 'Paiement reçu, merci !', lines: [`Nous avons bien reçu ${fcfa(paidAmount)} pour ${it.label} (référence ${reference}).`, restLine, `Transaction Kkiapay : ${transactionId}.`], cta: rest > 0 ? { label: 'Régler la suite', url: payLink(reference) } : undefined },
-    admin: { subject: `Paiement reçu ${fcfa(paidAmount)} · ${reference}`, lines: [`${it.name} · ${it.label}`, `Payé : ${fcfa(r.paid)} sur ${fcfa(r.total)}.`, `Transaction Kkiapay ${transactionId} (${keys.sandbox ? 'sandbox' : 'production'}).`] },
+    admin: { to: 'direction', subject: `Paiement reçu ${fcfa(paidAmount)} · ${reference}`, lines: [`${it.name} · ${it.label}`, `Payé : ${fcfa(r.paid)} sur ${fcfa(r.total)}.`, `Transaction Kkiapay ${transactionId} (${keys.sandbox ? 'sandbox' : 'production'}).`] },
   })
   if (rest > 0) return { ok: true, message: `Versement de ${fcfa(paidAmount)} confirmé pour ${reference}. ${restLine} Vous recevrez un rappel avant chaque échéance.` }
   return { ok: true, message: `Paiement confirmé pour ${reference}. Merci ! Votre dossier est entièrement réglé.` }

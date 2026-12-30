@@ -129,6 +129,17 @@ export async function submitReport(_: FormState, f: FormData): Promise<FormState
       }
     })
   }
+  // Confirmation à la personne qui vient d'envoyer son rapport (e-mail et WhatsApp)
+  after(async () => {
+    try {
+      const c = await loadConfig()
+      if (!c) return
+      const first = (a.full_name || '').split(' ')[0] || 'bonjour'
+      const msg = before ? `Votre rapport du soir du ${day} a bien été mis à jour et transmis à la direction.` : `Votre rapport du soir du ${day} a bien été envoyé à la direction. Merci et bonne soirée !`
+      if (a.email) await sendEmail(c, a.email, 'Rapport du soir bien reçu', 'Votre rapport est bien envoyé', [`Bonjour ${first},`, msg], 'task_report_ack', { label: 'Ouvrir mon espace', url: `${SITE_URL}/equipe` })
+      if (a.phone) await sendWhatsApp(c, a.phone, first, msg, 'task_report_ack')
+    } catch { /* la confirmation ne doit jamais bloquer l'envoi */ }
+  })
   revalidatePath('/equipe'); revalidatePath('/admin/taches', 'layout')
   return { ok: true, message: before ? 'Rapport mis à jour.' : 'Rapport envoyé à la direction. Bonne soirée !' }
 }

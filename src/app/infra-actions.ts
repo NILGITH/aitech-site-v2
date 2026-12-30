@@ -2,7 +2,7 @@
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
-import { COOKIE, KINDS, getKinds, ticketPath, SESSION_HOURS, getSession, rpc, sessionToken, tell, type Brand } from '@/lib/infra'
+import { COOKIE, KINDS, getKinds, ticketPath, SESSION_HOURS, getSession, rpc, sessionToken, tell, tellTeam, type Brand } from '@/lib/infra'
 import { loadConfig, notify, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { SITE_URL } from '@/lib/site'
 import { parseFiles } from '@/lib/infra-files'
@@ -102,8 +102,9 @@ export async function createTicket(_: TicketState, f: FormData): Promise<TicketS
   const link = `${SITE_URL}/assistance${s.client ? `/${s.client.slug}` : ''}`
   notify({
     event: 'infra_new',
-    admin: { subject: `Nouveau ticket ${r.number}`, lines: [`${ticketPath({ kind, option_label: r.option, suboption_label: r.suboption })} · ${s.client?.name ?? 'Particulier'}`, `${r.name} : ${clean(f.get('subject'), 120)}`, 'À assigner dans Infogérance.'] },
+    admin: { wa: false, subject: `Nouveau ticket ${r.number}`, lines: [`${ticketPath({ kind, option_label: r.option, suboption_label: r.suboption })} · ${s.client?.name ?? 'Particulier'}`, `${r.name} : ${clean(f.get('subject'), 120)}`, 'À assigner dans Infogérance.'] },
   })
+  tellTeam(`Nouveau ticket ${r.number} (${s.client?.name ?? 'Particulier'}) : ${clean(f.get('subject'), 120)}. Priorité ${clean(f.get('priority'), 12) || 'normale'}.`, 'infra_new_team', `${SITE_URL}/admin/infogerance/${r.id}`)
   tell({ name: r.name ?? 'client', phone: s.phone, email: s.email }, `Demande ${r.number} reçue`, `Votre demande ${r.number} est enregistrée`, [`Nous avons bien reçu votre demande « ${clean(f.get('subject'), 120)} ».`, 'Un technicien va la prendre en charge. Vous serez prévenu à chaque étape.'], 'infra_client_new', { label: 'Suivre ma demande', url: link }, { facts: [['Référence', r.number ?? ''], ['Type', ticketPath({ kind, option_label: r.option, suboption_label: r.suboption })], ['Sujet', clean(f.get('subject'), 120)]] })
   revalidatePath('/assistance', 'layout')
   redirect(`/assistance/ticket/${r.id}?ok=1`)
@@ -119,8 +120,9 @@ export async function addComment(_: TicketState, f: FormData): Promise<TicketSta
   const pj = files.length ? `${files.length} pièce${files.length > 1 ? 's' : ''} jointe${files.length > 1 ? 's' : ''}` : ''
   if (r.assigned_to) {
     const tech = await rpc<{ name: string; email: string | null; phone: string | null }>('infra_staff_contact', { p_user: r.assigned_to })
-    if (tech) tell(tech, `Réponse du client sur ${r.number}`, `Le client a répondu sur ${r.number}`, [`Ticket ${r.number} : ${r.subject}`, clean(f.get('body'), 300), ...(pj ? [pj] : [])], 'infra_tech_reply', { label: 'Répondre au client', url: `${SITE_URL}/admin/infogerance/${id}` }, { facts: [['Ticket', r.number ?? ''], ['Sujet', r.subject ?? '']] })
-  } else notify({ event: 'infra_reply', admin: { subject: `Réponse client sur ${r.number}`, lines: [`${r.subject}`, clean(f.get('body'), 300), ...(pj ? [pj] : [])] } })
+    if (tech) tell({ ...tech, phone: null }, `Réponse du client sur ${r.number}`, `Le client a répondu sur ${r.number}`, [`Ticket ${r.number} : ${r.subject}`, clean(f.get('body'), 300), ...(pj ? [pj] : [])], 'infra_tech_reply', { label: 'Répondre au client', url: `${SITE_URL}/admin/infogerance/${id}` }, { facts: [['Ticket', r.number ?? ''], ['Sujet', r.subject ?? '']] })
+  } else notify({ event: 'infra_reply', admin: { wa: false, subject: `Réponse client sur ${r.number}`, lines: [`${r.subject}`, clean(f.get('body'), 300), ...(pj ? [pj] : [])] } })
+  tellTeam(`Nouveau message du client sur le ticket ${r.number} : ${clean(f.get('body'), 200) || pj}`, 'infra_reply_team', `${SITE_URL}/admin/infogerance/${id}`)
   revalidatePath(`/assistance/ticket/${id}`)
   return { ok: true, message: 'Message envoyé.' }
 }

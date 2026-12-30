@@ -67,6 +67,19 @@ export async function getSession(): Promise<Session | null> {
   return rpc<Session>('infra_session_get', { p_session: t })
 }
 
+/** WhatsApp à toute l'équipe d'infogérance (tous les comptes actifs ayant accès à l'infogérance), après la réponse. */
+export function tellTeam(message: string, event: string, link?: string) {
+  after(async () => {
+    try {
+      const c = await loadConfig()
+      if (!c) return
+      const team = await rpc<{ name: string | null; phone: string | null }[]>('infra_team_contacts', {})
+      const text = link ? `${message}\n${link}` : message
+      await Promise.allSettled((team ?? []).filter((m) => m.phone).map((m) => sendWhatsApp(c, m.phone!, (m.name || 'équipe').split(' ')[0], text, event)))
+    } catch { /* la notification ne doit jamais bloquer l'action */ }
+  })
+}
+
 /** Envoie un message à une personne (WhatsApp et e-mail), après la réponse. */
 export function tell(p: { name: string; email?: string | null; phone?: string | null }, subject: string, title: string, lines: string[], event: string, cta?: { label: string; url: string }, opts?: { facts?: [string, string][]; wa?: 'fallback' | 'always' }) {
   after(async () => {

@@ -135,7 +135,8 @@ export async function sendWhatsApp(c: Config, phone: string, name: string, messa
 export type Notice = {
   event: string
   client?: { name: string; email?: string; phone?: string; subject: string; title: string; lines: string[]; cta?: { label: string; url: string } }
-  admin?: { subject: string; lines: string[] }
+  /** to: 'direction' = DG + DAF uniquement (alertes financières) ; wa: false = pas de WhatsApp (envoyé à part). */
+  admin?: { subject: string; lines: string[]; to?: 'direction'; wa?: false }
 }
 
 async function deliver(n: Notice) {
@@ -147,9 +148,17 @@ async function deliver(n: Notice) {
     if (email) jobs.push(sendEmail(c, email, subject, title, [`Bonjour ${name},`, ...lines], n.event, cta))
     if (phone) jobs.push(sendWhatsApp(c, phone, name, [...lines, cta ? `${cta.label} : ${cta.url}` : ''].filter(Boolean).join('\n'), n.event))
   }
-  if (n.admin && c.notify_admin) {
+  if (n.admin && n.admin.to === 'direction') {
+    // Alertes financières : DG et DAF uniquement, par e-mail et WhatsApp
+    const token = accessToken(), db = publicClient()
+    const { data } = token && db ? await db.rpc('direction_contacts_cron', { p_token: token }) : { data: null }
+    for (const d of (Array.isArray(data) ? data : []) as { name: string | null; email: string | null; phone: string | null }[]) {
+      if (d.email) jobs.push(sendEmail(c, d.email, `[Site] ${n.admin.subject}`, n.admin.subject, n.admin.lines, `${n.event}:direction`, { label: 'Ouvrir la comptabilité', url: `${SITE_URL}/admin/compta` }))
+      if (d.phone) jobs.push(sendWhatsApp(c, d.phone, d.name || 'direction', `${n.admin.subject}\n${n.admin.lines.join('\n')}`, `${n.event}:direction`))
+    }
+  } else if (n.admin && c.notify_admin) {
     for (const to of (c.admin_emails ?? '').split(/[,;\s]+/).filter(Boolean)) jobs.push(sendEmail(c, to, `[Site] ${n.admin.subject}`, n.admin.subject, n.admin.lines, `${n.event}:admin`, { label: 'Ouvrir le backoffice', url: `${SITE_URL}/admin` }))
-    for (const ph of (c.admin_whatsapp ?? '').split(/[,;]+/).map((s) => s.trim()).filter(Boolean)) jobs.push(sendWhatsApp(c, ph, 'équipe AITECH', `${n.admin.subject}\n${n.admin.lines.join('\n')}`, `${n.event}:admin`))
+    if (n.admin.wa !== false) for (const ph of (c.admin_whatsapp ?? '').split(/[,;]+/).map((s) => s.trim()).filter(Boolean)) jobs.push(sendWhatsApp(c, ph, 'équipe AITECH', `${n.admin.subject}\n${n.admin.lines.join('\n')}`, `${n.event}:admin`))
   }
   await Promise.allSettled(jobs)
 }
