@@ -1602,3 +1602,24 @@ a.mv-row:hover{background:#F3F7FB}
 .inv-item>div>details[open]>.inv-sum{background:#F3F7FB}
 @media(max-width:900px){.inv-head{display:none}.inv-headrow .inv-pad{display:none}.inv-sum{grid-template-columns:1fr auto;gap:4px 10px}.inv-sum>span:nth-child(2){grid-column:1/-1;order:3}.inv-sum>span:nth-child(3){grid-column:1/-1;order:4}.inv-grid .num{text-align:left}}
 .inv-grid .a-sub{white-space:normal;overflow-wrap:anywhere}
+
+/* Bulletin de salaire */
+.ps-wrap{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:18px;align-items:start}
+.ps-wrap:not(:has(.ps-form)){grid-template-columns:minmax(0,1fr)}
+.ps-form{padding:16px;display:flex;flex-direction:column;gap:12px;position:sticky;top:12px}
+.ps-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
+.ps-form input:not([type=hidden]),.ps-form select,.ps-form textarea{min-height:38px;padding:7px 9px;border:1px solid #CFD3DA;border-radius:7px;font:14px Urbanist,sans-serif;box-sizing:border-box;width:100%}
+.ps-lines{border:1px dashed var(--a-line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.ps-line{display:grid;grid-template-columns:1fr 90px;gap:6px}
+.ps-line input[name=line_label]{grid-column:1/-1}
+.ps-title{font:700 24px Arial,sans-serif;color:var(--navy);text-align:center;margin:0 0 2mm}
+.ps-period{text-align:center;margin:0 0 6mm;color:#626771}
+.ps-meta{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:4mm}
+.ps-meta th{text-align:left;background:#EAF2FA;color:var(--navy);padding:6px 9px;width:17%;border:1px solid #C9D3E0}
+.ps-meta td{padding:6px 9px;border:1px solid #C9D3E0;width:33%}
+.ps-net{text-align:right;font-size:18px;margin:6px 0 4mm}
+.ps-notes{font-size:13px;white-space:pre-wrap;color:#444}
+.ps-doc .qd-page{margin:0 auto}
+@media(max-width:1000px){.ps-wrap{grid-template-columns:minmax(0,1fr)}.ps-form{position:static}}
+@media print{.ps-wrap{display:block}.ps-doc .qd-page{box-shadow:none}}
+.ps-doc{overflow-x:auto}

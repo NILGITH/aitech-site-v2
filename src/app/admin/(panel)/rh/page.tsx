@@ -5,6 +5,7 @@ import { sessionClient } from '@/lib/supabase'
 import { day, money } from '@/lib/adminList'
 import { POSTES } from '@/lib/tasks'
 import SendLink from '@/components/admin/SendLink'
+import { parseRubriques, slipNet } from '@/lib/payslip'
 import PwField from '@/components/admin/PwField'
 import { decideLeave, deleteEmployee, deleteLeave, deletePayslip, generatePayslips, payPayslip, saveEmployee, saveLeave, savePayslip } from '@/app/gestion-actions'
 
@@ -12,7 +13,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Ressources humaines' }
 
 type Emp = { id: string; full_name: string; job: string | null; email: string | null; phone: string | null; hired_on: string | null; salary: number; status: string; user_id: string | null; contract_type: string | null; contract_end: string | null; department: string | null; birth_date: string | null; address: string | null; emergency_name: string | null; emergency_phone: string | null; cnps_number: string | null; notes: string | null }
-type Slip = { id: string; employee_id: string; base: number; bonus: number; deductions: number; status: string; paid_on: string | null }
+type Slip = { id: string; employee_id: string; base: number; bonus: number; deductions: number; lines: ReturnType<typeof parseRubriques>; status: string; paid_on: string | null }
 type Leave = { id: string; employee_id: string; kind: string; starts_on: string; ends_on: string; status: string; note: string | null }
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 const LK: Record<string, string> = { conge: 'Congé', maladie: 'Maladie', permission: 'Permission', autre: 'Autre' }
@@ -30,7 +31,7 @@ export default async function RH({ searchParams }: { searchParams: Promise<{ tab
   const db = (await sessionClient())!
   const [{ data: emps }, { data: slips }, { data: leaves }, { data: accs }] = await Promise.all([
     db.from('hr_employees').select('*').order('full_name'),
-    db.from('hr_payslips').select('id, employee_id, base, bonus, deductions, status, paid_on').eq('year', year).eq('month', month),
+    db.from('hr_payslips').select('id, employee_id, base, bonus, deductions, lines, status, paid_on').eq('year', year).eq('month', month),
     db.from('hr_leaves').select('*').order('starts_on', { ascending: false }).limit(300),
     can(a, 'compta.compta.ecrire') ? db.from('acc_accounts').select('id, name').eq('active', true).order('name') : Promise.resolve({ data: [] as { id: string; name: string }[] }),
   ])
@@ -42,7 +43,7 @@ export default async function RH({ searchParams }: { searchParams: Promise<{ tab
   const payroll = actifs.reduce((s, e) => s + e.salary, 0)
   const todayIso = now.toISOString().slice(0, 10)
   const away = ((leaves ?? []) as Leave[]).filter((l) => l.status === 'accepte' && l.starts_on <= todayIso && l.ends_on >= todayIso).length
-  const slipList = ((slips ?? []) as Slip[]).map((s) => ({ ...s, base: Number(s.base), bonus: Number(s.bonus), deductions: Number(s.deductions) }))
+  const slipList = ((slips ?? []) as Slip[]).map((s) => ({ ...s, base: Number(s.base), bonus: Number(s.bonus), deductions: Number(s.deductions), lines: parseRubriques(s.lines) }))
   const edit = sp.edit ? byId.get(sp.edit) : undefined
   const backPaie = `/admin/rh?tab=paie&y=${year}&m=${month}`
   const field = (e?: Emp) => (
@@ -121,10 +122,10 @@ export default async function RH({ searchParams }: { searchParams: Promise<{ tab
         <div className="a-card"><div className="scroll"><table className="a-table">
           <thead><tr><th>Employé</th><th className="num">Base</th><th>Primes</th><th>Retenues</th><th className="num">Net à payer</th><th>Statut</th></tr></thead>
           <tbody>{slipList.map((s) => {
-            const net = s.base + s.bonus - s.deductions
+            const net = slipNet(s)
             const e = byId.get(s.employee_id)
             return <tr key={s.id}>
-              <td><strong>{e?.full_name ?? '—'}</strong></td><td className="num">{money(s.base)}</td>
+              <td><strong>{e?.full_name ?? '—'}</strong><span className="a-sub"><Link href={`/admin/bulletin/${s.id}`}>Aperçu, modifier, imprimer</Link></span></td><td className="num">{money(s.base)}</td>
               {s.status === 'brouillon'
                 ? <td colSpan={2}><form action={savePayslip} className="g-mini"><input type="hidden" name="id" value={s.id} /><input type="hidden" name="back" value={backPaie} />
                     <input className="g-in" style={{ width: 110 }} name="bonus" inputMode="decimal" defaultValue={s.bonus} aria-label="Primes" /><input className="g-in" style={{ width: 110 }} name="deductions" inputMode="decimal" defaultValue={s.deductions} aria-label="Retenues" /><PwField label="Mot de passe" /><button className="btn small ghost" type="submit">Enregistrer</button><button className="btn small ghost" formAction={deletePayslip} type="submit">Supprimer</button></form></td>
@@ -136,7 +137,7 @@ export default async function RH({ searchParams }: { searchParams: Promise<{ tab
           })}</tbody>
         </table>{slipList.length === 0 && <p className="a-empty">Aucun bulletin pour {MOIS[month - 1]} {year}. Cliquez sur « Générer les bulletins ».</p>}</div></div>
       </LiveFilter>
-        {slipList.length > 0 && <p className="a-sub" style={{ whiteSpace: 'normal' }}>Total net du mois : {money(slipList.reduce((s, x) => s + x.base + x.bonus - x.deductions, 0))}. Modifiez primes et retenues avant de payer : un bulletin payé ne se modifie plus.</p>}
+        {slipList.length > 0 && <p className="a-sub" style={{ whiteSpace: 'normal' }}>Total net du mois : {money(slipList.reduce((s, x) => s + slipNet(x), 0))}. Modifiez primes et retenues avant de payer : un bulletin payé ne se modifie plus.</p>}
       </>}
 
       {tab === 'conges' && <>

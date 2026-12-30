@@ -8,6 +8,7 @@ import { can, getAccess, type Access, type Perm } from '@/lib/access'
 import { loadConfig, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { totals, type QItem } from '@/lib/quotes'
 import { parseProofs } from '@/lib/compta-files'
+import { parseRubriques, slipNet } from '@/lib/payslip'
 import { aiComplete, aiConfigured, parseJson } from '@/lib/ai'
 import { readUpload } from '@/lib/ai-files'
 
@@ -358,13 +359,26 @@ export async function savePayslip(f: FormData) {
   done(f, back(f, '/admin/rh?tab=paie'), 'Bulletin enregistré.')
 }
 
+/** Enregistre le contenu complet d'un bulletin en brouillon : montants, rubriques libres et note. */
+export async function savePayslipFull(f: FormData) {
+  const { a, db } = await need('rh.paie.generer')
+  const id = str(f, 'id')
+  const page = `/admin/bulletin/${id}`
+  await pwd(a, f, page)
+  const labels = f.getAll('line_label').map(String), kinds = f.getAll('line_kind').map(String), amounts = f.getAll('line_amount').map((v) => Number(String(v).replace(/\s/g, '').replace(',', '.')))
+  const lines = parseRubriques(labels.map((label, i) => ({ label, kind: kinds[i], amount: amounts[i] })))
+  const { error } = await db.from('hr_payslips').update({ base: Math.max(0, num(f, 'base')), bonus: Math.max(0, num(f, 'bonus')), deductions: Math.max(0, num(f, 'deductions')), lines, notes: str(f, 'notes').slice(0, 1000) || null }).eq('id', id).eq('status', 'brouillon')
+  if (error) done(f, page, 'Bulletin non enregistré.', true)
+  redirect(`${page}?ok=${encodeURIComponent('Bulletin enregistré.')}`)
+}
+
 /** Marque le bulletin payé et crée la dépense « salaire » correspondante (une seule fois). */
 export async function payPayslip(f: FormData) {
   const { a, db } = await need('rh.paie.payer')
   const id = str(f, 'id')
   const { data: p } = await db.from('hr_payslips').select('*, emp:hr_employees(full_name)').eq('id', id).maybeSingle()
   if (!p || p.status === 'paye') done(f, '/admin/rh?tab=paie')
-  const net = Number(p!.base) + Number(p!.bonus) - Number(p!.deductions)
+  const net = slipNet({ base: Number(p!.base), bonus: Number(p!.bonus), deductions: Number(p!.deductions), lines: parseRubriques(p!.lines) })
   await db.from('hr_payslips').update({ status: 'paye', paid_on: new Date().toISOString().slice(0, 10) }).eq('id', id)
   if (can(a, 'compta.compta.ecrire') && net > 0) await db.from('acc_expenses').insert({ category: 'salaire', beneficiary: (p!.emp as { full_name: string } | null)?.full_name ?? null, description: `Salaire ${String(p!.month).padStart(2, '0')}/${p!.year}`, amount: net, account_id: str(f, 'account_id') || null, status: 'paye', created_by: a.user_id })
   done(f, back(f, '/admin/rh?tab=paie'), 'Salaire payé.')
