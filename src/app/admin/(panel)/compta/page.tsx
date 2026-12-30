@@ -129,22 +129,22 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
           <input type="password" name="password" placeholder="Votre mot de passe" required autoComplete="current-password" />
           <button className="btn small" type="submit">Appliquer</button>
         </form>}
-        <div className="a-card"><div className="scroll"><table className="a-table">
-          <thead><tr><th>Facture</th><th>Client</th><th>Émission</th><th className="num">Montant TTC</th><th className="num">Payé</th><th className="num">Reste</th><th>Statut</th></tr></thead>
-          <tbody>{shown.map((i) => {
+        <div className="a-card inv-list">
+          <div className="inv-headrow">{can(a0, 'compta.compta.supprimer') && <span className="inv-pad" />}<div className="inv-grid inv-head"><span>Facture</span><span>Client</span><span>Émission</span><span className="num">Montant TTC</span><span className="num">Payé</span><span className="num">Reste</span><span>Statut</span></div></div>
+          {shown.map((i) => {
             const mine = payments.filter((p) => p.invoice_id === i.id)
             const st = i.status === 'annulee' ? 'Annulée' : i.remaining <= 0 ? 'Payée' : i.paid > 0 ? 'Partielle' : 'Émise'
             return (
-              <tr key={i.id} data-f-statut={[i.status === 'emise' && i.remaining > 0 ? 'impayees' : '', i.status === 'emise' && i.days_late > 0 ? 'retard' : '', i.status === 'emise' && i.remaining <= 0 ? 'payees' : '', i.status === 'annulee' ? 'annulees' : ''].filter(Boolean).join('|')}><td colSpan={7} style={{ padding: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start' }}>{can(a0, 'compta.compta.supprimer') && <input className="bulk-pick" type="checkbox" name="ids" value={i.id} form="bulkinv" aria-label={`Sélectionner ${i.number}`} style={{ margin: '14px 0 0 14px', flex: 'none' }} />}<div style={{ flex: 1, minWidth: 0 }}>
+              <div key={i.id} data-row data-f-statut={[i.status === 'emise' && i.remaining > 0 ? 'impayees' : '', i.status === 'emise' && i.days_late > 0 ? 'retard' : '', i.status === 'emise' && i.remaining <= 0 ? 'payees' : '', i.status === 'annulee' ? 'annulees' : ''].filter(Boolean).join('|')} className="inv-item">
+                <div style={{ display: 'flex', alignItems: 'flex-start' }}>{can(a0, 'compta.compta.supprimer') && <input className="bulk-pick" type="checkbox" name="ids" value={i.id} form="bulkinv" aria-label={`Sélectionner ${i.number}`} style={{ margin: '16px 0 0 14px', flex: 'none' }} />}<div style={{ flex: 1, minWidth: 0 }}>
                 <details>
-                  <summary style={{ display: 'grid', gridTemplateColumns: 'minmax(120px,1fr) minmax(140px,1.4fr) 110px 130px 120px 120px 110px', gap: 8, alignItems: 'center', padding: '12px 14px', cursor: 'pointer', fontSize: 13.5, minWidth: 900 }}>
+                  <summary className="inv-grid inv-sum">
                     <span><strong>{i.number}</strong>{i.days_late > 0 && <span className="g-late">Retard {i.days_late} j</span>}</span>
                     <span>{i.client_name}<span className="a-sub">{i.subject || ''}</span></span>
                     <span>{day(i.issued_on)}{i.due_on && <span className="a-sub">Échéance {day(i.due_on)}</span>}</span>
-                    <span className="num" style={{ textAlign: 'right' }}>{money(i.amount)}</span>
-                    <span style={{ textAlign: 'right' }}>{money(i.paid)}</span>
-                    <span style={{ textAlign: 'right', fontWeight: 700 }}>{money(i.remaining)}</span>
+                    <span className="num">{money(i.amount)}</span>
+                    <span className="num">{money(i.paid)}</span>
+                    <span className="num" style={{ fontWeight: 700 }}>{money(i.remaining)}</span>
                     <span><span className={`badge-q ${st === 'Payée' ? 'accepte' : st === 'Annulée' ? 'refuse' : 'envoye'}`}>{st}</span></span>
                   </summary>
                   {i.status === 'annulee' && <div className="g-det"><details className="g-sec danger"><summary>Supprimer la facture annulée</summary><form action={deleteInvoice} className="g-mini"><input type="hidden" name="id" value={i.id} /><input type="hidden" name="back" value={back} /><PwField /><button className="btn small" type="submit">Supprimer définitivement</button></form></details></div>}
@@ -184,12 +184,11 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
                   </div>}
                 </details>
                 </div></div>
-              </td></tr>
+              </div>
             )
-          })}</tbody>
-        </table>
+          })}
         {shown.length === 0 && <p className="a-empty">Aucune facture. Créez-en une ci-dessus ou facturez un devis accepté.</p>}
-        </div></div>
+        </div>
         </LiveFilter>
       </>}
 
