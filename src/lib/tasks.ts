@@ -10,6 +10,7 @@ export const POSTES = {
   resp_com: 'Responsable commercial & marketing',
   community: 'Community manager / Com digitale',
   admin: 'Admin / comptabilité',
+  daf: 'Direction administrative et financière (DAF)',
   cyber: 'Consultant cybersécurité',
 } as const
 export type Poste = keyof typeof POSTES

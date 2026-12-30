@@ -19,6 +19,8 @@ export async function runSubscriptionCron() {
   if (!token || !db || !c) return { sent: 0, reason: 'configuration incomplète' }
   const { data, error } = await db.rpc('subscriptions_due', { p_token: token })
   if (error) return { sent: 0, reason: 'lecture impossible' }
+  const { data: dirRaw } = await db.rpc('direction_contacts_cron', { p_token: token })
+  const dir = (Array.isArray(dirRaw) ? dirRaw : []) as { name: string | null; email: string | null; phone: string | null }[]
   let sent = 0
   for (const s of (data ?? []) as Due[]) {
     const late = s.days_left < 0
@@ -29,10 +31,8 @@ export async function runSubscriptionCron() {
     const emails = new Set<string>(), phones = new Set<string>()
     if (s.owner?.email) emails.add(s.owner.email.toLowerCase())
     if (s.owner?.phone) phones.add(s.owner.phone)
-    if (c.notify_admin) {
-      for (const e of (c.admin_emails ?? '').split(/[,;\s]+/).filter(Boolean)) emails.add(e.toLowerCase())
-      for (const p of (c.admin_whatsapp ?? '').split(/[,;]+/).map((x) => x.trim()).filter(Boolean)) phones.add(p)
-    }
+    // Les rappels d'abonnement vont à la direction (DG + DAF) ; le responsable de l'abonnement les reçoit aussi.
+    for (const d of dir) { if (d.email) emails.add(d.email.toLowerCase()); if (d.phone) phones.add(d.phone) }
     let ok = false
     for (const to of emails) ok = (await sendEmail(c, to, subject, late ? 'Abonnement en retard' : 'Abonnement à payer', ['Bonjour,', ...lines], 'subscription_reminder', { label: 'Voir les abonnements', url: `${SITE_URL}/admin/abonnements` }, facts)) || ok
     const text = `${late ? '⚠️ ' : ''}${s.name} : ${amountText(Number(s.amount), s.currency)}, échéance ${when(s.days_left)}. ${SITE_URL}/admin/abonnements`

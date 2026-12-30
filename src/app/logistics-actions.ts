@@ -1,10 +1,9 @@
 'use server'
-import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { sessionClient } from '@/lib/supabase'
 import { can, getAccess } from '@/lib/access'
-import { loadConfig, sendWhatsApp } from '@/lib/notify'
+import { pingDirection } from '@/lib/direction'
 import { parseDeliveryItems, parseOrderItems, orderTotal } from '@/lib/logistics'
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
@@ -28,19 +27,7 @@ const done = (msg: string, err = false): never => {
 const missing = (e: { message?: string; code?: string } | null) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|schema cache/i.test(e.message ?? ''))
 const NOT_READY = 'Cette fonction n’est pas encore activée sur cette base : la migration 0066 doit d’abord être appliquée.'
 
-async function ping(a: { user_id: string; full_name: string | null; email: string }, db: NonNullable<Awaited<ReturnType<typeof sessionClient>>>, text: string, event: string) {
-  try {
-    const { data } = await db.rpc('compta_notify_contacts')
-    const targets = (Array.isArray(data) ? data as { user_id: string; name: string | null; phone: string | null }[] : []).filter((c) => c.phone && c.user_id !== a.user_id)
-    if (!targets.length) return
-    const who = a.full_name || a.email
-    after(async () => {
-      const c = await loadConfig()
-      if (!c) return
-      for (const t of targets) await sendWhatsApp(c, t.phone!, t.name || 'équipe', `Comptabilité · ${who} : ${text}`, event)
-    })
-  } catch { /* notification facultative */ }
-}
+const ping = pingDirection
 
 /** Bordereau de livraison (vente et livraison de matériel). */
 export async function saveDeliveryNote(f: FormData) {

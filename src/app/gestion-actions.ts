@@ -1,10 +1,10 @@
 'use server'
-import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@supabase/supabase-js'
 import { sessionClient } from '@/lib/supabase'
 import { can, getAccess, type Access, type Perm } from '@/lib/access'
+import { pingDirection } from '@/lib/direction'
 import { loadConfig, sendEmail, sendWhatsApp } from '@/lib/notify'
 import { totals, type QItem } from '@/lib/quotes'
 import { parseProofs } from '@/lib/compta-files'
@@ -48,19 +48,7 @@ type DB = NonNullable<Awaited<ReturnType<typeof sessionClient>>>
 const fcfa = (n: number) => `${new Intl.NumberFormat('fr-FR').format(Math.round(n)).replace(/[\u202f\u00a0]/g, ' ')} FCFA`
 
 /** Prévient par WhatsApp la comptabilité et le DG (sauf la personne qui agit). Silencieux si la liste est indisponible : l'action ne doit jamais échouer à cause d'une notification. */
-async function ping(a: Access, db: DB, text: string, event: string) {
-  try {
-    const { data } = await db.rpc('compta_notify_contacts')
-    const targets = (Array.isArray(data) ? data as { user_id: string; name: string | null; phone: string | null }[] : []).filter((c) => c.phone && c.user_id !== a.user_id)
-    if (!targets.length) return
-    const who = a.full_name || a.email
-    after(async () => {
-      const c = await loadConfig()
-      if (!c) return
-      for (const t of targets) await sendWhatsApp(c, t.phone!, t.name || 'équipe', `Comptabilité · ${who} : ${text}`, event)
-    })
-  } catch { /* notification facultative */ }
-}
+const ping = pingDirection
 /** Libellé court d'une facture pour les messages. */
 async function invLabel(db: DB, id: string) {
   const { data } = await db.from('acc_invoices').select('number, client_name, amount').eq('id', id).maybeSingle()

@@ -125,7 +125,7 @@ export async function submitReport(_: FormState, f: FormData): Promise<FormState
         ...(row.blockers ? [`Blocages : ${row.blockers}`] : []), ...(row.opportunity ? [`Opportunité : ${row.opportunity}`] : []), ...(row.summary ? [`Bilan : ${row.summary}`] : [])]
       for (const d of (dgs ?? []) as { name: string | null; email: string | null; phone: string | null }[]) {
         if (d.email) await sendEmail(c, d.email, `Rapport du soir : ${who}`, `Rapport du soir de ${who}`, lines, 'task_report', { label: 'Voir le suivi', url: `${SITE_URL}/admin/taches` })
-        if (d.phone && row.blockers) await sendWhatsApp(c, d.phone, d.name || 'DG', `Blocage signalé par ${who} : ${row.blockers}`, 'task_report')
+        if (d.phone) await sendWhatsApp(c, d.phone, d.name || 'direction', `Rapport du soir de ${who} (${day})${row.blockers ? ` · Blocage : ${row.blockers}` : ''}${row.opportunity ? ` · Opportunité : ${row.opportunity}` : ''}`.slice(0, 700), 'task_report')
       }
     })
   }
@@ -378,6 +378,13 @@ export async function emailReport(f: FormData) {
     ...(reps ?? []).filter((x) => x.blockers).slice(0, 8).map((x) => `Blocage (${x.day}) : ${x.blockers}`), ...(reps ?? []).filter((x) => x.opportunity).slice(0, 8).map((x) => `Opportunité (${x.day}) : ${x.opportunity}`)]
   const c = await loadConfig()
   if (c && a.email) await sendEmail(c, a.email, `Rapport ${kind === 'mois' ? 'mensuel' : 'hebdomadaire'} AITECH`, `Rapport ${kind === 'mois' ? 'mensuel' : 'hebdomadaire'}`, [`Bonjour ${(a.full_name || '').split(' ')[0]},`, ...lines], 'task_report_period', { label: 'Voir le rapport complet', url: `${SITE_URL}/equipe/rapports?type=${kind}&ref=${ref}` })
+  if (c) {
+    const { data: dgs } = await db.rpc('task_dg_contacts')
+    for (const d of (dgs ?? []) as { name: string | null; email: string | null; phone: string | null }[]) {
+      if (d.email && d.email.toLowerCase() !== (a.email ?? '').toLowerCase()) await sendEmail(c, d.email, `Rapport ${kind === 'mois' ? 'mensuel' : 'hebdomadaire'} AITECH${uid && uid !== a.user_id ? '' : ` : ${a.full_name || a.email}`}`, `Rapport ${kind === 'mois' ? 'mensuel' : 'hebdomadaire'}`, [`Demandé par ${a.full_name || a.email}.`, ...lines], 'task_report_period', { label: 'Voir le rapport complet', url: `${SITE_URL}/admin/taches` })
+      if (d.phone) await sendWhatsApp(c, d.phone, d.name || 'direction', `Rapport ${kind === 'mois' ? 'mensuel' : 'hebdomadaire'} (${from} au ${to}) : tâches faites ${done}/${t.length}, ${(reps ?? []).length} rapport(s) du soir.`, 'task_report_period')
+    }
+  }
   revalidatePath('/equipe/rapports')
 }
 
