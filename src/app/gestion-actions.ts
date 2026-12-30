@@ -242,6 +242,33 @@ export async function saveAccount(f: FormData) {
   done(f, '/admin/compta?tab=comptes', 'Compte ajouté.')
 }
 
+export async function saveTransfer(f: FormData) {
+  const { a, db } = await need('compta.compta.ecrire')
+  const to = '/admin/compta?tab=comptes'
+  const from = str(f, 'from_account_id'), dest = str(f, 'to_account_id')
+  const amount = num(f, 'amount'), fee = Math.max(0, num(f, 'fee'))
+  if (!from || !dest) done(f, to, 'Choisissez le compte qui envoie et le compte qui reçoit.', true)
+  if (from === dest) done(f, to, 'Les deux comptes doivent être différents.', true)
+  if (amount <= 0) done(f, to, 'Indiquez un montant supérieur à 0.', true)
+  const { data: src } = await db.from('acc_account_balances').select('name, balance').eq('id', from).maybeSingle()
+  const { data: dst } = await db.from('acc_accounts').select('name').eq('id', dest).maybeSingle()
+  if (!src || !dst) done(f, to, 'Compte introuvable.', true)
+  if (Number(src!.balance) < amount + fee) done(f, to, `Solde insuffisant sur « ${src!.name} » : ${fcfa(Number(src!.balance))} disponibles pour ${fcfa(amount + fee)} à sortir.`, true)
+  const { error } = await db.from('acc_transfers').insert({ from_account_id: from, to_account_id: dest, amount, fee, moved_on: date(f, 'moved_on') ?? new Date().toISOString().slice(0, 10), reference: str(f, 'reference') || null, notes: str(f, 'notes') || null, files: parseProofs(str(f, 'files') || '[]'), created_by: a.user_id })
+  if (error) done(f, to, 'Virement non enregistré.', true)
+  await ping(a, db, `a enregistré un virement de ${fcfa(amount)} de « ${src!.name} » vers « ${dst!.name} ».`, 'compta_virement')
+  done(f, `/admin/compta?tab=comptes&compte=${from}`, 'Virement enregistré : les deux soldes sont à jour.')
+}
+
+export async function deleteTransfer(f: FormData) {
+  const { a, db } = await need('compta.compta.supprimer')
+  const fallback = '/admin/compta?tab=comptes'
+  await pwd(a, f, fallback)
+  const { error } = await db.from('acc_transfers').delete().eq('id', str(f, 'id'))
+  if (error) done(f, fallback, 'Virement non supprimé.', true)
+  done(f, fallback, 'Virement supprimé : les soldes sont recalculés.')
+}
+
 export async function saveExpense(f: FormData) {
   const { a, db } = await need('compta.compta.ecrire')
   const amount = num(f, 'amount')

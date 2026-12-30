@@ -9,7 +9,7 @@ import Logistique from '@/components/admin/Logistique'
 import LiveFilter from '@/components/admin/LiveFilter'
 import SelectAll from '@/components/admin/SelectAll'
 import { COMPTA_BUCKET, parseProofs, type ProofFile } from '@/lib/compta-files'
-import { addPayment, bulkExpenses, bulkInvoices, cancelInvoice, deleteAccount, deleteExpense, deleteInvoice, deletePayment, invoiceFromQuote, payExpense, saveAccount, saveExpense, saveInvoice, updateAccount, updateExpense, updateInvoice } from '@/app/gestion-actions'
+import { addPayment, bulkExpenses, bulkInvoices, cancelInvoice, deleteAccount, deleteExpense, deleteInvoice, deletePayment, invoiceFromQuote, payExpense, saveAccount, saveExpense, saveTransfer, deleteTransfer, saveInvoice, updateAccount, updateExpense, updateInvoice } from '@/app/gestion-actions'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Comptabilité' }
@@ -60,6 +60,14 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
     selPays = (sp ?? []) as SPay[]; selExps = (se ?? []) as SExp[]
     const extra = [...selPays, ...selExps].flatMap((x) => parseProofs(x.files).map((f) => f.path)).filter((x) => !signed.has(x))
     if (extra.length) { const { data: su } = await db.storage.from(COMPTA_BUCKET).createSignedUrls(extra, 3600); for (const t of su ?? []) if (t.path && t.signedUrl) signed.set(t.path, t.signedUrl) }
+  }
+  type STr = { id: string; from_account_id: string; to_account_id: string; amount: number; fee: number; moved_on: string; reference: string | null; notes: string | null; files: unknown; created_at: string }
+  let selTrs: STr[] = []
+  if (sel) {
+    const { data: tr } = await db.from('acc_transfers').select('id, from_account_id, to_account_id, amount, fee, moved_on, reference, notes, files, created_at').or(`from_account_id.eq.${sel.id},to_account_id.eq.${sel.id}`).order('moved_on').limit(5000)
+    selTrs = (tr ?? []) as STr[]
+    const extra2 = selTrs.flatMap((x) => parseProofs(x.files).map((f) => f.path)).filter((x) => !signed.has(x))
+    if (extra2.length) { const { data: su } = await db.storage.from(COMPTA_BUCKET).createSignedUrls(extra2, 3600); for (const t of su ?? []) if (t.path && t.signedUrl) signed.set(t.path, t.signedUrl) }
   }
   const invById = new Map(all.map((i) => [i.id, i]))
   const ca = live.reduce((s, i) => s + i.amount, 0)
@@ -205,6 +213,21 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
             <button className="btn small" type="submit">Ajouter</button>
           </form>
         </details>
+        {accounts.length > 1 && <details className="a-card g-box"><summary>Nouveau virement entre comptes</summary>
+          <form action={saveTransfer} className="g-form" style={{ marginTop: 12 }}>
+            <input type="hidden" name="back" value={back} />
+            <label>Compte qui envoie *<select name="from_account_id" required defaultValue={uid(compte) ?? ''}><option value="">Choisir un compte</option>{accounts.map((x) => <option key={x.id} value={x.id}>{x.name} · {money(Number(x.balance))} FCFA</option>)}</select></label>
+            <label>Compte qui reçoit *<select name="to_account_id" required defaultValue=""><option value="">Choisir un compte</option>{accounts.map((x) => <option key={x.id} value={x.id}>{x.name} · {money(Number(x.balance))} FCFA</option>)}</select></label>
+            <label>Montant (FCFA) *<input name="amount" inputMode="decimal" required /></label>
+            <label>Frais (FCFA, pris sur le compte qui envoie)<input name="fee" inputMode="decimal" defaultValue="0" /></label>
+            <label>Date<input name="moved_on" type="date" defaultValue={today()} /></label>
+            <label>Référence<input name="reference" /></label>
+            <label className="wide">Motif<input name="notes" placeholder="Approvisionnement de la caisse, dépôt en banque…" /></label>
+            <ProofField folder="depenses" label="Justificatif du virement (bordereau, capture)" />
+            <button className="btn small" type="submit">Enregistrer le virement</button>
+          </form>
+          <p className="a-sub" style={{ whiteSpace: 'normal' }}>Le montant sort du premier compte et entre dans le second. Le virement est refusé si le solde ne suffit pas.</p>
+        </details>}
         <LiveFilter placeholder="Rechercher un compte…">
         <div className="a-card"><div className="scroll"><table className="a-table">
           <thead><tr><th>Compte</th><th>Type</th><th>Numéro</th><th className="num">Solde</th><th>Gérer</th></tr></thead>
@@ -221,11 +244,18 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
               </form></details></td></tr>)}</tbody>
         </table>{accounts.length === 0 && <p className="a-empty">Aucun compte. Ajoutez la caisse et le compte bancaire pour suivre la trésorerie.</p>}</div></div>
         </LiveFilter>
-        <p className="a-sub" style={{ whiteSpace: 'normal' }}>Le solde = solde d’ouverture + encaissements − dépenses payées sur ce compte.</p>
+        <p className="a-sub" style={{ whiteSpace: 'normal' }}>Le solde = solde d’ouverture + encaissements + virements reçus − dépenses payées − virements envoyés (frais compris).</p>
         {sel && (() => {
           const accOpening = Number(sel.opening ?? 0)
           const raw = [
             ...selPays.map((p) => { const inv = invById.get(p.invoice_id); return { key: `p:${p.id}`, date: p.paid_on, credit: Number(p.amount), debit: 0, label: `Encaissement ${inv ? `facture ${inv.number}` : ''}`.trim(), who: inv?.client_name ?? '', created: p.created_at } }),
+            ...selTrs.flatMap((t) => {
+              const out = t.from_account_id === sel.id
+              const other = accName.get(out ? t.to_account_id : t.from_account_id) ?? 'autre compte'
+              const rows = [{ key: `t:${t.id}`, date: t.moved_on, credit: out ? 0 : Number(t.amount), debit: out ? Number(t.amount) : 0, label: out ? `Virement vers ${other}` : `Virement depuis ${other}`, who: t.notes ?? '', created: t.created_at }]
+              if (out && Number(t.fee) > 0) rows.push({ key: `f:${t.id}`, date: t.moved_on, credit: 0, debit: Number(t.fee), label: `Frais de virement vers ${other}`, who: '', created: t.created_at })
+              return rows
+            }),
             ...selExps.map((x) => ({ key: `e:${x.id}`, date: x.spent_on, credit: 0, debit: Number(x.amount), label: `Dépense · ${x.category}`, who: x.beneficiary ?? '', created: x.created_at })),
           ].sort((m, n) => (m.date + m.created).localeCompare(n.date + n.created))
           let run = accOpening
@@ -235,6 +265,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
           const base = `/admin/compta?tab=comptes&compte=${sel.id}`
           const chosen = mvt ? withBal.find((m) => m.key === mvt) : null
           const cp = mvt?.startsWith('p:') ? selPays.find((p) => `p:${p.id}` === mvt) : null
+          const ct = mvt && (mvt.startsWith('t:') || mvt.startsWith('f:')) ? selTrs.find((t) => t.id === mvt.slice(2)) : null
           const ce = mvt?.startsWith('e:') ? selExps.find((x) => `e:${x.id}` === mvt) : null
           const cinv = cp ? invById.get(cp.invoice_id) : null
           return (
@@ -274,6 +305,15 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
                       <div><dt>Note</dt><dd>{cp.notes || '—'}</dd></div>
                       <div><dt>Pièces justificatives</dt><dd>{parseProofs(cp.files).length ? proofLinks(cp.files) : '—'}</dd></div>
                     </>}
+                    {ct && <>
+                      <div><dt>Compte qui envoie</dt><dd>{accName.get(ct.from_account_id) ?? '—'}</dd></div>
+                      <div><dt>Compte qui reçoit</dt><dd>{accName.get(ct.to_account_id) ?? '—'}</dd></div>
+                      <div><dt>Montant viré</dt><dd>{money(Number(ct.amount))} FCFA</dd></div>
+                      <div><dt>Frais</dt><dd>{money(Number(ct.fee))} FCFA</dd></div>
+                      <div><dt>Référence</dt><dd>{ct.reference || '—'}</dd></div>
+                      <div><dt>Motif</dt><dd>{ct.notes || '—'}</dd></div>
+                      <div><dt>Pièces justificatives</dt><dd>{parseProofs(ct.files).length ? proofLinks(ct.files) : '—'}</dd></div>
+                    </>}
                     {ce && <>
                       <div><dt>Catégorie</dt><dd>{ce.category}</dd></div>
                       <div><dt>Bénéficiaire</dt><dd>{ce.beneficiary || '—'}</dd></div>
@@ -282,6 +322,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
                       <div><dt>Pièces justificatives</dt><dd>{parseProofs(ce.files).length ? proofLinks(ce.files) : '—'}</dd></div>
                     </>}
                   </dl>
+                  {ct && can(a0, 'compta.compta.supprimer') && <details className="g-sec danger"><summary>Supprimer ce virement</summary><form action={deleteTransfer} className="g-mini"><input type="hidden" name="id" value={ct.id} /><input type="hidden" name="back" value={base} /><PwField /><button className="btn small" type="submit">Supprimer</button></form></details>}
                   <div className="ex-actions" style={{ marginTop: 10 }}>{cp && cinv && <Link className="btn small ghost" href={`/admin/compta?q=${encodeURIComponent(cinv.number)}`}>Ouvrir la facture</Link>}{ce && <Link className="btn small ghost" href="/admin/compta?tab=depenses">Ouvrir les dépenses</Link>}</div>
                 </div>
               )}
