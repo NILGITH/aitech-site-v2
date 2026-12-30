@@ -23,9 +23,9 @@ const KINDS: Record<string, string> = { caisse: 'Caisse', banque: 'Banque', mobi
 const CATS = ['salaire', 'loyer', 'transport', 'fournitures', 'internet et téléphone', 'marketing', 'impôts et taxes', 'matériel', 'autre']
 const today = () => new Date().toISOString().slice(0, 10)
 
-export default async function Compta({ searchParams }: { searchParams: Promise<{ quote?: string; bl_expense?: string; invoice?: string; expense?: string; tab?: string; statut?: string; q?: string; ok?: string; err?: string }> }) {
+export default async function Compta({ searchParams }: { searchParams: Promise<{ quote?: string; bl_expense?: string; invoice?: string; expense?: string; tab?: string; compte?: string; mvt?: string; sens?: string; statut?: string; q?: string; ok?: string; err?: string }> }) {
   await requirePerm('compta.compta.voir')
-  const { tab = 'factures', statut, q, ok, err, invoice, expense, quote, bl_expense } = await searchParams
+  const { tab = 'factures', statut, q, ok, err, invoice, expense, quote, bl_expense, compte, mvt, sens } = await searchParams
   const uid = (v?: string) => (/^[0-9a-f-]{36}$/.test(v ?? '') ? v : undefined)
   const db = (await sessionClient())!
   const a0 = await getAccess()
@@ -48,6 +48,20 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
   const signed = new Map<string, string>()
   if (proofPaths.length) { const { data: su } = await db.storage.from(COMPTA_BUCKET).createSignedUrls(proofPaths, 3600); for (const s of su ?? []) if (s.path && s.signedUrl) signed.set(s.path, s.signedUrl) }
   const proofLinks = (raw: unknown) => parseProofs(raw).map((f: ProofFile) => signed.get(f.path) ? <a key={f.path} href={signed.get(f.path)} target="_blank" rel="noopener" style={{ marginRight: 8 }}>📎 {f.name}</a> : <span key={f.path} style={{ marginRight: 8 }}>📎 {f.name}</span>)
+  const sel = tab === 'comptes' && uid(compte) ? accounts.find((x) => x.id === compte) ?? null : null
+  type SPay = Pay & { notes: string | null; created_at: string }
+  type SExp = Exp & { created_at: string; account_id: string | null }
+  let selPays: SPay[] = [], selExps: SExp[] = []
+  if (sel) {
+    const [{ data: sp }, { data: se }] = await Promise.all([
+      db.from('acc_payments').select('id, invoice_id, amount, paid_on, mode, reference, notes, account_id, files, created_at').eq('account_id', sel.id).order('paid_on').limit(5000),
+      db.from('acc_expenses').select('id, spent_on, category, beneficiary, description, amount, status, account_id, files, created_at').eq('account_id', sel.id).eq('status', 'paye').order('spent_on').limit(5000),
+    ])
+    selPays = (sp ?? []) as SPay[]; selExps = (se ?? []) as SExp[]
+    const extra = [...selPays, ...selExps].flatMap((x) => parseProofs(x.files).map((f) => f.path)).filter((x) => !signed.has(x))
+    if (extra.length) { const { data: su } = await db.storage.from(COMPTA_BUCKET).createSignedUrls(extra, 3600); for (const t of su ?? []) if (t.path && t.signedUrl) signed.set(t.path, t.signedUrl) }
+  }
+  const invById = new Map(all.map((i) => [i.id, i]))
   const ca = live.reduce((s, i) => s + i.amount, 0)
   const enc = live.reduce((s, i) => s + i.paid, 0)
   const reste = live.reduce((s, i) => s + i.remaining, 0)
@@ -192,7 +206,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
         <LiveFilter placeholder="Rechercher un compte…">
         <div className="a-card"><div className="scroll"><table className="a-table">
           <thead><tr><th>Compte</th><th>Type</th><th>Numéro</th><th className="num">Solde</th><th>Gérer</th></tr></thead>
-          <tbody>{accounts.map((a) => <tr key={a.id}><td><strong>{a.name}</strong></td><td>{KINDS[a.kind]}</td><td>{a.number || '—'}</td><td className="num"><strong style={Number(a.balance) < 0 ? { color: '#b42318' } : undefined}>{money(Number(a.balance))}</strong>{Number(a.balance) < 0 && <span className="a-sub">Solde négatif</span>}</td>
+          <tbody>{accounts.map((a) => <tr key={a.id} className="acc-pick" style={compte === a.id ? { background: '#E8F0FB' } : undefined}><td><Link href={`/admin/compta?tab=comptes&compte=${a.id}`} title="Voir les mouvements"><strong>{a.name}</strong></Link></td><td>{KINDS[a.kind]}</td><td>{a.number || '—'}</td><td className="num"><strong style={Number(a.balance) < 0 ? { color: '#b42318' } : undefined}>{money(Number(a.balance))}</strong>{Number(a.balance) < 0 && <span className="a-sub">Solde négatif</span>}</td>
             <td><details className="g-sec"><summary>Modifier / supprimer</summary>
               <form className="g-form"><input type="hidden" name="id" value={a.id} /><input type="hidden" name="back" value={back} />
                 <label>Nom<input name="name" defaultValue={a.name} required /></label>
@@ -206,6 +220,72 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
         </table>{accounts.length === 0 && <p className="a-empty">Aucun compte. Ajoutez la caisse et le compte bancaire pour suivre la trésorerie.</p>}</div></div>
         </LiveFilter>
         <p className="a-sub" style={{ whiteSpace: 'normal' }}>Le solde = solde d’ouverture + encaissements − dépenses payées sur ce compte.</p>
+        {sel && (() => {
+          const accOpening = Number(sel.opening ?? 0)
+          const raw = [
+            ...selPays.map((p) => { const inv = invById.get(p.invoice_id); return { key: `p:${p.id}`, date: p.paid_on, credit: Number(p.amount), debit: 0, label: `Encaissement ${inv ? `facture ${inv.number}` : ''}`.trim(), who: inv?.client_name ?? '', created: p.created_at } }),
+            ...selExps.map((x) => ({ key: `e:${x.id}`, date: x.spent_on, credit: 0, debit: Number(x.amount), label: `Dépense · ${x.category}`, who: x.beneficiary ?? '', created: x.created_at })),
+          ].sort((m, n) => (m.date + m.created).localeCompare(n.date + n.created))
+          let run = accOpening
+          const withBal = raw.map((m) => { run += m.credit - m.debit; return { ...m, bal: run } }).reverse()
+          const rows = withBal.filter((m) => !sens || (sens === 'entrees' ? m.credit > 0 : m.debit > 0))
+          const totCr = raw.reduce((n, m) => n + m.credit, 0), totDb = raw.reduce((n, m) => n + m.debit, 0)
+          const base = `/admin/compta?tab=comptes&compte=${sel.id}`
+          const chosen = mvt ? withBal.find((m) => m.key === mvt) : null
+          const cp = mvt?.startsWith('p:') ? selPays.find((p) => `p:${p.id}` === mvt) : null
+          const ce = mvt?.startsWith('e:') ? selExps.find((x) => `e:${x.id}` === mvt) : null
+          const cinv = cp ? invById.get(cp.invoice_id) : null
+          return (
+            <section className="a-card" style={{ padding: 0 }} aria-label={`Mouvements de ${sel.name}`}>
+              <div style={{ padding: '14px 16px', display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center', justifyContent: 'space-between' }}>
+                <div><h2 className="h3" style={{ margin: 0 }}>{sel.name} : mouvements</h2><span className="a-sub">Solde d’ouverture {money(accOpening)} · entrées {money(totCr)} · sorties {money(totDb)} · solde {money(Number(sel.balance))} FCFA</span></div>
+                <nav className="tk-tabs" aria-label="Sens des mouvements">
+                  <Link href={base} aria-current={!sens ? 'page' : undefined}>Tous</Link>
+                  <Link href={`${base}&sens=entrees`} aria-current={sens === 'entrees' ? 'page' : undefined}>Entrées (crédit)</Link>
+                  <Link href={`${base}&sens=sorties`} aria-current={sens === 'sorties' ? 'page' : undefined}>Sorties (débit)</Link>
+                  <Link href="/admin/compta?tab=comptes">Fermer</Link>
+                </nav>
+              </div>
+              <div className="mv-row head"><span>Date</span><span>Mouvement</span><span className="num">Entrée (crédit)</span><span className="num">Sortie (débit)</span><span className="num">Solde après</span></div>
+              {rows.map((m) => (
+                <Link key={m.key} href={`${base}${sens ? `&sens=${sens}` : ''}&mvt=${m.key}`} className={`mv-row${mvt === m.key ? ' sel' : ''}`} aria-current={mvt === m.key ? 'true' : undefined}>
+                  <span>{day(m.date)}</span><span><strong>{m.label}</strong>{m.who && <span className="a-sub">{m.who}</span>}</span>
+                  <span className="num mv-cr">{m.credit > 0 ? money(m.credit) : ''}</span><span className="num mv-db">{m.debit > 0 ? money(m.debit) : ''}</span><span className="num">{money(m.bal)}</span>
+                </Link>
+              ))}
+              {rows.length === 0 && <p className="a-empty">Aucun mouvement sur ce compte.</p>}
+              {chosen && (
+                <div className="ex-det" style={{ borderTop: '2px solid var(--a-line-2)', padding: 16 }}>
+                  <h3 className="h3" style={{ marginTop: 0 }}>Détail du mouvement</h3>
+                  <dl className="ex-info">
+                    <div><dt>Date</dt><dd>{day(chosen.date)}</dd></div>
+                    <div><dt>Sens</dt><dd>{chosen.credit > 0 ? 'Entrée (crédit)' : 'Sortie (débit)'}</dd></div>
+                    <div><dt>Montant</dt><dd><strong>{money(chosen.credit || chosen.debit)} FCFA</strong></dd></div>
+                    <div><dt>Solde du compte après ce mouvement</dt><dd>{money(chosen.bal)} FCFA</dd></div>
+                    <div><dt>Compte</dt><dd>{sel.name}{sel.number ? ` · ${sel.number}` : ''}</dd></div>
+                    {cp && <>
+                      <div><dt>Facture</dt><dd>{cinv ? <Link href={`/admin/compta?q=${encodeURIComponent(cinv.number)}`}>{cinv.number}</Link> : '—'}</dd></div>
+                      <div><dt>Client</dt><dd>{cinv?.client_name ?? '—'}</dd></div>
+                      <div><dt>Objet de la facture</dt><dd>{cinv?.subject || '—'}</dd></div>
+                      <div><dt>Mode de paiement</dt><dd>{MODES[cp.mode] ?? cp.mode}</dd></div>
+                      <div><dt>Référence</dt><dd>{cp.reference || '—'}</dd></div>
+                      <div><dt>Note</dt><dd>{cp.notes || '—'}</dd></div>
+                      <div><dt>Pièces justificatives</dt><dd>{parseProofs(cp.files).length ? proofLinks(cp.files) : '—'}</dd></div>
+                    </>}
+                    {ce && <>
+                      <div><dt>Catégorie</dt><dd>{ce.category}</dd></div>
+                      <div><dt>Bénéficiaire</dt><dd>{ce.beneficiary || '—'}</dd></div>
+                      <div><dt>Description</dt><dd>{ce.description || '—'}</dd></div>
+                      <div><dt>Statut</dt><dd>{ce.status === 'paye' ? 'Payée' : 'À payer'}</dd></div>
+                      <div><dt>Pièces justificatives</dt><dd>{parseProofs(ce.files).length ? proofLinks(ce.files) : '—'}</dd></div>
+                    </>}
+                  </dl>
+                  <div className="ex-actions" style={{ marginTop: 10 }}>{cp && cinv && <Link className="btn small ghost" href={`/admin/compta?q=${encodeURIComponent(cinv.number)}`}>Ouvrir la facture</Link>}{ce && <Link className="btn small ghost" href="/admin/compta?tab=depenses">Ouvrir les dépenses</Link>}</div>
+                </div>
+              )}
+            </section>
+          )
+        })()}
       </>}
 
       {tab === 'depenses' && <>
@@ -234,7 +314,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
           <button className="btn small" type="submit">Appliquer</button>
         </form>}
         <div className="a-card ex-list">
-          <div className="ex-head"><span>Date</span><span>Catégorie et bénéficiaire</span><span style={{ textAlign: 'right' }}>Montant</span><span>Statut</span></div>
+          <div className="ex-head"><span>Date</span><span>Catégorie et bénéficiaire</span><span>Compte de décaissement</span><span style={{ textAlign: 'right' }}>Montant</span><span>Statut</span></div>
           {expenses.map((e) => (
             <div key={e.id} data-row data-f-statut={e.status} data-f-categorie={e.category} style={{ display: 'flex', alignItems: 'flex-start' }}>
             {a0 && <input className="bulk-pick" type="checkbox" name="ids" value={e.id} form="bulkexp" aria-label="Sélectionner cette dépense" style={{ margin: '16px 0 0 12px', flex: 'none' }} />}
@@ -242,6 +322,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
               <summary className="ex-row">
                 <span className="nowrap">{day(e.spent_on)}</span>
                 <span><strong>{e.category}</strong><span className="a-sub">{e.beneficiary || 'Sans bénéficiaire'}</span></span>
+                <span>{e.account_id ? <Link href={`/admin/compta?tab=comptes&compte=${e.account_id}`}>{accName.get(e.account_id) ?? '—'}</Link> : e.status === 'paye' ? <span className="g-late">Sans compte</span> : <span className="a-sub">Pas encore payée</span>}</span>
                 <span className="num" style={{ textAlign: 'right', fontWeight: 700 }}>{money(Number(e.amount))} FCFA</span>
                 <span>{e.status === 'paye' ? <span className="badge-q accepte">Payée</span> : <span className="badge-q envoye">À payer</span>}</span>
               </summary>
