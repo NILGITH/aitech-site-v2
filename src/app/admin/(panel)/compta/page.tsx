@@ -86,6 +86,9 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
         <div className="g-kpi"><span>Dépenses payées</span><b>{money(spent)}</b></div>
         <div className="g-kpi"><span>Solde des comptes</span><b>{money(solde)}</b></div>
       </div>
+      {accounts.length > 0 && <div className="g-kpis" aria-label="Solde disponible par compte">
+        {accounts.map((x) => <Link key={x.id} href={`/admin/compta?tab=comptes&compte=${x.id}`} className={`g-kpi${Number(x.balance) < 0 ? ' warn' : ''}`} style={{ textDecoration: 'none', color: 'inherit' }}><span>{x.name} · {KINDS[x.kind] ?? x.kind}</span><b style={Number(x.balance) < 0 ? { color: '#b42318' } : undefined}>{money(Number(x.balance))}</b><span className="a-sub">Solde disponible</span></Link>)}
+      </div>}
       <nav className="tk-tabs" aria-label="Rubriques">
         {[['factures', 'Facturation'], ['comptes', 'Comptes et trésorerie'], ['depenses', 'Dépenses'], ['logistique', 'Livraisons et achats']].map(([k, l]) => <Link key={k} href={tabHref(k)} aria-current={tab === k ? 'page' : undefined}>{l}</Link>)}
       </nav>
