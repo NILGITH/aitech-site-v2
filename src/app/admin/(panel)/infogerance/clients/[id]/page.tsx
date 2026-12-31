@@ -9,6 +9,7 @@ import LinkPanel from '@/components/infra/LinkPanel'
 import ImageField from '@/components/ImageField'
 import { addContact, archiveClient, deleteClient, regenerateLink, saveClient, sendClientLink, toggleClient, toggleContact, updateContact, deleteContact } from '@/app/infra-admin-actions'
 
+export const maxDuration = 60
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Entreprise cliente' }
 

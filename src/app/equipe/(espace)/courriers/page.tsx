@@ -1,5 +1,6 @@
 import LettersList from '@/components/letters/LettersList'
 
+export const maxDuration = 60
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Courriers' }
 

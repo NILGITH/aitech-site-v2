@@ -8,6 +8,7 @@ import ProofField from '@/components/ProofField'
 import { createLetter } from '@/app/letters-actions'
 import { addDunning, addPayment, deleteDunning, toggleLitigation } from '@/app/gestion-actions'
 
+export const maxDuration = 60
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Recouvrement' }
 
