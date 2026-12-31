@@ -191,7 +191,11 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
                     </details>
                   </div>}
                 </details>
-                </div></div>
+                </div>
+                <span className="inv-ico">
+                  <a href={`/admin/facture/${i.id}`} target="_blank" rel="noopener" title="Aperçu de la facture" aria-label={`Aperçu de la facture ${i.number}`}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg></a>
+                  <a href={`/admin/facture/${i.id}?print=1`} target="_blank" rel="noopener" title="Imprimer la facture" aria-label={`Imprimer la facture ${i.number}`}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9V3h12v6" /><rect x="3" y="9" width="18" height="9" rx="2" /><path d="M6 14h12v7H6z" /></svg></a>
+                </span></div>
               </div>
             )
           })}

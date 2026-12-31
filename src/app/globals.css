@@ -1599,6 +1599,10 @@ a.mv-row:hover{background:#F3F7FB}
 .inv-grid .num{text-align:right}
 .inv-item{border-bottom:1px solid var(--a-line-2)}
 .inv-item:last-child{border-bottom:0}
+.inv-ico{display:flex;gap:4px;flex:none;margin:8px 10px 0 0}
+.inv-ico a{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;color:var(--navy,#0B2545);background:#F3F7FB;border:1px solid var(--a-line-2,#E6EBF2)}
+.inv-ico a:hover{background:#E4EEFA;color:#1A62BC}
+@media (max-width:820px){.inv-ico{flex-direction:column;margin:6px 6px 0 0}}
 .inv-item>div>details[open]>.inv-sum{background:#F3F7FB}
 @media(max-width:900px){.inv-head{display:none}.inv-headrow .inv-pad{display:none}.inv-sum{grid-template-columns:1fr auto;gap:4px 10px}.inv-sum>span:nth-child(2){grid-column:1/-1;order:3}.inv-sum>span:nth-child(3){grid-column:1/-1;order:4}.inv-grid .num{text-align:left}}
 .inv-grid .a-sub{white-space:normal;overflow-wrap:anywhere}
