@@ -10,6 +10,7 @@ import { inWords, lineTotal, money, totals, type QItem } from '@/lib/quotes'
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Facture', robots: { index: false } }
 
+const MODES: Record<string, string> = { especes: 'Espèces', virement: 'Virement', cheque: 'Chèque', mobile_money: 'Mobile Money', carte: 'Carte', autre: 'Autre' }
 const dateFr = (d: string) => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
 
 export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ embed?: string; print?: string }> }) {
@@ -21,13 +22,15 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   if (!inv) notFound()
   const [{ data: q }, { data: pays }] = await Promise.all([
     inv.quote_id ? db.from('quotes').select('tva_rate, items:quote_items(*)').eq('id', inv.quote_id).maybeSingle() : Promise.resolve({ data: null }),
-    db.from('acc_payments').select('amount').eq('invoice_id', id),
+    db.from('acc_payments').select('amount, paid_on, mode, reference').eq('invoice_id', id).order('paid_on'),
   ])
   const items = ((q?.items ?? []) as (QItem & { position: number })[]).sort((a, b) => a.position - b.position)
   const tva = Number(q?.tva_rate) || 0
   const t = items.length ? totals(items, tva) : null
   const ttc = Number(inv.amount)
   const paid = (pays ?? []).reduce((s, p) => s + Number(p.amount), 0)
+  const left = Math.max(0, ttc - paid)
+  const state = inv.status === 'annulee' ? { label: 'ANNULÉE', color: '#6B7686' } : left <= 0 && ttc > 0 ? { label: 'PAYÉE', color: '#1E8E3E' } : paid > 0 ? { label: 'PAIEMENT PARTIEL', color: '#C77700' } : { label: 'NON PAYÉE', color: '#C0392B' }
   const stamp = await getStamp()
   return (
     <main style={{ background: '#E9ECF1', padding: '18px 8px', minHeight: '100vh' }}>
@@ -41,6 +44,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             <p><u><b>Client :</b></u> {inv.client_name}</p>
             {inv.subject && <p><u><b>Objet :</b></u> {inv.subject}</p>}
             {inv.due_on && <p><u><b>Échéance :</b></u> {dateFr(inv.due_on)}</p>}
+            <p><u><b>Statut :</b></u> <b style={{ color: state.color }}>{state.label}</b></p>
             <p className="qd-date">Abidjan, le {dateFr(inv.issued_on)}</p>
           </div>
           <table className="qd-table">
@@ -60,6 +64,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
               </>}
             </tbody>
           </table>
+          {(pays ?? []).length > 0 && <div className="qd-nb"><p><b>Versements reçus :</b></p><ul>{(pays ?? []).map((p, k) => <li key={k}>{dateFr(p.paid_on)} · {money(Number(p.amount))} FCFA · {MODES[p.mode] ?? p.mode}{p.reference ? ` · réf. ${p.reference}` : ''}</li>)}</ul><p>{left <= 0 ? <b>Facture soldée.</b> : <b>Reste à payer : {money(left)} FCFA.</b>}</p></div>}
           <p className="qd-words"><i>Arrêtée la présente facture à la somme de : <b>{inWords(ttc)}</b></i></p>
           {inv.notes && <div className="qd-nb"><p><b>NB :</b></p><ul><li>{inv.notes}</li></ul></div>}
           <div className="qd-sign">
