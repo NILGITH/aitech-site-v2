@@ -30,7 +30,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const ttc = Number(inv.amount)
   const paid = (pays ?? []).reduce((s, p) => s + Number(p.amount), 0)
   const left = Math.max(0, ttc - paid)
-  const state = inv.status === 'annulee' ? { label: 'ANNULÉE', color: '#6B7686' } : left <= 0 && ttc > 0 ? { label: 'PAYÉE', color: '#1E8E3E' } : paid > 0 ? { label: 'PAIEMENT PARTIEL', color: '#C77700' } : { label: 'NON PAYÉE', color: '#C0392B' }
+  const state = inv.status === 'annulee' ? { label: 'ANNULÉE', color: '#6B7686' } : left <= 0 && ttc > 0 ? { label: 'SOLDÉE', color: '#1E8E3E' } : paid > 0 ? { label: 'PAIEMENT PARTIEL', color: '#B36B00' } : { label: 'NON SOLDÉE', color: '#C0392B' }
   const stamp = await getStamp()
   return (
     <main style={{ background: '#E9ECF1', padding: '18px 8px', minHeight: '100vh' }}>
@@ -44,9 +44,9 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             <p><u><b>Client :</b></u> {inv.client_name}</p>
             {inv.subject && <p><u><b>Objet :</b></u> {inv.subject}</p>}
             {inv.due_on && <p><u><b>Échéance :</b></u> {dateFr(inv.due_on)}</p>}
-            <p><u><b>Statut :</b></u> <b style={{ color: state.color }}>{state.label}</b></p>
-            <p className="qd-date">Abidjan, le {dateFr(inv.issued_on)}</p>
+                        <p className="qd-date">Abidjan, le {dateFr(inv.issued_on)}</p>
           </div>
+          <div style={{ alignSelf: 'flex-end', margin: '-4px 0 10px', padding: '6px 18px', border: `3px solid ${state.color}`, borderRadius: 8, color: state.color, font: '800 20px Arial,sans-serif', letterSpacing: 1.5, transform: 'rotate(-4deg)' }}>{state.label}</div>
           <table className="qd-table">
             <thead><tr><th style={{ width: 52 }}>QTÉ</th><th>Désignation</th><th style={{ width: 110 }}>Prix U. FCFA</th><th style={{ width: 120 }}>Total FCFA</th></tr></thead>
             <tbody>

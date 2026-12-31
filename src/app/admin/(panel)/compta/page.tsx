@@ -141,7 +141,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
           <div className="inv-headrow">{can(a0, 'compta.compta.supprimer') && <span className="inv-pad" />}<div className="inv-grid inv-head"><span>Facture</span><span>Client</span><span>Émission</span><span className="num">Montant TTC</span><span className="num">Payé</span><span className="num">Reste</span><span>Statut</span></div></div>
           {shown.map((i) => {
             const mine = payments.filter((p) => p.invoice_id === i.id)
-            const st = i.status === 'annulee' ? 'Annulée' : i.remaining <= 0 ? 'Payée' : i.paid > 0 ? 'Partielle' : 'Émise'
+            const st = i.status === 'annulee' ? 'Annulée' : i.remaining <= 0 ? 'Soldée' : i.paid > 0 ? 'Paiement partiel' : 'Non soldée'
             return (
               <div key={i.id} data-row data-f-statut={[i.status === 'emise' && i.remaining > 0 ? 'impayees' : '', i.status === 'emise' && i.days_late > 0 ? 'retard' : '', i.status === 'emise' && i.remaining <= 0 ? 'payees' : '', i.status === 'annulee' ? 'annulees' : ''].filter(Boolean).join('|')} className="inv-item">
                 <div style={{ display: 'flex', alignItems: 'flex-start' }}>{can(a0, 'compta.compta.supprimer') && <input className="bulk-pick" type="checkbox" name="ids" value={i.id} form="bulkinv" aria-label={`Sélectionner ${i.number}`} style={{ margin: '16px 0 0 14px', flex: 'none' }} />}<div style={{ flex: 1, minWidth: 0 }}>
@@ -153,7 +153,7 @@ export default async function Compta({ searchParams }: { searchParams: Promise<{
                     <span className="num">{money(i.amount)}</span>
                     <span className="num">{money(i.paid)}</span>
                     <span className="num" style={{ fontWeight: 700 }}>{money(i.remaining)}</span>
-                    <span><span className={`badge-q ${st === 'Payée' ? 'accepte' : st === 'Annulée' ? 'refuse' : 'envoye'}`}>{st}</span></span>
+                    <span><span className={`badge-q ${st === 'Soldée' ? 'accepte' : st === 'Annulée' ? 'refuse' : 'envoye'}`}>{st}</span></span>
                   </summary>
                   {i.status === 'annulee' && <div className="g-det"><details className="g-sec danger"><summary>Supprimer la facture annulée</summary><form action={deleteInvoice} className="g-mini"><input type="hidden" name="id" value={i.id} /><input type="hidden" name="back" value={back} /><PwField /><button className="btn small" type="submit">Supprimer définitivement</button></form></details></div>}
                   {i.status === 'emise' && <div className="g-det">
