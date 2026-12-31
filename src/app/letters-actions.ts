@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { can, getAccess } from '@/lib/access'
 import { aiComplete, parseJson, type AiDoc } from '@/lib/ai'
 import { readUpload } from '@/lib/ai-files'
+import { LETTER_BUCKET, LETTER_TOTAL_MB, parseLetterFiles } from '@/lib/letter-files'
 import { frDate, editable, letterRef, letterTag, type Letter } from '@/lib/letters'
 import { letterPdf } from '@/lib/letterpdf'
 import { loadConfig, log, sendEmail } from '@/lib/notify'
@@ -61,7 +62,7 @@ function fields(f: FormData) {
   const extra = str(f, 'cc_extra').split(/[,;\s]+/).filter((x) => EMAIL.test(x))
   const cc = [...new Set([...f.getAll('cc').map(String).filter((x) => EMAIL.test(x)), ...extra])].slice(0, 12)
   const email = str(f, 'email')
-  return { client_name: str(f, 'client_name').slice(0, 160), recipient_name: str(f, 'recipient_name').slice(0, 120) || null, email: EMAIL.test(email) ? email : null, subject: str(f, 'subject').slice(0, 200), body: str(f, 'body').slice(0, 12000), tag: str(f, 'tag').slice(0, 60) || null, cc_emails: cc, updated_at: new Date().toISOString() }
+  return { client_name: str(f, 'client_name').slice(0, 160), recipient_name: str(f, 'recipient_name').slice(0, 120) || null, email: EMAIL.test(email) ? email : null, subject: str(f, 'subject').slice(0, 200), body: str(f, 'body').slice(0, 12000), tag: str(f, 'tag').slice(0, 60) || null, cc_emails: cc, files: parseLetterFiles(f.get('files')), updated_at: new Date().toISOString() }
 }
 
 export async function saveLetter(_: LState, f: FormData): Promise<LState> {
@@ -151,9 +152,20 @@ export async function approveLetter(f: FormData) {
   if (L.status === 'a_valider') await db.from('letters').update({ status: 'valide', validated_by: a.user_id, validated_at: now, dg_note: str(f, 'note').slice(0, 500) || null, updated_at: now }).eq('id', id)
   const [sig, stamp, c] = await Promise.all([getSignature(), getStamp(), loadConfig()])
   const pdf = await letterPdf({ number: L.number, client_name: L.client_name, recipient_name: L.recipient_name, subject: L.subject, body: L.body, date: frDate(L.validated_at ?? now), signed: true, ref: letterRef(L.client_name || L.recipient_name || '', L.validated_at ?? now), tag: L.tag?.trim() || letterTag(L.subject, L.body, L.kind) }, { name: sig.name, title: sig.title, signatureUrl: sig.url, stampUrl: stamp })
+  // Fichiers joints au courrier : lus dans le stockage privé et ajoutés à l'e-mail (20 Mo au total)
+  const extras: { filename: string; content: string }[] = []
+  let total = Buffer.from(pdf).length
+  for (const file of parseLetterFiles(L.files)) {
+    const { data: blob } = await db.storage.from(LETTER_BUCKET).download(file.path)
+    if (!blob) redirect(`${base(f)}/${id}?err=pj`)
+    const buf = Buffer.from(await blob!.arrayBuffer())
+    total += buf.length
+    if (total > LETTER_TOTAL_MB * 1024 * 1024) redirect(`${base(f)}/${id}?err=pjtaille`)
+    extras.push({ filename: file.name, content: buf.toString('base64') })
+  }
   const first = (L.recipient_name || '').split(' ')[0]
   if (!c) await log('email', L.email, 'letter_sent', false, 'non envoyé : configuration de notification illisible')
-  const ok = c ? await sendEmail(c, L.email, L.subject, L.subject, [`Bonjour${first ? ` ${first}` : ''},`, `Veuillez trouver ci-joint notre courrier « ${L.subject} » (réf. ${letterRef(L.client_name || L.recipient_name || '', L.validated_at ?? now)}).`, 'Nous restons à votre disposition pour tout complément.'], 'letter_sent', undefined, undefined, { cc: L.cc_emails, attachments: [{ filename: `${letterRef(L.client_name || L.recipient_name || '', L.validated_at ?? now)}.pdf`, content: Buffer.from(pdf).toString('base64') }] }) : false
+  const ok = c ? await sendEmail(c, L.email, L.subject, L.subject, [`Bonjour${first ? ` ${first}` : ''},`, `Veuillez trouver ci-joint notre courrier « ${L.subject} » (réf. ${letterRef(L.client_name || L.recipient_name || '', L.validated_at ?? now)}).`, ...(extras.length ? [`${extras.length} pièce${extras.length > 1 ? 's' : ''} jointe${extras.length > 1 ? 's' : ''} : ${extras.map((e) => e.filename).join(', ')}.`] : []), 'Nous restons à votre disposition pour tout complément.'], 'letter_sent', undefined, undefined, { cc: L.cc_emails, attachments: [{ filename: `${letterRef(L.client_name || L.recipient_name || '', L.validated_at ?? now)}.pdf`, content: Buffer.from(pdf).toString('base64') }, ...extras] }) : false
   await db.from('letters').update({ status: ok ? 'envoye' : 'valide', sent_ok: ok, sent_at: ok ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq('id', id)
   rv()
   redirect(`${base(f)}/${id}?ok=${ok ? 'envoye' : 'echec'}`)

@@ -1,5 +1,7 @@
 'use client'
 import { startTransition, useActionState, useRef, useState } from 'react'
+import LetterFiles from './LetterFiles'
+import { parseLetterFiles } from '@/lib/letter-files'
 import { aiDraftLetter, requestValidation, saveLetter, type LState } from '@/app/letters-actions'
 import VoiceButton from '@/components/VoiceButton'
 import { letterTag, type Letter } from '@/lib/letters'
@@ -67,6 +69,12 @@ export default function LetterEditor({ letter, members, locked, context, base }:
             {members.map((m) => <label key={m.email} style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" name="cc" value={m.email} defaultChecked={letter.cc_emails.includes(m.email)} style={{ width: 'auto', minHeight: 0 }} />{m.name}</label>)}
           </div>
           <div className="field"><label htmlFor="l-cc">Autres adresses en copie (séparées par une virgule)</label><input id="l-cc" name="cc_extra" defaultValue={extra} /></div>
+        </div>
+
+        <div className="a-card qe-card">
+          <h2 className="h3">Pièces jointes</h2>
+          <LetterFiles initial={parseLetterFiles(letter.files)} />
+          <p className="muted">Ces fichiers partent en pièces jointes de l’e-mail, avec le courrier en PDF (8 Mo par fichier, 20 Mo au total, 10 fichiers au plus).</p>
         </div>
       </fieldset>
       {save.message && <p role="status" className={save.ok ? 'notice' : 'notice err'}>{save.message}</p>}

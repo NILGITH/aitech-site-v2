@@ -7,7 +7,7 @@ import { editable, LETTER_STATUS, type Letter } from '@/lib/letters'
 import LetterEditor from '@/components/letters/LetterEditor'
 
 const OK: Record<string, string> = { demande: 'Demande de validation envoyée au DG.', envoye: 'Courrier validé, signé, cachété et envoyé au client.', echec: 'Courrier validé, mais l’e-mail n’a pas pu partir (canal e-mail désactivé ou adresse refusée). Vous pouvez relancer l’envoi.', refuse: 'Courrier refusé : l’auteur voit votre motif.' }
-const ERR: Record<string, string> = { incomplet: 'Renseignez l’e-mail du destinataire, l’objet et le texte, puis enregistrez.', motif: 'Indiquez le motif du refus.', copie: 'La copie n’a pas pu être créée. Réessayez.' }
+const ERR: Record<string, string> = { pj: 'Une pièce jointe est introuvable : retirez-la puis ajoutez-la de nouveau.', pjtaille: 'Les pièces jointes dépassent 20 Mo au total : retirez-en ou réduisez-les.', incomplet: 'Renseignez l’e-mail du destinataire, l’objet et le texte, puis enregistrez.', motif: 'Indiquez le motif du refus.', copie: 'La copie n’a pas pu être créée. Réessayez.' }
 
 export default async function LetterView({ base, params, searchParams }: { base: string; params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; err?: string; ctx?: string }> }) {
   const a = await getAccess()
