@@ -5,6 +5,8 @@ import { createClient } from '@supabase/supabase-js'
 import { sessionClient } from '@/lib/supabase'
 import { can, getAccess } from '@/lib/access'
 import { CATS, PERIODS } from '@/lib/subscriptions'
+import { pingDirection } from '@/lib/direction'
+import { fcfa } from '@/lib/notify'
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const num = (f: FormData, k: string) => { const n = Number(str(f, k).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0 }
@@ -62,6 +64,7 @@ export async function paySubscription(f: FormData) {
       extra = e2 ? ' (mais l’inscription dans les dépenses a échoué)' : ' et inscrit dans les dépenses'
     }
   }
+  await pingDirection(a, db, `a payé l'abonnement « ${s!.name} » : ${s!.currency === 'FCFA' ? fcfa(Math.round(amount)) : `${amount} ${s!.currency}`}${f.get('expense') === 'on' && s!.currency === 'FCFA' ? ' (inscrit dans les dépenses)' : ''}.`, 'compta_abonnement', '/admin/abonnements')
   done(f, `Paiement enregistré${extra}. Prochaine échéance : ${new Date(String(next)).toLocaleDateString('fr-FR')}.`)
 }
 
