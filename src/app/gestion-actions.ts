@@ -253,8 +253,10 @@ export async function deleteTransfer(f: FormData) {
   const { a, db } = await need('compta.compta.supprimer')
   const fallback = '/admin/compta?tab=comptes'
   await pwd(a, f, fallback)
+  const { data: tr } = await db.from('acc_transfers').select('amount').eq('id', str(f, 'id')).maybeSingle()
   const { error } = await db.from('acc_transfers').delete().eq('id', str(f, 'id'))
   if (error) done(f, fallback, 'Virement non supprimé.', true)
+  await ping(a, db, `a SUPPRIMÉ un virement entre comptes${tr ? ` de ${fcfa(Number(tr.amount))}` : ''}.`, 'compta_virement')
   done(f, fallback, 'Virement supprimé : les soldes sont recalculés.')
 }
 

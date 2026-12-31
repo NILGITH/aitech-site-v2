@@ -7,11 +7,11 @@ import type { sessionClient } from './supabase'
 type DB = NonNullable<Awaited<ReturnType<typeof sessionClient>>>
 export type Contact = { user_id?: string; name: string | null; email: string | null; phone: string | null }
 
-/** Alerte de comptabilité : e-mail et WhatsApp au DG et au DAF uniquement (sauf la personne qui agit). Ne fait jamais échouer l'action. */
+/** Alerte de comptabilité : e-mail et WhatsApp au DG et au DAF uniquement (y compris quand c'est l'un d'eux qui agit). Ne fait jamais échouer l'action. */
 export async function pingDirection(a: { user_id: string; full_name: string | null; email: string }, db: DB, text: string, event: string, link = '/admin/compta') {
   try {
     const { data } = await db.rpc('direction_contacts')
-    const targets = (Array.isArray(data) ? data as Contact[] : []).filter((c) => c.user_id !== a.user_id && (c.email || c.phone))
+    const targets = (Array.isArray(data) ? data as Contact[] : []).filter((c) => c.email || c.phone)
     if (!targets.length) return
     const who = a.full_name || a.email
     after(async () => {
